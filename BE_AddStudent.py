@@ -1,0 +1,79 @@
+
+import hashlib
+import os
+import sqlite3
+
+from DB_login import connect_db
+
+
+def hash_password(password):
+    salt = os.urandom(16)
+
+    hashed = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        300000
+    )
+
+    return salt.hex() + "$" + hashed.hex()
+
+
+def add_student(student_id, full_name, email, program, year_level, password):
+
+    if not all([
+        student_id.strip(),
+        full_name.strip(),
+        email.strip(),
+        program.strip(),
+        year_level.strip(),
+        password
+    ]):
+        return False, "Please complete all fields."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        hashed_password = hash_password(password)
+
+        cursor.execute("""
+            INSERT INTO users (full_name, email, password, role)
+            VALUES (?, ?, ?, ?)
+        """, (
+            full_name.strip(),
+            email.strip(),
+            hashed_password,
+            "Student"
+        ))
+
+        user_id = cursor.lastrowid
+
+        cursor.execute("""
+            INSERT INTO students (
+                user_id,
+                student_id,
+                program,
+                year_level
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            user_id,
+            student_id.strip(),
+            program.strip(),
+            year_level.strip()
+        ))
+
+        connection.commit()
+        return True, "Student account created successfully!"
+
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "Email or Student ID already exists."
+
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+
+    finally:
+        connection.close()

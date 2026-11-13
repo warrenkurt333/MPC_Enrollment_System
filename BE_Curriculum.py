@@ -1,0 +1,318 @@
+from DB_login import connect_db
+
+
+def get_programs():
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT program_id, program_code, program_name
+        FROM programs
+        ORDER BY program_code
+    """)
+
+    programs = cursor.fetchall()
+
+    connection.close()
+
+    return programs
+
+
+def get_program_id(program_code):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT program_id
+        FROM programs
+        WHERE UPPER(program_code) = UPPER(?)
+    """, (program_code.strip(),))
+
+    result = cursor.fetchone()
+
+    connection.close()
+
+    if result is None:
+        return None
+
+    return result[0]
+
+
+
+
+
+def add_curriculum_subject(
+    program_code,
+    subject_code,
+    subject_title,
+    units,
+    year_level,
+    semester,
+    prerequisite=None,
+    corequisite=None,
+    display_order=1
+):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        program_id = get_program_id(program_code)
+
+        if program_id is None:
+            return False, "Program not found!"
+
+        # Check if subject code already exists
+        
+        cursor.execute("""
+            SELECT subject_id
+            FROM subjects
+            WHERE UPPER(TRIM(subject_code)) = UPPER(TRIM(?))
+              AND TRIM(subject_title) = TRIM(?)
+              AND units = ?
+        """, (
+            subject_code.strip(),
+            subject_title.strip(),
+            units
+        ))
+
+        subject = cursor.fetchone()
+
+        if subject:
+            subject_id = subject[0]
+
+        else:
+            cursor.execute("""
+                INSERT INTO subjects (
+                    subject_code,
+                    subject_title,
+                    units
+                )
+                VALUES (?, ?, ?)
+            """, (
+                subject_code.strip(),
+                subject_title.strip(),
+                units
+            ))
+
+            subject_id = cursor.lastrowid
+
+
+        # Check if curriculum mapping already exists
+        cursor.execute("""
+            SELECT curriculum_subject_id
+            FROM curriculum_subjects
+            WHERE program_id = ?
+              AND subject_id = ?
+              AND year_level = ?
+              AND semester = ?
+        """, (
+            program_id,
+            subject_id,
+            year_level,
+            semester
+        ))
+
+        existing = cursor.fetchone()
+
+        if existing:
+            return True, "Already exists - skipped!"
+
+        # Add curriculum mapping
+        cursor.execute("""
+            INSERT INTO curriculum_subjects (
+                program_id,
+                subject_id,
+                year_level,
+                semester,
+                prerequisite,
+                corequisite,
+                display_order
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            program_id,
+            subject_id,
+            year_level,
+            semester,
+            prerequisite,
+            corequisite,
+            display_order
+        ))
+
+        connection.commit()
+        return True, "Curriculum subject added successfully!"
+
+    except Exception as error:
+        connection.rollback()
+        return False, str(error)
+
+    finally:
+        connection.close()
+
+
+
+
+
+def get_curriculum_subjects(program_code, year_level=None, semester=None):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        query = """
+            SELECT
+                cs.curriculum_subject_id,
+                s.subject_code,
+                s.subject_title,
+                s.units,
+                cs.year_level,
+                cs.semester,
+                cs.prerequisite,
+                cs.corequisite,
+                cs.display_order
+            FROM curriculum_subjects cs
+            JOIN subjects s
+                ON cs.subject_id = s.subject_id
+            JOIN programs p
+                ON cs.program_id = p.program_id
+            WHERE UPPER(p.program_code) = UPPER(?)
+        """
+
+        parameters = [program_code.strip()]
+
+        if year_level is not None:
+            query += " AND cs.year_level = ?"
+            parameters.append(year_level)
+
+        if semester is not None:
+            query += " AND cs.semester = ?"
+            parameters.append(semester)
+
+        query += """
+            ORDER BY
+                cs.year_level,
+                cs.display_order,
+                s.subject_code
+        """
+
+        cursor.execute(query, parameters)
+        subjects = cursor.fetchall()
+
+        return subjects
+
+    except Exception as error:
+        print("Error retrieving curriculum:", error)
+        return []
+
+    finally:
+        connection.close()
+
+
+
+def get_full_curriculum(program_code):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                cs.curriculum_subject_id,
+                s.subject_code,
+                s.subject_title,
+                s.units,
+                cs.year_level,
+                cs.semester,
+                cs.prerequisite,
+                cs.corequisite,
+                cs.display_order
+            FROM curriculum_subjects cs
+            JOIN subjects s
+                ON cs.subject_id = s.subject_id
+            JOIN programs p
+                ON cs.program_id = p.program_id
+            WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
+            ORDER BY
+                CASE cs.year_level
+                    WHEN 'First Year' THEN 1
+                    WHEN 'Second Year' THEN 2
+                    WHEN 'Third Year' THEN 3
+                    WHEN 'Fourth Year' THEN 4
+                    ELSE 5
+                END,
+                CASE cs.semester
+                    WHEN 'First Semester' THEN 1
+                    WHEN 'Second Semester' THEN 2
+                    WHEN 'Mid-Year Term' THEN 3
+                    WHEN 'Summer' THEN 3
+                    ELSE 4
+                END,
+                cs.display_order
+        """, (program_code,))
+
+        return cursor.fetchall()
+
+    except Exception as error:
+        print("Error retrieving full curriculum:", error)
+        return []
+
+    finally:
+        connection.close()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+if __name__ == "__main__":
+
+    for program_code in ["BSCpE", "BSECE"]:
+
+        print("\n================================")
+        print("PROGRAM:", program_code)
+        print("================================")
+
+        subjects = get_full_curriculum(program_code)
+
+        print("Total Subjects:", len(subjects))
+
+        total_units = sum(subject[3] for subject in subjects)
+
+        print("Total Units:", total_units)
+
+        for subject in subjects:
+            print(
+                subject[4],
+                "-",
+                subject[5],
+                "-",
+                subject[1],
+                "-",
+                subject[2],
+                "-",
+                subject[3],
+                "units"
+            )
