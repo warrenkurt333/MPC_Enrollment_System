@@ -594,7 +594,17 @@ def load_curriculum_subjects():
                     pady=10
                 )
     
-    
+            # Configure table column widths
+            column_widths = [60, 220, 90, 50, 130, 130, 150]
+
+            for column, width in enumerate(column_widths):
+                TableHeader.grid_columnconfigure(
+                    column,
+                    minsize=width
+                )
+                
+                
+                
 
 # Show Dashboard Page
 def show_dashboard_page():
