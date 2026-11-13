@@ -1,0 +1,1052 @@
+import sys
+import os
+
+sys.path.append(
+    os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+)
+
+from BE_AddStudent import add_student
+from BE_Student import (
+    get_all_students,
+    search_students,
+    update_student,
+    delete_student
+)
+from BE_Dashboard import (
+    get_dashboard_counts,
+    get_recent_students
+)
+
+from tkinter import messagebox
+
+import customtkinter
+import tkinter
+
+customtkinter.set_appearance_mode("light")
+customtkinter.set_default_color_theme("blue")
+
+mainDashboard = customtkinter.CTk()
+
+
+
+mainDashboard.title("MPC Enrollment System")
+mainDashboard.geometry("1000x600")
+mainDashboard.configure(fg_color="#402D5A")
+
+# Sidebar Frame
+Sidebar = customtkinter.CTkFrame(
+    master=mainDashboard,
+    width=230,
+    corner_radius=0,
+    fg_color="#352447"
+)
+
+Sidebar.pack(
+    side="left",
+    fill="y"
+)
+
+# Sidebar Title
+SidebarTitle = customtkinter.CTkLabel(
+    master=Sidebar,
+    text="MPC ENROLLMENT",
+    font=("Arial", 20, "bold"),
+    text_color="#E5BD20"
+)
+
+SidebarTitle.pack(
+    pady=30,
+    padx=15
+)
+
+# Main Content Frame
+MainContent = customtkinter.CTkScrollableFrame(
+    mainDashboard,
+    fg_color="#F6F3F8",
+    scrollbar_button_color="#402D5A",
+    scrollbar_button_hover_color="#E5BD20"
+)
+
+MainContent.pack(
+    side="right",
+    fill="both",
+    expand=True
+)
+
+
+def show_dashboard_page():
+
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    PageTitle = customtkinter.CTkLabel(
+        MainContent,
+        text="Dashboard Overview",
+        font=("Arial", 28, "bold"),
+        text_color="#402D5A"
+    )
+
+    PageTitle.pack(
+        anchor="w",
+        padx=30,
+        pady=(25, 5)
+    )
+
+    Subtitle = customtkinter.CTkLabel(
+        MainContent,
+        text="Welcome to MPC Enrollment System",
+        font=("Arial", 14),
+        text_color="gray"
+    )
+
+    Subtitle.pack(
+        anchor="w",
+        padx=30,
+        pady=(0, 20)
+    )
+    
+
+    
+    total_students, total_programs, year_counts = get_dashboard_counts()
+    
+    
+    CardsContainer = customtkinter.CTkFrame(
+        MainContent,
+        fg_color="transparent"
+    )
+
+    CardsContainer.pack(
+        anchor="w",
+        padx=30,
+        pady=10
+    )
+        
+    
+    
+    # Total Students Card
+    StudentsCard = customtkinter.CTkFrame(
+        CardsContainer,
+        fg_color="#EAE3F2",
+        corner_radius=15,
+        width=300,
+        height=130
+    )
+
+    StudentsCard.pack(
+        side="left",
+        padx=(0, 15),
+        pady=10
+    )
+
+    StudentsCard.pack_propagate(False)
+
+    StudentsLabel = customtkinter.CTkLabel(
+        StudentsCard,
+        text="TOTAL STUDENTS",
+        font=("Arial", 14, "bold"),
+        text_color="#402D5A"
+    )
+
+    StudentsLabel.pack(
+        anchor="w",
+        padx=20,
+        pady=(20, 5)
+    )
+
+    StudentsCount = customtkinter.CTkLabel(
+        StudentsCard,
+        text=str(total_students),
+        font=("Arial", 32, "bold"),
+        text_color="#402D5A"
+    )
+
+    StudentsCount.pack(
+        anchor="w",
+        padx=20
+    )
+    
+    
+    ProgramsCard = customtkinter.CTkFrame(
+        CardsContainer,
+        fg_color="#F7EDC8",
+        corner_radius=15,
+        width=300,
+        height=130
+        )
+
+    ProgramsCard.pack(
+        side="left",
+        padx=15,
+        pady=10
+    )
+
+    ProgramsCard.pack_propagate(False)
+
+    ProgramsLabel = customtkinter.CTkLabel(
+        ProgramsCard,
+        text="TOTAL PROGRAMS",
+        font=("Arial", 14, "bold"),
+        text_color="#755F18"
+    )
+
+    ProgramsLabel.pack(
+        anchor="w",
+        padx=20,
+        pady=(20, 5)
+    )
+
+    ProgramsCount = customtkinter.CTkLabel(
+        ProgramsCard,
+        text=str(total_programs),
+        font=("Arial", 32, "bold"),
+        text_color="#755F18"
+    )
+
+    ProgramsCount.pack(
+        anchor="w",
+        padx=20
+    )
+    
+    # Students by Year Level
+    YearLevelFrame = customtkinter.CTkFrame(
+        MainContent,
+        fg_color="white",
+        corner_radius=15
+    )
+
+    YearLevelFrame.pack(
+        fill="x",
+        padx=30,
+        pady=20
+    )
+
+    YearLevelTitle = customtkinter.CTkLabel(
+        YearLevelFrame,
+        text="STUDENTS BY YEAR LEVEL",
+        font=("Arial", 18, "bold"),
+        text_color="#402D5A"
+    )
+
+    YearLevelTitle.pack(
+        anchor="w",
+        padx=20,
+        pady=(15, 10)
+    )
+        
+    year_levels = [
+        "1st year",
+        "2nd year",
+        "3rd year",
+        "4th year",
+        "irregular"
+    ]
+        
+    for year in year_levels:
+
+        count = year_counts.get(year, 0)
+
+        YearLabel = customtkinter.CTkLabel(
+            YearLevelFrame,
+            text=f"{year}: {count} Students",
+            font=("Arial", 14),
+            text_color="#402D5A"
+        )
+
+        YearLabel.pack(
+            anchor="w",
+            padx=25,
+            pady=5
+        )
+        
+     # Recent Registered Students
+    recent_students = get_recent_students()
+
+    RecentFrame = customtkinter.CTkFrame(
+        MainContent,
+        fg_color="white",
+        corner_radius=15
+    )
+
+    RecentFrame.pack(
+        fill="x",
+        padx=30,
+        pady=10
+    )
+
+    RecentTitle = customtkinter.CTkLabel(
+        RecentFrame,
+        text="RECENT REGISTERED STUDENTS",
+        font=("Arial", 18, "bold"),
+        text_color="#402D5A"
+    )
+
+    RecentTitle.pack(
+        anchor="w",
+        padx=20,
+        pady=(15, 10)
+    )
+    
+    # Table Headers
+    HeaderFrame = customtkinter.CTkFrame(
+        RecentFrame,
+        fg_color="#F6F3F8"
+    )
+
+    HeaderFrame.pack(
+        fill="x",
+        padx=15,
+        pady=5
+    )
+
+    headers = ["Student ID", "Full Name", "Program", "Year Level"]
+
+    for header in headers:
+        HeaderLabel = customtkinter.CTkLabel(
+            HeaderFrame,
+            text=header,
+            font=("Arial", 13, "bold"),
+            text_color="#402D5A",
+            width=150
+        )
+
+        HeaderLabel.pack(
+            side="left",
+            padx=5,
+            pady=10,
+            expand=True
+        )
+        
+    # Display Recent Students
+    if not recent_students:
+
+        EmptyLabel = customtkinter.CTkLabel(
+            RecentFrame,
+            text="No registered students yet.",
+            font=("Arial", 13),
+            text_color="gray"
+        )
+
+        EmptyLabel.pack(
+            pady=20
+        )
+
+    else:
+        for student in recent_students:
+
+            StudentRow = customtkinter.CTkFrame(
+                RecentFrame,
+                fg_color="white"
+            )
+
+            StudentRow.pack(
+                fill="x",
+                padx=15,
+                pady=2
+            )
+
+            student_data = [
+                student[0],
+                student[1],
+                student[2],
+                student[3]
+            ]
+
+            for data in student_data:
+                StudentLabel = customtkinter.CTkLabel(
+                    StudentRow,
+                    text=str(data),
+                    text_color="#352447",
+                    width=150
+                )
+
+                StudentLabel.pack(
+                    side="left",
+                    padx=5,
+                    pady=10,
+                    expand=True
+                )
+        
+
+
+def show_students_page():
+
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    PageTitle = customtkinter.CTkLabel(
+        master=MainContent,
+        text="Student Management",
+        font=("Arial", 26, "bold"),
+        text_color="#352447"
+    )
+
+    PageTitle.pack(
+        anchor="w",
+        padx=30,
+        pady=(30, 10)
+    )
+
+    Subtitle = customtkinter.CTkLabel(
+        master=MainContent,
+        text="Create and manage student accounts",
+        font=("Arial", 14),
+        text_color="gray"
+    )
+
+    Subtitle.pack(
+        anchor="w",
+        padx=30,
+        pady=(0, 20)
+    )
+    
+
+    def open_create_student_window():
+
+        CreateWindow = customtkinter.CTkToplevel(mainDashboard)
+
+        CreateWindow.title("Create Student Account")
+        CreateWindow.geometry("500x600")
+        CreateWindow.configure(fg_color="#F6F3F8")
+
+        CreateWindow.transient(mainDashboard)
+
+        CreateScrollFrame = customtkinter.CTkScrollableFrame(
+            CreateWindow,
+            fg_color="#F6F3F8"
+        )
+
+        CreateScrollFrame.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=10
+        )
+
+        customtkinter.CTkLabel(
+            CreateScrollFrame,
+            text="Create Student Account",
+            font=("Arial", 22, "bold"),
+            text_color="#402D5A"
+        ).pack(pady=20)
+
+        StudentIDEntry = customtkinter.CTkEntry(
+            CreateScrollFrame,
+            placeholder_text="Student ID",
+            width=400,
+            height=40
+        )
+        StudentIDEntry.pack(pady=8)
+
+        FullNameEntry = customtkinter.CTkEntry(
+            CreateScrollFrame,
+            placeholder_text="Full Name",
+            width=400,
+            height=40
+        )
+        FullNameEntry.pack(pady=8)
+
+        EmailEntry = customtkinter.CTkEntry(
+            CreateScrollFrame,
+            placeholder_text="School Email",
+            width=400,
+            height=40
+        )
+        EmailEntry.pack(pady=8)
+
+        ProgramMenu = customtkinter.CTkOptionMenu(
+            CreateScrollFrame,
+            values=[
+                "BSIT",
+                "BSCS",
+                "BSHM",
+                "BSED",
+                "BEED"
+            ],
+            width=400,
+            height=40
+        )
+
+        ProgramMenu.pack(pady=8)
+        ProgramMenu.set("BSIT")
+        
+        YearLevelMenu = customtkinter.CTkOptionMenu(
+            CreateScrollFrame,
+            values=[
+                "1st Year",
+                "2nd Year",
+                "3rd Year",
+                "4th Year",
+                "Irregular"
+            ],
+            width=400,
+            height=40
+        )
+        YearLevelMenu.pack(pady=8)
+
+        PasswordEntry = customtkinter.CTkEntry(
+            CreateScrollFrame,
+            placeholder_text="Temporary Password",
+            show="*",
+            width=400,
+            height=40
+        )
+        PasswordEntry.pack(pady=8)
+
+        YearLevelMenu.set("1st Year")
+
+        def handle_add_student():
+
+            success, message = add_student(
+                StudentIDEntry.get(),
+                FullNameEntry.get(),
+                EmailEntry.get(),
+                ProgramMenu.get(),
+                YearLevelMenu.get(),
+                PasswordEntry.get()
+            )
+
+            if success:
+
+                messagebox.showinfo("Success", message)
+
+                CreateWindow.destroy()
+                display_student_list()
+
+            else:
+                messagebox.showerror("Error", message)
+
+        AddStudentButton = customtkinter.CTkButton(
+            CreateScrollFrame,
+            text="Create Account",
+            width=400,
+            height=40,
+            fg_color="#402D5A",
+            hover_color="#352447",
+            text_color="white",
+            font=("Arial", 14, "bold"),
+            command=handle_add_student
+        )
+
+        AddStudentButton.pack(pady=25)
+
+    CreateStudentButton = customtkinter.CTkButton(
+        MainContent,
+        text="+ Create Student Account",
+        width=220,
+        height=40,
+        fg_color="#402D5A",
+        hover_color="#352447",
+        text_color="white",
+        command=open_create_student_window
+    )
+
+    CreateStudentButton.pack(
+        anchor="e",
+        padx=30,
+        pady=10
+    )
+
+   
+    
+    
+            
+   
+    
+    # STUDENT LIST SECTION
+
+    StudentListFrame = customtkinter.CTkFrame(
+        MainContent,
+        fg_color="white",
+        corner_radius=10
+    )
+
+    StudentListFrame.pack(
+        fill="both",
+        expand=True,
+        padx=30,
+        pady=15
+    )
+
+    StudentListTitle = customtkinter.CTkLabel(
+        StudentListFrame,
+        text="Registered Students",
+        font=("Arial", 20, "bold"),
+        text_color="#402D5A"
+    )
+
+    StudentListTitle.pack(
+        anchor="w",
+        padx=20,
+        pady=15
+    )
+    
+    SearchEntry = customtkinter.CTkEntry(
+        StudentListFrame,
+        placeholder_text="Search by Student ID or Name...",
+        width=300,
+        height=35
+    )
+
+    SearchEntry.pack(
+        anchor="w",
+        padx=20,
+        pady=5
+    )
+    
+    SearchEntry.bind(
+        "<KeyRelease>",
+        lambda event: display_student_list()
+    )
+    
+    StudentTableFrame = customtkinter.CTkFrame(
+        StudentListFrame,
+        fg_color="transparent"
+    )
+
+    StudentTableFrame.pack(
+        fill="both",
+        expand=True,
+        padx=15,
+        pady=10
+    )
+    
+
+
+
+    def show_student_details(student):
+
+        DetailsWindow = customtkinter.CTkToplevel(mainDashboard)
+
+        DetailsWindow.title("Student Details")
+        DetailsWindow.geometry("450x400")
+        DetailsWindow.configure(fg_color="#F6F3F8")
+        DetailsWindow.transient(mainDashboard)
+
+        DetailsScrollFrame = customtkinter.CTkScrollableFrame(
+            DetailsWindow,
+            fg_color="#F6F3F8"
+        )
+
+        DetailsScrollFrame.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=10
+        )
+
+        Title = customtkinter.CTkLabel(
+            DetailsScrollFrame,
+            text="Student Information",
+            font=("Arial", 22, "bold"),
+            text_color="#402D5A"
+        )
+
+        Title.pack(pady=20)
+
+        details = [
+            ("Student ID", student[1]),
+            ("Full Name", student[2]),
+            ("Email", student[3]),
+            ("Program", student[4]),
+            ("Year Level", student[5])
+        ]
+
+        # Student Information
+        for label_text, value in details:
+
+            row = customtkinter.CTkFrame(
+                DetailsScrollFrame,
+                fg_color="white",
+                corner_radius=8
+            )
+
+            row.pack(fill="x", padx=25, pady=5)
+
+            label = customtkinter.CTkLabel(
+                row,
+                text=f"{label_text}: {value}",
+                font=("Arial", 13),
+                text_color="#352447"
+            )
+
+            label.pack(
+                anchor="w",
+                padx=15,
+                pady=10
+            )
+
+        # Edit Button
+        EditButton = customtkinter.CTkButton(
+            DetailsScrollFrame,
+            text="Edit Student",
+            fg_color="#402D5A",
+            hover_color="#352447",
+            text_color="white",
+            command=lambda: open_edit_student(student)
+        )
+
+        EditButton.pack(pady=20)
+
+        # Delete Function
+        def confirm_delete():
+
+            confirm = messagebox.askyesno(
+                "Confirm Delete",
+                "Are you sure you want to delete this student?"
+            )
+
+            if confirm:
+
+                success, message = delete_student(student[0])
+
+                if success:
+                    messagebox.showinfo("Success", message)
+
+                    DetailsWindow.destroy()
+                    display_student_list()
+
+                else:
+                    messagebox.showerror("Error", message)
+
+        # Delete Button
+        DeleteButton = customtkinter.CTkButton(
+            DetailsScrollFrame,
+            text="Delete Student",
+            fg_color="#C0392B",
+            hover_color="#922B21",
+            text_color="white",
+            command=confirm_delete
+        )
+
+        DeleteButton.pack(pady=10)
+
+            
+
+    def open_edit_student(student):
+
+        EditWindow = customtkinter.CTkToplevel(mainDashboard)
+
+        EditWindow.title("Edit Student")
+        EditWindow.geometry("450x500")
+        EditWindow.configure(fg_color="#F6F3F8")
+        
+        EditScrollFrame = customtkinter.CTkScrollableFrame(
+            EditWindow,
+            fg_color="#F6F3F8"
+        )
+
+        EditScrollFrame.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=10
+        )
+
+        customtkinter.CTkLabel(
+            EditScrollFrame,
+            text="Edit Student Information",
+            font=("Arial", 22, "bold"),
+            text_color="#402D5A"
+        ).pack(pady=20)
+
+        # Full Name
+        customtkinter.CTkLabel(
+            EditScrollFrame,
+            text="Full Name",
+            text_color="#352447"
+        ).pack()
+
+        EditName = customtkinter.CTkEntry(
+            EditScrollFrame,
+            width=300
+        )
+        EditName.pack(pady=5)
+        EditName.insert(0, student[2])
+
+        # Email
+        customtkinter.CTkLabel(
+            EditScrollFrame,
+            text="Email",
+            text_color="#352447"
+        ).pack()
+
+        EditEmail = customtkinter.CTkEntry(
+            EditScrollFrame,
+            width=300
+        )
+        EditEmail.pack(pady=5)
+        EditEmail.insert(0, student[3])
+
+        # Program
+        customtkinter.CTkLabel(
+            EditScrollFrame,
+            text="Program",
+            text_color="#352447"
+        ).pack()
+
+        EditProgram = customtkinter.CTkEntry(
+            EditScrollFrame,
+            width=300
+        )
+        EditProgram.pack(pady=5)
+        EditProgram.insert(0, student[4])
+
+        # Year Level
+        customtkinter.CTkLabel(
+            EditScrollFrame,
+            text="Year Level",
+            text_color="#352447"
+        ).pack()
+
+        EditYearLevel = customtkinter.CTkOptionMenu(
+            EditScrollFrame,
+            values=[
+                "1st Year",
+                "2nd Year",
+                "3rd Year",
+                "4th Year",
+                "Irregular"
+            ]
+        )
+        EditYearLevel.pack(pady=5)
+        EditYearLevel.set(student[5])   
+
+        def save_changes():
+
+            user_id = student[0]
+
+            success, message = update_student(
+                user_id,
+                EditName.get(),
+                EditEmail.get(),
+                EditProgram.get(),
+                EditYearLevel.get()
+            )
+
+            if success:
+                messagebox.showinfo("Success", message)
+
+                EditWindow.destroy()
+                display_student_list()
+
+            else:
+                messagebox.showerror("Error", message)
+                
+        SaveButton = customtkinter.CTkButton(
+            EditScrollFrame,
+            text="Save Changes",
+            fg_color="#E5BD20",
+            hover_color="#C9A51A",
+            text_color="#352447",
+            font=("Arial", 13, "bold"),
+            command=save_changes
+        )
+
+        SaveButton.pack(pady=25)
+    
+    
+    def display_student_list():
+
+        # Clear previous records
+        for widget in StudentTableFrame.winfo_children():
+            widget.destroy()
+
+        keyword = SearchEntry.get().strip()
+
+        if keyword:
+            students = search_students(keyword)
+        else:
+            students = get_all_students()
+
+        headers = [
+            "Student ID",
+            "Full Name",
+            "Email",
+            "Program",
+            "Year Level"
+        ]
+
+        # Column Headers
+        for column, header in enumerate(headers):
+
+            label = customtkinter.CTkLabel(
+                StudentTableFrame,
+                text=header,
+                font=("Arial", 12, "bold"),
+                text_color="white",
+                fg_color="#402D5A",
+                corner_radius=5
+            )
+
+            label.grid(
+                row=0,
+                column=column,
+                padx=5,
+                pady=5,
+                sticky="ew"
+            )
+
+        # Student Records
+        for row, student in enumerate(students, start=1):
+
+            values = [
+                student[1],
+                student[2],
+                student[3],
+                student[4],
+                student[5]
+            ]
+
+            for column, value in enumerate(values):
+
+                label = customtkinter.CTkLabel(
+                    StudentTableFrame,
+                    text=str(value),
+                    text_color="#352447",
+                    font=("Arial", 11)
+                )
+                
+                label.bind(
+                    "<Button-1>",
+                    lambda event, selected_student=student:
+                        show_student_details(selected_student)
+                )
+
+                label.grid(
+                    row=row,
+                    column=column,
+                    padx=5,
+                    pady=8,
+                    sticky="ew"
+                )
+
+        # Equal column width
+        for column in range(5):
+            StudentTableFrame.grid_columnconfigure(
+                column,
+                weight=1
+            )
+
+    display_student_list()
+
+
+
+
+# Navigation Buttons
+
+DashboardButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Dashboard",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="#E5BD20",
+    hover_color="#CDA719",
+    text_color="#252525",
+    command=show_dashboard_page
+)
+
+DashboardButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+StudentsButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Students",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_students_page
+)
+
+
+StudentsButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+EnrollmentButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Enrollment",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white"
+)
+
+EnrollmentButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+ProgramsButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Programs",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white"
+)
+
+ProgramsButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+ReportsButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Reports",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white"
+)
+
+ReportsButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+LogoutButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Logout",
+    font=("Arial", 14),
+    height=40,
+    corner_radius=8,
+    fg_color="#8B3030",
+    hover_color="#702424",
+    text_color="white"
+)
+
+LogoutButton.pack(
+    side="bottom",
+    padx=15,
+    pady=20,
+    fill="x"
+)
+
+
+
+show_dashboard_page()
+
+mainDashboard.mainloop()
