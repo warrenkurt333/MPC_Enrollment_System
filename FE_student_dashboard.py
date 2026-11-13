@@ -535,6 +535,10 @@ def load_curriculum_subjects():
             padx=15,
             pady=15
         )
+        
+        
+        
+        
         # Display semesters
         for semester, semester_subjects in semesters.items():
 
@@ -551,7 +555,44 @@ def load_curriculum_subjects():
                 pady=(10, 5)
             )         
     
-    
+            # Subject Table Header
+            TableHeader = customtkinter.CTkFrame(
+                master=YearFrame,
+                fg_color="#352447",
+                corner_radius=5
+            )
+
+            TableHeader.pack(
+                fill="x",
+                padx=15,
+                pady=(5, 5)
+            )
+
+            headers = [
+                "Grade",
+                "Subject Title",
+                "Code",
+                "Units",
+                "Prerequisite",
+                "Corequisite",
+                "Instructor"
+            ]
+
+            for column, header in enumerate(headers):
+
+                HeaderLabel = customtkinter.CTkLabel(
+                    master=TableHeader,
+                    text=header,
+                    font=("Arial", 11, "bold"),
+                    text_color="#E5BD20"
+                )
+
+                HeaderLabel.grid(
+                    row=0,
+                    column=column,
+                    padx=5,
+                    pady=10
+                )
     
     
 
