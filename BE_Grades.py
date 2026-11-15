@@ -1,6 +1,6 @@
 import re
+from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
-
 
 
 def get_student_subjects(student_record_id, academic_period_id=None):
@@ -155,6 +155,24 @@ def assign_semester_subjects(
         connection.close()
 
 
+def _is_passing_grade(value):
+    """
+    Returns True only if the grade is a valid numeric value
+    between 1.00 and 3.00, inclusive.
+    """
+    try:
+        grade = Decimal(str(value).strip())
+
+        if not grade.is_finite():
+            return False
+
+        return Decimal("1.00") <= grade <= Decimal("3.00")
+
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+
+
+
 def _normalize_prerequisite(value):
     """Normalize subject codes and titles for matching."""
     return re.sub(r"[^A-Z0-9]", "", value.upper())
@@ -255,7 +273,7 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
 
             # Check year-standing requirements
             standing_match = re.fullmatch(
-                r"(\d)(?:st|nd|rd|th)\s+year\s+standing",
+                r"(\d+)(?:st|nd|rd|th)\s+year\s+standing",
                 prerequisite,
                 re.IGNORECASE
             )
@@ -281,12 +299,14 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
 
                 continue
 
+
             # Match prerequisite by subject code or title
             normalized_prerequisite = _normalize_prerequisite(
                 prerequisite
             )
 
-            matching_ids = []
+            code_matches = []
+            title_matches = []
 
             for subject in curriculum_subjects:
                 curriculum_id, subject_code, subject_title = subject
@@ -294,16 +314,42 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
                 if (
                     normalized_prerequisite
                     == _normalize_prerequisite(subject_code)
-                    or normalized_prerequisite
+                ):
+                    code_matches.append(curriculum_id)
+
+                elif (
+                    normalized_prerequisite
                     == _normalize_prerequisite(subject_title)
                 ):
-                    matching_ids.append(curriculum_id)
+                    title_matches.append(curriculum_id)
 
-            if not matching_ids:
+            # Prioritize exact subject code matches.
+            if code_matches:
+                matching_ids = code_matches
+
+            elif title_matches:
+                if len(title_matches) > 1:
+                    results.append({
+                        "prerequisite": prerequisite,
+                        "satisfied": False,
+                        "message": (
+                            "Ambiguous prerequisite title. "
+                            "Please verify curriculum data."
+                        )
+                    })
+
+                    continue
+
+                matching_ids = title_matches
+
+            else:
                 results.append({
                     "prerequisite": prerequisite,
                     "satisfied": False,
-                    "message": "Unresolved prerequisite. Please verify curriculum data."
+                    "message": (
+                        "Unresolved prerequisite. "
+                        "Please verify curriculum data."
+                    )
                 })
 
                 continue
@@ -311,9 +357,10 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
             # Check for a released passing grade
             passed = False
 
+
             for matched_id in matching_ids:
                 cursor.execute("""
-                    SELECT 1
+                    SELECT g.final_grade
                     FROM student_subjects ss
                     JOIN grades g
                         ON g.student_subject_id =
@@ -321,12 +368,14 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
                     WHERE ss.student_record_id = ?
                       AND ss.curriculum_subject_id = ?
                       AND g.is_released = 1
-                      AND CAST(g.final_grade AS REAL)
-                          BETWEEN 1.00 AND 3.00
-                    LIMIT 1
                 """, (student_record_id, matched_id))
 
-                if cursor.fetchone() is not None:
+                grade_rows = cursor.fetchall()
+
+                if any(
+                    _is_passing_grade(row[0])
+                    for row in grade_rows
+                ):
                     passed = True
                     break
 
