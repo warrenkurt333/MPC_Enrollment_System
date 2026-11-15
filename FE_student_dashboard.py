@@ -666,6 +666,57 @@ def load_curriculum_subjects():
                         pady=0,
                         sticky="nsew"
                     )
+                    
+                    # Semester Total Units
+                    total_units = sum(
+                        subject[3] for subject in semester_subjects
+                    )
+
+                    TotalUnitsLabel = customtkinter.CTkLabel(
+                        master=SemesterTableFrame,
+                        text=f"TOTAL UNITS: {total_units}",
+                        font=("Arial", 10, "bold"),
+                        text_color="#000000",
+                        fg_color="#FFFFFF",
+                        corner_radius=0,
+                        anchor="e",
+                        border_width=1,
+                        border_color="#000000"
+                    )
+
+                    TotalUnitsLabel.grid(
+                        row=len(semester_subjects) + 1,
+                        column=0,
+                        columnspan=7,
+                        padx=0,
+                        pady=0,
+                        sticky="nsew"
+                    )
+                    
+                    
+                    # Year Total Units
+                    year_total_units = sum(
+                        subject[3]
+                        for semester_subjects in semesters.values()
+                        for subject in semester_subjects
+                    )
+
+                    YearTotalLabel = customtkinter.CTkLabel(
+                        master=YearFrame,
+                        text=f"TOTAL UNITS FOR {year.upper()}: {year_total_units}",
+                        font=("Arial", 12, "bold"),
+                        text_color="#352447",
+                        fg_color="#FFFFFF",
+                        anchor="e"
+                    )
+
+                    YearTotalLabel.pack(
+                        anchor="e",
+                        padx=20,
+                        pady=(5, 15)
+                    )
+
+
 
         
                 

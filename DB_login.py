@@ -56,6 +56,16 @@ def create_tables():
             UNIQUE(school_year, semester)
         )
     """)
+    
+    
+    # Insert Initial Academic Period
+    cursor.execute("""
+        INSERT OR IGNORE INTO academic_periods
+        (school_year, semester)
+        VALUES (?, ?)
+    """, ("2026-2027", "First Semester"))
+    
+    
 
     # Enrollments Table
     cursor.execute("""
