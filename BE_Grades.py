@@ -1,5 +1,6 @@
-
+import re
 from DB_login import connect_db
+
 
 
 def get_student_subjects(student_record_id, academic_period_id=None):
@@ -149,6 +150,206 @@ def assign_semester_subjects(
         connection.rollback()
         print("Error assigning semester subjects:", error)
         return False, str(error)
+
+    finally:
+        connection.close()
+
+
+def _normalize_prerequisite(value):
+    """Normalize subject codes and titles for matching."""
+    return re.sub(r"[^A-Z0-9]", "", value.upper())
+
+
+def _get_year_number(year_level):
+    """Convert year-level labels into numbers."""
+    value = year_level.strip().lower()
+
+    year_numbers = {
+        "first year": 1,
+        "second year": 2,
+        "third year": 3,
+        "fourth year": 4,
+        "1st year": 1,
+        "2nd year": 2,
+        "3rd year": 3,
+        "4th year": 4
+    }
+
+    return year_numbers.get(value)
+
+
+def check_subject_prerequisites(student_record_id, curriculum_subject_id):
+    """
+    Check all prerequisites of a selected curriculum subject.
+
+    A subject prerequisite is satisfied only if the student
+    has a released passing grade (1.00 to 3.00).
+
+    Year-standing requirements are checked against the
+    student's current year level.
+
+    Returns a list of prerequisite status dictionaries.
+    """
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        # Get student program, year level, and target prerequisite
+        cursor.execute("""
+            SELECT
+                st.program,
+                st.year_level,
+                cs.prerequisite
+            FROM students st
+            JOIN curriculum_subjects cs
+                ON cs.curriculum_subject_id = ?
+            JOIN programs p
+                ON p.program_id = cs.program_id
+            WHERE st.student_record_id = ?
+              AND UPPER(TRIM(st.program)) =
+                  UPPER(TRIM(p.program_code))
+        """, (curriculum_subject_id, student_record_id))
+
+        student_data = cursor.fetchone()
+
+        if student_data is None:
+            return [{
+                "prerequisite": "Student or subject not found",
+                "satisfied": False,
+                "message": "Unable to validate prerequisites."
+            }]
+
+        program_code, year_level, prerequisite_text = student_data
+
+        if not prerequisite_text or not prerequisite_text.strip():
+            return []
+
+        # Get all subjects in the student's program
+        cursor.execute("""
+            SELECT
+                cs.curriculum_subject_id,
+                s.subject_code,
+                s.subject_title
+            FROM curriculum_subjects cs
+            JOIN subjects s
+                ON s.subject_id = cs.subject_id
+            JOIN programs p
+                ON p.program_id = cs.program_id
+            WHERE UPPER(TRIM(p.program_code)) =
+                  UPPER(TRIM(?))
+        """, (program_code,))
+
+        curriculum_subjects = cursor.fetchall()
+
+        # Separate multiple prerequisites
+        prerequisites = [
+            item.strip()
+            for item in re.split(r"[,;]", prerequisite_text)
+            if item.strip()
+        ]
+
+        results = []
+
+        for prerequisite in prerequisites:
+
+            # Check year-standing requirements
+            standing_match = re.fullmatch(
+                r"(\d)(?:st|nd|rd|th)\s+year\s+standing",
+                prerequisite,
+                re.IGNORECASE
+            )
+
+            if standing_match:
+                required_year = int(standing_match.group(1))
+                student_year = _get_year_number(year_level)
+
+                satisfied = (
+                    student_year is not None
+                    and student_year >= required_year
+                )
+
+                results.append({
+                    "prerequisite": prerequisite,
+                    "satisfied": satisfied,
+                    "message": (
+                        "Year standing requirement satisfied."
+                        if satisfied
+                        else "Year standing requirement not yet satisfied."
+                    )
+                })
+
+                continue
+
+            # Match prerequisite by subject code or title
+            normalized_prerequisite = _normalize_prerequisite(
+                prerequisite
+            )
+
+            matching_ids = []
+
+            for subject in curriculum_subjects:
+                curriculum_id, subject_code, subject_title = subject
+
+                if (
+                    normalized_prerequisite
+                    == _normalize_prerequisite(subject_code)
+                    or normalized_prerequisite
+                    == _normalize_prerequisite(subject_title)
+                ):
+                    matching_ids.append(curriculum_id)
+
+            if not matching_ids:
+                results.append({
+                    "prerequisite": prerequisite,
+                    "satisfied": False,
+                    "message": "Unresolved prerequisite. Please verify curriculum data."
+                })
+
+                continue
+
+            # Check for a released passing grade
+            passed = False
+
+            for matched_id in matching_ids:
+                cursor.execute("""
+                    SELECT 1
+                    FROM student_subjects ss
+                    JOIN grades g
+                        ON g.student_subject_id =
+                           ss.student_subject_id
+                    WHERE ss.student_record_id = ?
+                      AND ss.curriculum_subject_id = ?
+                      AND g.is_released = 1
+                      AND CAST(g.final_grade AS REAL)
+                          BETWEEN 1.00 AND 3.00
+                    LIMIT 1
+                """, (student_record_id, matched_id))
+
+                if cursor.fetchone() is not None:
+                    passed = True
+                    break
+
+            results.append({
+                "prerequisite": prerequisite,
+                "satisfied": passed,
+                "message": (
+                    "Prerequisite completed."
+                    if passed
+                    else "No released passing grade found."
+                )
+            })
+
+        return results
+
+    except Exception as error:
+        print("Error checking prerequisites:", error)
+
+        return [{
+            "prerequisite": "Validation error",
+            "satisfied": False,
+            "message": str(error)
+        }]
 
     finally:
         connection.close()
