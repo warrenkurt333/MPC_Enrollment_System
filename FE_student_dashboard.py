@@ -157,6 +157,26 @@ StatusButton.pack(
 )
 
 
+# Curriculum Button
+CurriculumButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="My Curriculum",
+    height=40,
+    fg_color="transparent",
+    hover_color="#49365F",
+    text_color="#FFFFFF",
+    anchor="w"
+)
+
+CurriculumButton.pack(
+    fill="x",
+    padx=15,
+    pady=8
+)
+
+
+
+
 # Main Content
 MainContent = customtkinter.CTkFrame(
     master=studentDashboard,
@@ -604,12 +624,61 @@ def load_curriculum_subjects():
                 )
                 
                 
+            # Display Subject Rows
+            for subject in semester_subjects:
+
+                subject_values = [
+                    "",
+                    subject[2],
+                    subject[1],
+                    subject[3],
+                    subject[6] if subject[6] else "",
+                    subject[7] if subject[7] else "",
+                    ""
+                ]
+
+                SubjectRow = customtkinter.CTkFrame(
+                    master=YearFrame,
+                    fg_color="#F6F3F8",
+                    corner_radius=5
+                )
+
+                SubjectRow.pack(
+                    fill="x",
+                    padx=15,
+                    pady=2
+                )
+
+                for column, value in enumerate(subject_values):
+
+                    SubjectLabel = customtkinter.CTkLabel(
+                        master=SubjectRow,
+                        text=str(value),
+                        font=("Arial", 11),
+                        text_color="#352447",
+                        wraplength=column_widths[column] - 10
+                    )
+
+                    SubjectLabel.grid(
+                        row=0,
+                        column=column,
+                        padx=5,
+                        pady=8,
+                        sticky="w"
+                    )
+
+                    SubjectRow.grid_columnconfigure(
+                        column,
+                        minsize=column_widths[column]
+                    )               
+                
                 
 
 # Show Dashboard Page
 def show_dashboard_page():
 
     ProfileFrame.pack_forget()
+    CurriculumFrame.pack_forget()
 
     WelcomeLabel.pack(anchor="w", pady=(10, 5))
     SubtitleLabel.pack(anchor="w", pady=(0, 25))
@@ -624,6 +693,41 @@ def show_dashboard_page():
         fg_color="transparent",
         text_color="#FFFFFF"
     )
+    
+    CurriculumButton.configure(
+    fg_color="transparent",
+    text_color="#FFFFFF"
+    )
+    
+# Show Curriculum Page
+def show_curriculum_page():
+
+    WelcomeLabel.pack_forget()
+    SubtitleLabel.pack_forget()
+    CardsFrame.pack_forget()
+    ProfileFrame.pack_forget()
+
+    CurriculumFrame.pack(
+        fill="both",
+        expand=True
+    )
+
+    load_curriculum_subjects()
+
+    DashboardButton.configure(
+        fg_color="transparent",
+        text_color="#FFFFFF"
+    )
+
+    ProfileButton.configure(
+        fg_color="transparent",
+        text_color="#FFFFFF"
+    )
+
+    CurriculumButton.configure(
+        fg_color="#E5BD20",
+        text_color="#252525"
+    )
 
 
 # Show Profile Page
@@ -632,6 +736,7 @@ def show_profile_page():
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
+    CurriculumFrame.pack_forget()
 
     ProfileFrame.pack(fill="both", expand=True)
 
@@ -644,12 +749,17 @@ def show_profile_page():
         fg_color="#E5BD20",
         text_color="#252525"
     )
+    
+    CurriculumButton.configure(
+    fg_color="transparent",
+    text_color="#FFFFFF"
+    )
 
 
 # Button Commands
 DashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
-
+CurriculumButton.configure(command=show_curriculum_page)
 
 
 studentDashboard.mainloop()
