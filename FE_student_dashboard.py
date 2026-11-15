@@ -575,19 +575,8 @@ def load_curriculum_subjects():
                 pady=(10, 5)
             )         
     
-            # Subject Table Header
-            TableHeader = customtkinter.CTkFrame(
-                master=YearFrame,
-                fg_color="#352447",
-                corner_radius=5
-            )
 
-            TableHeader.pack(
-                fill="x",
-                padx=15,
-                pady=(5, 5)
-            )
-
+            # Printed Checklist Table
             headers = [
                 "Grade",
                 "Subject Title",
@@ -598,35 +587,54 @@ def load_curriculum_subjects():
                 "Instructor"
             ]
 
-            for column, header in enumerate(headers):
+            column_widths = [55, 185, 75, 45, 105, 105, 125]
 
-                HeaderLabel = customtkinter.CTkLabel(
-                    master=TableHeader,
-                    text=header,
-                    font=("Arial", 11, "bold"),
-                    text_color="#E5BD20"
-                )
-
-                HeaderLabel.grid(
-                    row=0,
-                    column=column,
-                    padx=5,
-                    pady=10
-                )
-    
-            # Configure table column widths
-            column_widths = [60, 220, 90, 50, 130, 130, 150]
+            SemesterTableFrame = customtkinter.CTkFrame(
+                master=YearFrame,
+                fg_color="#FFFFFF",
+                corner_radius=0
+            )
+            SemesterTableFrame.pack(
+                fill="x",
+                padx=15,
+                pady=(5, 10)
+            )
 
             for column, width in enumerate(column_widths):
-                TableHeader.grid_columnconfigure(
+                SemesterTableFrame.grid_columnconfigure(
                     column,
-                    minsize=width
+                    minsize=width,
+                    weight=width
                 )
-                
-                
-            # Display Subject Rows
-            for subject in semester_subjects:
 
+            # Header Row
+            for column, header in enumerate(headers):
+                HeaderCell = customtkinter.CTkLabel(
+                    master=SemesterTableFrame,
+                    text=header,
+                    font=("Arial", 10, "bold"),
+                    text_color="#000000",
+                    fg_color="#FFFFFF",
+                    corner_radius=0,
+                    wraplength=column_widths[column] - 10,
+                    anchor="center",
+                    justify="center",
+                    border_width=1,
+                    border_color="#000000"
+                )
+                HeaderCell.grid(
+                    row=0,
+                    column=column,
+                    padx=0,
+                    pady=0,
+                    sticky="nsew"
+                )
+
+            # Subject Rows
+            for row_index, subject in enumerate(
+                semester_subjects,
+                start=1
+            ):
                 subject_values = [
                     "",
                     subject[2],
@@ -637,41 +645,29 @@ def load_curriculum_subjects():
                     ""
                 ]
 
-                SubjectRow = customtkinter.CTkFrame(
-                    master=YearFrame,
-                    fg_color="#F6F3F8",
-                    corner_radius=5
-                )
-
-                SubjectRow.pack(
-                    fill="x",
-                    padx=15,
-                    pady=2
-                )
-
                 for column, value in enumerate(subject_values):
-
-                    SubjectLabel = customtkinter.CTkLabel(
-                        master=SubjectRow,
+                    SubjectCell = customtkinter.CTkLabel(
+                        master=SemesterTableFrame,
                         text=str(value),
-                        font=("Arial", 11),
-                        text_color="#352447",
-                        wraplength=column_widths[column] - 10
+                        font=("Arial", 10),
+                        text_color="#000000",
+                        fg_color="#FFFFFF",
+                        corner_radius=0,
+                        wraplength=column_widths[column] - 10,
+                        anchor="center" if column in (0, 3) else "w",
+                        justify="center" if column in (0, 3) else "left",
+                        border_width=1,
+                        border_color="#000000"  
                     )
-
-                    SubjectLabel.grid(
-                        row=0,
+                    SubjectCell.grid(
+                        row=row_index,
                         column=column,
-                        padx=5,
-                        pady=8,
-                        sticky="w"
+                        padx=0,
+                        pady=0,
+                        sticky="nsew"
                     )
 
-                    SubjectRow.grid_columnconfigure(
-                        column,
-                        minsize=column_widths[column]
-                    )               
-                
+        
                 
 
 # Show Dashboard Page
