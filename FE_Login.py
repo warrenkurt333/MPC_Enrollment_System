@@ -76,7 +76,11 @@ def handle_login():
             str(user_data["user_id"])
         ])
     else:
-        subprocess.Popen([sys.executable, dashboard_path])   
+        subprocess.Popen([
+            sys.executable,
+            dashboard_path,
+            str(user_data["user_id"])
+        ])   
 
 
 
