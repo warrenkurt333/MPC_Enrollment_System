@@ -1,8 +1,10 @@
 from BE_ProgramChair import (
     get_program_chair_curriculum,
     get_curriculum_with_prerequisites,
-    prepare_subject_selection
+    prepare_subject_selection,
+    save_student_enrollment
 )
+
 
 # Use an existing Program Chair user ID from your database
 user_id = int(input("Program Chair User ID: "))
