@@ -1,9 +1,9 @@
-
 import sqlite3
 
 from DB_login import connect_db
 from BE_AddStudent import hash_password
-
+from BE_Curriculum import get_full_curriculum
+from BE_Grades import check_subject_prerequisites
 
 def add_program_chair(full_name, email, password, program_code):
 
@@ -67,6 +67,137 @@ def add_program_chair(full_name, email, password, program_code):
 
     finally:
         connection.close()
+
+
+
+
+def get_program_chair_curriculum(user_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        # Get the program assigned to this Program Chair
+        cursor.execute("""
+            SELECT p.program_code
+            FROM program_chairs pc
+            JOIN programs p
+                ON pc.program_id = p.program_id
+            WHERE pc.user_id = ?
+        """, (user_id,))
+
+        result = cursor.fetchone()
+
+        if result is None:
+            return False, "No program assigned to this Program Chair!"
+
+        program_code = result[0]
+
+        # Retrieve the entire curriculum
+        curriculum = get_full_curriculum(program_code)
+
+        if not curriculum:
+            return False, "No curriculum subjects found for this program!"
+
+        return True, curriculum
+
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+
+    finally:
+        connection.close()
+
+
+
+
+def get_curriculum_with_prerequisites(user_id, student_record_id):
+    success, curriculum = get_program_chair_curriculum(user_id)
+
+    if not success:
+        return False, curriculum
+
+    subjects_with_status = []
+
+    for subject in curriculum:
+        curriculum_subject_id = subject[0]
+
+        prerequisite_status = check_subject_prerequisites(
+            student_record_id,
+            curriculum_subject_id
+        )
+
+        subjects_with_status.append({
+            "curriculum_subject_id": subject[0],
+            "subject_code": subject[1],
+            "subject_title": subject[2],
+            "units": subject[3],
+            "year_level": subject[4],
+            "semester": subject[5],
+            "prerequisite": subject[6],
+            "corequisite": subject[7],
+            "display_order": subject[8],
+            "prerequisite_status": prerequisite_status
+        })
+
+    return True, subjects_with_status
+
+
+
+def prepare_subject_selection(
+    user_id,
+    student_record_id,
+    selected_curriculum_subject_ids
+):
+    if not selected_curriculum_subject_ids:
+        return False, "Please select at least one subject!"
+
+    try:
+        selected_ids = [
+            int(subject_id)
+            for subject_id in selected_curriculum_subject_ids
+        ]
+    except (ValueError, TypeError):
+        return False, "Invalid subject selection!"
+
+    if len(selected_ids) != len(set(selected_ids)):
+        return False, "Duplicate subject selection detected!"
+
+    success, curriculum = get_curriculum_with_prerequisites(
+        user_id,
+        student_record_id
+    )
+
+    if not success:
+        return False, curriculum
+
+    curriculum_lookup = {
+        subject["curriculum_subject_id"]: subject
+        for subject in curriculum
+    }
+
+    selected_subjects = []
+
+    for subject_id in selected_ids:
+        if subject_id not in curriculum_lookup:
+            return False, (
+                f"Subject ID {subject_id} does not belong "
+                "to the Program Chair's assigned curriculum!"
+            )
+
+        selected_subjects.append(curriculum_lookup[subject_id])
+
+    total_units = sum(
+        subject["units"]
+        for subject in selected_subjects
+    )
+
+    return True, {
+        "selected_subjects": selected_subjects,
+        "total_units": total_units
+    }
+
+
+
+
 
 
 if __name__ == "__main__":
