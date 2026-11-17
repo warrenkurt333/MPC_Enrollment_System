@@ -131,13 +131,15 @@ def assign_semester_subjects(
                     (
                         student_record_id,
                         curriculum_subject_id,
-                        academic_period_id
+                        academic_period_id,
+                        status
                     )
-                    VALUES (?, ?, ?)
+                    VALUES (?, ?, ?, ?)
                 """, (
                     student_record_id,
                     subject[0],
-                    academic_period_id
+                    academic_period_id,
+                    "For Assessment"
                 ))
 
                 added_count += 1
