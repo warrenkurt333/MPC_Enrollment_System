@@ -198,6 +198,137 @@ def prepare_subject_selection(
 
 
 
+def save_student_enrollment(
+    user_id,
+    student_record_id,
+    academic_period_id,
+    selected_curriculum_subject_ids
+):
+    # Validate and prepare selected subjects
+    success, result = prepare_subject_selection(
+        user_id,
+        student_record_id,
+        selected_curriculum_subject_ids
+    )
+
+    if not success:
+        return False, result
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        # Verify Program Chair assignment and student program
+        cursor.execute("""
+            SELECT p.program_code, st.program
+            FROM program_chairs pc
+            JOIN programs p
+                ON pc.program_id = p.program_id
+            JOIN students st
+                ON st.student_record_id = ?
+            WHERE pc.user_id = ?
+        """, (student_record_id, user_id))
+
+        assignment = cursor.fetchone()
+
+        if assignment is None:
+            return False, "Program Chair or student not found!"
+
+        if assignment[0].strip().upper() != assignment[1].strip().upper():
+            return False, "Student does not belong to your assigned program!"
+
+        # Verify academic period
+        cursor.execute("""
+            SELECT academic_period_id
+            FROM academic_periods
+            WHERE academic_period_id = ?
+        """, (academic_period_id,))
+
+        if cursor.fetchone() is None:
+            return False, "Academic period not found!"
+
+        # Prevent duplicate enrollment
+        cursor.execute("""
+            SELECT enrollment_id
+            FROM enrollments
+            WHERE student_record_id = ?
+              AND academic_period_id = ?
+        """, (student_record_id, academic_period_id))
+
+        if cursor.fetchone() is not None:
+            return False, "Student already has an enrollment for this academic period!"
+
+        selected_subjects = result["selected_subjects"]
+
+        # Prevent duplicate subject assignments
+        for subject in selected_subjects:
+            cursor.execute("""
+                SELECT student_subject_id
+                FROM student_subjects
+                WHERE student_record_id = ?
+                  AND curriculum_subject_id = ?
+                  AND academic_period_id = ?
+            """, (
+                student_record_id,
+                subject["curriculum_subject_id"],
+                academic_period_id
+            ))
+
+            if cursor.fetchone() is not None:
+                return False, (
+                    f"{subject['subject_code']} is already assigned "
+                    "to this student for this academic period!"
+                )
+
+        # Create enrollment record
+        cursor.execute("""
+            INSERT INTO enrollments (
+                student_record_id,
+                academic_period_id,
+                status
+            )
+            VALUES (?, ?, ?)
+        """, (
+            student_record_id,
+            academic_period_id,
+            "For Assessment"
+        ))
+
+        enrollment_id = cursor.lastrowid
+
+        # Save selected subjects
+        for subject in selected_subjects:
+            cursor.execute("""
+                INSERT INTO student_subjects (
+                    student_record_id,
+                    curriculum_subject_id,
+                    academic_period_id,
+                    status
+                )
+                VALUES (?, ?, ?, ?)
+            """, (
+                student_record_id,
+                subject["curriculum_subject_id"],
+                academic_period_id,
+                "For Assessment"
+            ))
+
+        connection.commit()
+
+        return True, {
+            "enrollment_id": enrollment_id,
+            "status": "For Assessment",
+            "selected_subjects": selected_subjects,
+            "total_units": result["total_units"]
+        }
+
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+
+    finally:
+        connection.close()
+
 
 
 if __name__ == "__main__":
