@@ -69,15 +69,16 @@ def handle_login():
 
     login.destroy()
 
-    if role == "Student":
+    if role in ["Student", "Program Chair"]:
         subprocess.Popen([
             sys.executable,
             dashboard_path,
             str(user_data["user_id"])
         ])
     else:
-        subprocess.Popen([sys.executable, dashboard_path])
-        
+        subprocess.Popen([sys.executable, dashboard_path])   
+
+
 
 from BE_Login import login_user
 
