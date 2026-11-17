@@ -29,6 +29,26 @@ def get_program_chair_details(user_id):
 
     finally:
         connection.close()
+        
+        
+def get_total_students(program_code):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM students s
+            JOIN programs p
+                ON s.program = p.program_code
+            WHERE p.program_code = ?
+        """, (program_code,))
+
+        result = cursor.fetchone()
+        return result[0]
+
+    finally:
+        connection.close()
 
 
 success, curriculum = get_program_chair_curriculum(user_id)
@@ -46,6 +66,10 @@ if chair_details is None:
 
 chair_name, program_code = chair_details
     
+    
+total_students = get_total_students(program_code)
+
+print("Total Students:", total_students)
     
 print("Program Chair User ID:", user_id)
 print("Curriculum successfully loaded!")
@@ -121,6 +145,134 @@ dashboard_subtitle.pack(
     padx=30,
     pady=(0, 25)
 )
+
+
+# Summary Cards Container
+summary_frame = ctk.CTkFrame(
+    main_content,
+    fg_color="transparent"
+)
+
+summary_frame.pack(
+    fill="x",
+    padx=30,
+    pady=10
+)
+
+
+# Total Students Card
+total_students_card = ctk.CTkFrame(
+    summary_frame,
+    width=200,
+    height=120,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=2,
+    border_color="#E5BD20"
+)
+
+total_students_card.pack(
+    side="left",
+    padx=(0, 15)
+)
+
+total_students_card.pack_propagate(False)
+
+total_students_label = ctk.CTkLabel(
+    total_students_card,
+    text="Total Students",
+    font=("Arial", 15, "bold"),
+    text_color="#352447"
+)
+
+total_students_label.pack(pady=(20, 5))
+
+total_students_value = ctk.CTkLabel(
+    total_students_card,
+    text="0",
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+total_students_value.pack()
+
+
+# For Assessment Card
+assessment_card = ctk.CTkFrame(
+    summary_frame,
+    width=200,
+    height=120,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=2,
+    border_color="#E5BD20"
+)
+
+assessment_card.pack(
+    side="left",
+    padx=15
+)
+
+assessment_card.pack_propagate(False)
+
+assessment_label = ctk.CTkLabel(
+    assessment_card,
+    text="For Assessment",
+    font=("Arial", 15, "bold"),
+    text_color="#352447"
+)
+
+assessment_label.pack(pady=(20, 5))
+
+assessment_value = ctk.CTkLabel(
+    assessment_card,
+    text="0",
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+assessment_value.pack()
+
+
+
+# Enrolled Card
+enrolled_card = ctk.CTkFrame(
+    summary_frame,
+    width=200,
+    height=120,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=2,
+    border_color="#E5BD20"
+)
+
+enrolled_card.pack(
+    side="left",
+    padx=15
+)
+
+enrolled_card.pack_propagate(False)
+
+enrolled_label = ctk.CTkLabel(
+    enrolled_card,
+    text="Enrolled",
+    font=("Arial", 15, "bold"),
+    text_color="#352447"
+)
+
+enrolled_label.pack(pady=(20, 5))
+
+enrolled_value = ctk.CTkLabel(
+    enrolled_card,
+    text="0",
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+enrolled_value.pack()
+
+
+
 
 
 
