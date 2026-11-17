@@ -114,3 +114,29 @@ if success:
 
 else:
     print("FAILED:", result)
+
+
+
+print("\n=== TEST 4: ACADEMIC PERIODS ===")
+
+connection = connect_db()
+cursor = connection.cursor()
+
+cursor.execute("""
+    SELECT academic_period_id, school_year, semester
+    FROM academic_periods
+    ORDER BY academic_period_id
+""")
+
+periods = cursor.fetchall()
+
+if periods:
+    print("SUCCESS")
+    print("\nAvailable Academic Periods:")
+
+    for period in periods:
+        print(period)
+else:
+    print("No academic periods found!")
+
+connection.close()
