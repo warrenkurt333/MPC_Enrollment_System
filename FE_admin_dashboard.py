@@ -17,6 +17,11 @@ from BE_Dashboard import (
     get_recent_students
 )
 
+from BE_UserManagement import (
+    get_program_chair_accounts,
+    reset_program_chair_password
+)
+
 from tkinter import messagebox
 
 import customtkinter
@@ -26,6 +31,14 @@ customtkinter.set_appearance_mode("light")
 customtkinter.set_default_color_theme("blue")
 
 mainDashboard = customtkinter.CTk()
+
+if len(sys.argv) < 2:
+    raise SystemExit("Admin login session is required.")
+
+try:
+    ADMIN_USER_ID = int(sys.argv[1])
+except ValueError:
+    raise SystemExit("Invalid Admin login session.")
 
 
 
@@ -932,6 +945,129 @@ def show_students_page():
 
 
 
+
+def open_program_chair_password_reset():
+    success, chairs = get_program_chair_accounts(ADMIN_USER_ID)
+
+    if not success:
+        messagebox.showerror("Access Denied", chairs)
+        return
+
+    if not chairs:
+        messagebox.showinfo(
+            "No Program Chairs",
+            "There are no Program Chair accounts to reset."
+        )
+        return
+
+    ResetWindow = customtkinter.CTkToplevel(mainDashboard)
+    ResetWindow.title("Reset Program Chair Password")
+    ResetWindow.geometry("480x430")
+    ResetWindow.configure(fg_color="#F6F3F8")
+    ResetWindow.transient(mainDashboard)
+    ResetWindow.grab_set()
+
+    ResetFrame = customtkinter.CTkFrame(
+        ResetWindow,
+        fg_color="white",
+        corner_radius=15
+    )
+    ResetFrame.pack(fill="both", expand=True, padx=20, pady=20)
+
+    customtkinter.CTkLabel(
+        ResetFrame,
+        text="Reset Program Chair Password",
+        font=("Arial", 21, "bold"),
+        text_color="#402D5A"
+    ).pack(pady=(25, 10))
+
+    customtkinter.CTkLabel(
+        ResetFrame,
+        text="Select the account",
+        text_color="#352447"
+    ).pack(pady=(10, 5))
+
+    chair_options = {
+        f"{chair[1]} | {chair[2]} | {chair[3]}": chair[0]
+        for chair in chairs
+    }
+
+    ChairMenu = customtkinter.CTkOptionMenu(
+        ResetFrame,
+        values=list(chair_options.keys()),
+        width=350,
+        fg_color="#402D5A",
+        button_color="#352447"
+    )
+    ChairMenu.pack(pady=8)
+
+    customtkinter.CTkLabel(
+        ResetFrame,
+        text="New Password (at least 8 characters)",
+        text_color="#352447"
+    ).pack(pady=(15, 5))
+
+    NewPasswordEntry = customtkinter.CTkEntry(
+        ResetFrame,
+        width=350,
+        show="*",
+        placeholder_text="Enter new password"
+    )
+    NewPasswordEntry.pack(pady=5)
+
+    ConfirmPasswordEntry = customtkinter.CTkEntry(
+        ResetFrame,
+        width=350,
+        show="*",
+        placeholder_text="Confirm new password"
+    )
+    ConfirmPasswordEntry.pack(pady=5)
+
+    def save_password_reset():
+        new_password = NewPasswordEntry.get()
+        confirm_password = ConfirmPasswordEntry.get()
+
+        if len(new_password) < 8:
+            messagebox.showerror(
+                "Invalid Password",
+                "Password must be at least 8 characters!",
+                parent=ResetWindow
+            )
+            return
+
+        if new_password != confirm_password:
+            messagebox.showerror(
+                "Password Mismatch",
+                "The passwords do not match.",
+                parent=ResetWindow
+            )
+            return
+
+        chair_user_id = chair_options[ChairMenu.get()]
+        success, message = reset_program_chair_password(
+            ADMIN_USER_ID,
+            chair_user_id,
+            new_password
+        )
+
+        if success:
+            messagebox.showinfo("Success", message, parent=ResetWindow)
+            ResetWindow.destroy()
+        else:
+            messagebox.showerror("Reset Failed", message, parent=ResetWindow)
+
+    customtkinter.CTkButton(
+        ResetFrame,
+        text="RESET PASSWORD",
+        width=220,
+        height=40,
+        fg_color="#E5BD20",
+        hover_color="#CDA719",
+        text_color="#252525",
+        command=save_password_reset
+    ).pack(pady=20)
+
+
 # Navigation Buttons
 
 DashboardButton = customtkinter.CTkButton(
@@ -1021,6 +1157,25 @@ ReportsButton = customtkinter.CTkButton(
 )
 
 ReportsButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+
+PasswordResetButton = customtkinter.CTkButton(
+    master=Sidebar,
+    text="Reset Chair Password",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=open_program_chair_password_reset
+)
+
+PasswordResetButton.pack(
     padx=15,
     pady=8,
     fill="x"
