@@ -39,10 +39,32 @@ def get_total_students(program_code):
         cursor.execute("""
             SELECT COUNT(*)
             FROM students s
-            JOIN programs p
-                ON s.program = p.program_code
-            WHERE p.program_code = ?
+            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
         """, (program_code,))
+
+        result = cursor.fetchone()
+        return result[0]
+
+    finally:
+        connection.close()
+
+
+
+def get_enrollment_status_count(program_code, status):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM enrollments e
+            JOIN students s
+                ON e.student_record_id = s.student_record_id
+            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+              AND LOWER(TRIM(e.status)) = LOWER(TRIM(?))
+        """, (program_code, status))
 
         result = cursor.fetchone()
         return result[0]
@@ -68,8 +90,18 @@ chair_name, program_code = chair_details
     
     
 total_students = get_total_students(program_code)
+for_assessment_count = get_enrollment_status_count(
+    program_code,
+    "For Assessment"
+)
+enrolled_count = get_enrollment_status_count(
+    program_code,
+    "Enrolled"
+)
 
 print("Total Students:", total_students)
+print("For Assessment:", for_assessment_count)
+print("Enrolled:", enrolled_count)
     
 print("Program Chair User ID:", user_id)
 print("Curriculum successfully loaded!")
@@ -189,7 +221,7 @@ total_students_label.pack(pady=(20, 5))
 
 total_students_value = ctk.CTkLabel(
     total_students_card,
-    text="0",
+    text=str(total_students),
     font=("Arial", 28, "bold"),
     text_color="#352447"
 )
@@ -226,7 +258,7 @@ assessment_label.pack(pady=(20, 5))
 
 assessment_value = ctk.CTkLabel(
     assessment_card,
-    text="0",
+    text=str(for_assessment_count),
     font=("Arial", 28, "bold"),
     text_color="#352447"
 )
@@ -264,7 +296,7 @@ enrolled_label.pack(pady=(20, 5))
 
 enrolled_value = ctk.CTkLabel(
     enrolled_card,
-    text="0",
+    text=str(enrolled_count),
     font=("Arial", 28, "bold"),
     text_color="#352447"
 )
