@@ -44,8 +44,53 @@ def get_student_info(user_id):
         
 student_info = get_student_info(user_id)
 
+<<<<<<< HEAD
 if student_info is None:
     print("Student information not found!")
+=======
+    try:
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM students s
+            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+        """, (program_code,))
+
+        result = cursor.fetchone()
+        return result[0]
+
+    finally:
+        connection.close()
+
+
+
+def get_enrollment_status_count(program_code, status):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM enrollments e
+            JOIN students s
+                ON e.student_record_id = s.student_record_id
+            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+              AND LOWER(TRIM(e.status)) = LOWER(TRIM(?))
+        """, (program_code, status))
+
+        result = cursor.fetchone()
+        return result[0]
+
+    finally:
+        connection.close()
+
+
+success, curriculum = get_program_chair_curriculum(user_id)
+
+if not success:
+    print("Error:", curriculum)
+>>>>>>> c148a8928d0749fdcbcbf7bb9b717797db8a55b2
     sys.exit()
 
 full_name = student_info[0]
@@ -59,9 +104,46 @@ customtkinter.set_default_color_theme("blue")
 
 studentDashboard = customtkinter.CTk()
 
+<<<<<<< HEAD
 studentDashboard.title("MPC Enrollment System - Student Portal")
 studentDashboard.geometry("1000x600")
 studentDashboard.configure(fg_color="#F6F3F8")
+=======
+chair_name, program_code = chair_details
+    
+    
+total_students = get_total_students(program_code)
+for_assessment_count = get_enrollment_status_count(
+    program_code,
+    "For Assessment"
+)
+enrolled_count = get_enrollment_status_count(
+    program_code,
+    "Enrolled"
+)
+
+print("Total Students:", total_students)
+print("For Assessment:", for_assessment_count)
+print("Enrolled:", enrolled_count)
+    
+print("Program Chair User ID:", user_id)
+print("Curriculum successfully loaded!")
+print("Total Curriculum Subjects:", len(curriculum))
+
+
+import customtkinter as ctk
+from tkinter import messagebox
+
+# Dashboard Window
+ctk.set_appearance_mode("light")
+ctk.set_default_color_theme("blue")
+
+app = ctk.CTk()
+
+app.title("MPC Enrollment System - Program Chair")
+app.geometry("1000x600")
+app.configure(fg_color="#F6F3F8")
+>>>>>>> c148a8928d0749fdcbcbf7bb9b717797db8a55b2
 
 
 
@@ -255,9 +337,106 @@ StudentIDLabel = customtkinter.CTkLabel(
 
 StudentIDLabel.pack(pady=(20, 5))
 
+<<<<<<< HEAD
 StudentIDValue = customtkinter.CTkLabel(
     master=StudentIDCard,
     text=student_id,
+=======
+total_students_value = ctk.CTkLabel(
+    total_students_card,
+    text=str(total_students),
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+total_students_value.pack()
+
+
+# For Assessment Card
+assessment_card = ctk.CTkFrame(
+    summary_frame,
+    width=200,
+    height=120,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=2,
+    border_color="#E5BD20"
+)
+
+assessment_card.pack(
+    side="left",
+    padx=15
+)
+
+assessment_card.pack_propagate(False)
+
+assessment_label = ctk.CTkLabel(
+    assessment_card,
+    text="For Assessment",
+    font=("Arial", 15, "bold"),
+    text_color="#352447"
+)
+
+assessment_label.pack(pady=(20, 5))
+
+assessment_value = ctk.CTkLabel(
+    assessment_card,
+    text=str(for_assessment_count),
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+assessment_value.pack()
+
+
+
+# Enrolled Card
+enrolled_card = ctk.CTkFrame(
+    summary_frame,
+    width=200,
+    height=120,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=2,
+    border_color="#E5BD20"
+)
+
+enrolled_card.pack(
+    side="left",
+    padx=15
+)
+
+enrolled_card.pack_propagate(False)
+
+enrolled_label = ctk.CTkLabel(
+    enrolled_card,
+    text="Enrolled",
+    font=("Arial", 15, "bold"),
+    text_color="#352447"
+)
+
+enrolled_label.pack(pady=(20, 5))
+
+enrolled_value = ctk.CTkLabel(
+    enrolled_card,
+    text=str(enrolled_count),
+    font=("Arial", 28, "bold"),
+    text_color="#352447"
+)
+
+enrolled_value.pack()
+
+
+
+
+
+
+
+# Sidebar Title
+sidebarTitle = ctk.CTkLabel(
+    sidebar,
+    text="MPC ENROLLMENT\nSYSTEM",
+>>>>>>> c148a8928d0749fdcbcbf7bb9b717797db8a55b2
     font=("Arial", 22, "bold"),
     text_color="#352447"
 )
