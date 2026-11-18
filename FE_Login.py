@@ -30,6 +30,9 @@ def handle_login():
     elif role == "Student":
         dashboard_file = "FE_student_dashboard.py"
 
+    elif role == "Registrar":
+        dashboard_file = "FE_registrar_dashboard.py"
+
     elif role == "Program Chair":
         program_code = user_data["program_code"]
 
