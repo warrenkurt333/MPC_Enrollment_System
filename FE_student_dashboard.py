@@ -476,6 +476,23 @@ CurriculumSubtitle.pack(
     pady=(0, 20)
 )
 
+# Printable Curriculum Checklist Button
+PrintCurriculumButton = customtkinter.CTkButton(
+    master=CurriculumFrame,
+    text="Print Curriculum Checklist",
+    height=36,
+    fg_color="#352447",
+    hover_color="#49365F",
+    text_color="#FFFFFF",
+    command=lambda: open_printable_curriculum_window()
+)
+
+PrintCurriculumButton.pack(
+    anchor="e",
+    pady=(0, 8)
+)
+
+
 # Curriculum Subjects Container
 CurriculumSubjectsFrame = customtkinter.CTkScrollableFrame(
     master=CurriculumFrame,
@@ -615,6 +632,173 @@ def load_curriculum_subjects():
             font=("Arial", 14, "bold"),
             text_color="#352447"
         ).pack(anchor="e", padx=20, pady=(7, 15))
+
+
+# Open Printable Curriculum Checklist
+def open_printable_curriculum_window():
+    subjects = get_student_curriculum_grades(user_id, program)
+
+    if not subjects:
+        tkinter.messagebox.showinfo(
+            "Curriculum Checklist",
+            "No curriculum subjects found."
+        )
+        return
+
+    print_window = customtkinter.CTkToplevel(studentDashboard)
+    print_window.title("Printable Curriculum Checklist")
+    print_window.geometry("1250x780")
+    print_window.configure(fg_color="#FFFFFF")
+    print_window.transient(studentDashboard)
+    print_window.lift()
+    print_window.focus_force()
+
+    title = customtkinter.CTkLabel(
+        master=print_window,
+        text="MPC - CURRICULUM CHECKLIST",
+        font=("Arial", 22, "bold"),
+        text_color="#000000"
+    )
+    title.pack(pady=(18, 5))
+
+    student_details = customtkinter.CTkLabel(
+        master=print_window,
+        text=f"Student Name: {full_name}    Student ID: {student_id}    Program: {program}",
+        font=("Arial", 12),
+        text_color="#000000"
+    )
+    student_details.pack(pady=(0, 12))
+
+    printable_frame = customtkinter.CTkScrollableFrame(
+        master=print_window,
+        fg_color="#FFFFFF",
+        corner_radius=0
+    )
+    printable_frame.pack(fill="both", expand=True, padx=18, pady=5)
+
+    grouped_subjects = {}
+    for subject in subjects:
+        grouped_subjects.setdefault(subject[4], {}).setdefault(subject[5], []).append(subject)
+
+    headers = [
+        "Grade",
+        "Subject Title",
+        "Code",
+        "Units",
+        "Prerequisite",
+        "Corequisite",
+        "Instructor"
+    ]
+    column_widths = [65, 230, 95, 60, 155, 155, 150]
+
+    for year, semesters in grouped_subjects.items():
+        year_label = customtkinter.CTkLabel(
+            master=printable_frame,
+            text=year,
+            font=("Arial", 17, "bold"),
+            text_color="#000000"
+        )
+        year_label.pack(anchor="w", padx=5, pady=(12, 5))
+
+        year_total_units = 0
+
+        for semester, semester_subjects in semesters.items():
+            semester_label = customtkinter.CTkLabel(
+                master=printable_frame,
+                text=semester,
+                font=("Arial", 13, "bold"),
+                text_color="#000000"
+            )
+            semester_label.pack(anchor="w", padx=8, pady=(7, 3))
+
+            table_frame = customtkinter.CTkFrame(
+                master=printable_frame,
+                fg_color="#FFFFFF",
+                corner_radius=0
+            )
+            table_frame.pack(fill="x", padx=5, pady=(0, 5))
+
+            for column, width in enumerate(column_widths):
+                table_frame.grid_columnconfigure(column, minsize=width, weight=1)
+
+            for column, header in enumerate(headers):
+                customtkinter.CTkLabel(
+                    master=table_frame,
+                    text=header,
+                    font=("Arial", 11, "bold"),
+                    text_color="#000000",
+                    fg_color="#EDE8F2",
+                    wraplength=column_widths[column] - 10,
+                    anchor="center",
+                    justify="center",
+                    border_width=1,
+                    border_color="#000000",
+                    corner_radius=0
+                ).grid(row=0, column=column, sticky="nsew")
+
+            semester_units = sum(subject[3] for subject in semester_subjects)
+            year_total_units += semester_units
+
+            for row_index, subject in enumerate(semester_subjects, start=1):
+                grade = subject[9] if subject[9] not in (None, "") else "—"
+                values = [
+                    grade,
+                    subject[2],
+                    subject[1],
+                    subject[3],
+                    subject[6] if subject[6] else "",
+                    subject[7] if subject[7] else "",
+                    ""
+                ]
+
+                for column, value in enumerate(values):
+                    customtkinter.CTkLabel(
+                        master=table_frame,
+                        text=str(value),
+                        font=("Arial", 10),
+                        text_color="#000000",
+                        fg_color="#FFFFFF",
+                        wraplength=column_widths[column] - 10,
+                        anchor="center" if column in (0, 3) else "w",
+                        justify="center" if column in (0, 3) else "left",
+                        border_width=1,
+                        border_color="#000000",
+                        corner_radius=0
+                    ).grid(row=row_index, column=column, sticky="nsew")
+
+            customtkinter.CTkLabel(
+                master=table_frame,
+                text=f"TOTAL UNITS: {semester_units}",
+                font=("Arial", 10, "bold"),
+                text_color="#000000",
+                fg_color="#FFFFFF",
+                anchor="e",
+                border_width=1,
+                border_color="#000000",
+                corner_radius=0
+            ).grid(
+                row=len(semester_subjects) + 1,
+                column=0,
+                columnspan=len(headers),
+                sticky="nsew"
+            )
+
+        customtkinter.CTkLabel(
+            master=printable_frame,
+            text=f"TOTAL UNITS FOR {year.upper()}: {year_total_units}",
+            font=("Arial", 12, "bold"),
+            text_color="#000000"
+        ).pack(anchor="e", padx=12, pady=(3, 10))
+
+    close_button = customtkinter.CTkButton(
+        master=print_window,
+        text="Close",
+        width=110,
+        fg_color="#352447",
+        hover_color="#49365F",
+        command=print_window.destroy
+    )
+    close_button.pack(pady=(5, 15))
 
 
 # Show Dashboard Page
