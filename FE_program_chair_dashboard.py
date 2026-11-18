@@ -9,6 +9,7 @@ user_id = int(sys.argv[1])
 
 from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
 from DB_login import connect_db
+from UI_Styles import create_styled_button
 
 
 
@@ -678,7 +679,7 @@ def open_subject_selection_window():
     )
     recommendation_count_label.pack(anchor="w", padx=15, pady=(0, 5))
 
-    all_subjects_button = ctk.CTkButton(
+    all_subjects_button = create_styled_button(
         selection_window,
         text="View All Curriculum Subjects",
         height=34,
@@ -934,7 +935,7 @@ def open_subject_selection_window():
 
         filter_all_subjects()
 
-    select_recommended_button = ctk.CTkButton(
+    select_recommended_button = create_styled_button(
         recommendation_panel,
         text="Select Recommended Subjects",
         height=34,
@@ -1007,7 +1008,7 @@ def open_subject_selection_window():
     )
     button_row.pack(fill="x", padx=20, pady=(0, 18))
 
-    save_button = ctk.CTkButton(
+    save_button = create_styled_button(
         button_row,
         text="Save Subject Selection",
         height=40,
@@ -1017,7 +1018,7 @@ def open_subject_selection_window():
     )
     save_button.pack(side="right", padx=(8, 0))
 
-    close_button = ctk.CTkButton(
+    close_button = create_styled_button(
         button_row,
         text="Close",
         height=40,
@@ -1312,7 +1313,7 @@ navigation_actions = {
 }
 
 for button_text in navigation_buttons:
-    nav_button = ctk.CTkButton(
+    nav_button = create_styled_button(
         sidebar,
         text=button_text,
         font=("Arial", 14, "bold"),
