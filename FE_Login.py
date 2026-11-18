@@ -6,6 +6,8 @@ sys.path.append(os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
 ))
 
+from UI_Styles import create_styled_button
+
 def handle_login():
     email = schoolMail.get()
     password = passwordInput.get()
@@ -170,7 +172,7 @@ passwordInput.place(
 )
 
 # Sign In Button
-SignInButton = customtkinter.CTkButton(
+SignInButton = create_styled_button(
     master=LoginFrame,
     text="SIGN IN",
     font=("Arial", 15, "bold"),
