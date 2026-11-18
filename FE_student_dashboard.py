@@ -9,6 +9,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades
+from UI_Styles import create_styled_button
 
 
 if len(sys.argv) < 2:
@@ -93,7 +94,7 @@ SidebarTitle.pack(
 )
 
 # Navigation Buttons
-DashboardButton = customtkinter.CTkButton(
+DashboardButton = create_styled_button(
     master=Sidebar,
     text="Dashboard",
     height=40,
@@ -109,7 +110,7 @@ DashboardButton.pack(
     pady=8
 )
 
-ProfileButton = customtkinter.CTkButton(
+ProfileButton = create_styled_button(
     master=Sidebar,
     text="My Profile",
     height=40,
@@ -125,7 +126,7 @@ ProfileButton.pack(
     pady=8
 )
 
-EnrollmentButton = customtkinter.CTkButton(
+EnrollmentButton = create_styled_button(
     master=Sidebar,
     text="Enrollment",
     height=40,
@@ -141,7 +142,7 @@ EnrollmentButton.pack(
     pady=8
 )
 
-StatusButton = customtkinter.CTkButton(
+StatusButton = create_styled_button(
     master=Sidebar,
     text="Enrollment Status",
     height=40,
@@ -159,7 +160,7 @@ StatusButton.pack(
 
 
 # Curriculum Button
-CurriculumButton = customtkinter.CTkButton(
+CurriculumButton = create_styled_button(
     master=Sidebar,
     text="My Curriculum",
     height=40,
@@ -478,7 +479,7 @@ CurriculumSubtitle.pack(
 )
 
 # Printable Curriculum Checklist Button
-PrintCurriculumButton = customtkinter.CTkButton(
+PrintCurriculumButton = create_styled_button(
     master=CurriculumFrame,
     text="Print Curriculum Checklist",
     height=36,
@@ -791,7 +792,7 @@ def open_printable_curriculum_window():
             text_color="#000000"
         ).pack(anchor="e", padx=12, pady=(3, 10))
 
-    close_button = customtkinter.CTkButton(
+    close_button = create_styled_button(
         master=print_window,
         text="Close",
         width=110,
