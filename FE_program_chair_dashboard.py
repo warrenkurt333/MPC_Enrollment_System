@@ -103,7 +103,8 @@ def get_program_students(program_code):
 def open_student_list_window():
     student_window = ctk.CTkToplevel(app)
     student_window.title("Program Chair - Student List")
-    student_window.geometry("900x560")
+    student_window.geometry("1050x650")
+    student_window.minsize(850, 500)
     student_window.configure(fg_color="#F6F3F8")
 
     title = ctk.CTkLabel(
@@ -116,46 +117,64 @@ def open_student_list_window():
 
     subtitle = ctk.CTkLabel(
         student_window,
-        text="Students under your assigned program",
+        text="Search and sort students under your assigned program",
         font=("Arial", 13),
         text_color="#6B587D"
     )
     subtitle.pack(anchor="w", padx=25, pady=(0, 15))
+
+    controls = ctk.CTkFrame(
+        student_window,
+        fg_color="transparent"
+    )
+    controls.pack(fill="x", padx=20, pady=(0, 12))
+    controls.grid_columnconfigure(0, weight=3)
+    controls.grid_columnconfigure(1, weight=1)
+    controls.grid_columnconfigure(2, weight=1)
+
+    search_entry = ctk.CTkEntry(
+        controls,
+        placeholder_text="Search Student ID, name, email, program, or year level...",
+        height=38
+    )
+    search_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+
+    sort_menu = ctk.CTkOptionMenu(
+        controls,
+        values=["Full Name", "Student ID", "Program", "Year Level"],
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    sort_menu.grid(row=0, column=1, padx=4, sticky="ew")
+    sort_menu.set("Full Name")
+
+    order_menu = ctk.CTkOptionMenu(
+        controls,
+        values=["Ascending", "Descending"],
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    order_menu.grid(row=0, column=2, padx=(8, 0), sticky="ew")
+    order_menu.set("Ascending")
 
     table = ctk.CTkScrollableFrame(
         student_window,
         fg_color="#FFFFFF",
         corner_radius=10
     )
-    table.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+    table.pack(fill="both", expand=True, padx=20, pady=(0, 10))
 
     columns = [
-        ("Student ID", 120),
-        ("Full Name", 190),
-        ("Email", 250),
-        ("Program", 110),
-        ("Year Level", 120)
+        ("Student ID", 140),
+        ("Full Name", 220),
+        ("Email", 280),
+        ("Program", 130),
+        ("Year Level", 130)
     ]
-
-    for column_index, (heading, width) in enumerate(columns):
-        table.grid_columnconfigure(column_index, minsize=width, weight=1)
-
-        header = ctk.CTkLabel(
-            table,
-            text=heading,
-            width=width,
-            font=("Arial", 12, "bold"),
-            text_color="#FFFFFF",
-            fg_color="#352447",
-            corner_radius=5
-        )
-        header.grid(
-            row=0,
-            column=column_index,
-            padx=3,
-            pady=5,
-            sticky="ew"
-        )
 
     try:
         students = get_program_students(program_code)
@@ -167,42 +186,104 @@ def open_student_list_window():
         )
         return
 
-    if not students:
-        empty_label = ctk.CTkLabel(
-            table,
-            text="No students found for this program.",
-            font=("Arial", 14),
-            text_color="#6B587D"
-        )
-        empty_label.grid(
-            row=1,
-            column=0,
-            columnspan=len(columns),
-            padx=10,
-            pady=25
-        )
-        return
+    result_count = ctk.CTkLabel(
+        student_window,
+        text="",
+        font=("Arial", 11),
+        text_color="#6B587D"
+    )
+    result_count.pack(anchor="w", padx=25, pady=(0, 12))
 
-    for row_index, student in enumerate(students, start=1):
-        for column_index, value in enumerate(student):
-            cell = ctk.CTkLabel(
+    sort_indexes = {
+        "Student ID": 0,
+        "Full Name": 1,
+        "Program": 3,
+        "Year Level": 4
+    }
+
+    def render_students(_value=None):
+        for widget in table.winfo_children():
+            widget.destroy()
+
+        for column_index, (heading, width) in enumerate(columns):
+            table.grid_columnconfigure(column_index, minsize=width, weight=1)
+            header = ctk.CTkLabel(
                 table,
-                text=str(value if value is not None else ""),
-                width=columns[column_index][1],
-                font=("Arial", 11),
-                text_color="#352447",
-                fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
-                anchor="w"
+                text=heading,
+                width=width,
+                font=("Arial", 12, "bold"),
+                text_color="#FFFFFF",
+                fg_color="#352447",
+                corner_radius=5
             )
-            cell.grid(
-                row=row_index,
+            header.grid(
+                row=0,
                 column=column_index,
                 padx=3,
-                pady=2,
+                pady=5,
                 sticky="ew"
             )
 
+        query = search_entry.get().strip().casefold()
+        filtered_students = [
+            student for student in students
+            if not query or any(
+                query in str(value if value is not None else "").casefold()
+                for value in student
+            )
+        ]
 
+        sort_index = sort_indexes[sort_menu.get()]
+        filtered_students.sort(
+            key=lambda student: str(
+                student[sort_index] if student[sort_index] is not None else ""
+            ).casefold(),
+            reverse=(order_menu.get() == "Descending")
+        )
+
+        result_count.configure(
+            text=f"Showing {len(filtered_students)} of {len(students)} students"
+        )
+
+        if not filtered_students:
+            empty_label = ctk.CTkLabel(
+                table,
+                text="No matching students found.",
+                font=("Arial", 14),
+                text_color="#6B587D"
+            )
+            empty_label.grid(
+                row=1,
+                column=0,
+                columnspan=len(columns),
+                padx=10,
+                pady=25
+            )
+            return
+
+        for row_index, student in enumerate(filtered_students, start=1):
+            for column_index, value in enumerate(student):
+                cell = ctk.CTkLabel(
+                    table,
+                    text=str(value if value is not None else ""),
+                    width=columns[column_index][1],
+                    font=("Arial", 11),
+                    text_color="#352447",
+                    fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
+                    anchor="w"
+                )
+                cell.grid(
+                    row=row_index,
+                    column=column_index,
+                    padx=3,
+                    pady=2,
+                    sticky="ew"
+                )
+
+    search_entry.bind("<KeyRelease>", render_students)
+    sort_menu.configure(command=render_students)
+    order_menu.configure(command=render_students)
+    render_students()
 
 def get_program_students_for_selection(program_code):
     connection = connect_db()
