@@ -19,17 +19,17 @@ ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
 
 if len(sys.argv) < 2:
-    messagebox.showerror("Access Denied", "Registrar account information is missing.")
+    messagebox.showerror("Access Denied", "Admin or Registrar account information is missing.")
     raise SystemExit(1)
 
 try:
     registrar_user_id = int(sys.argv[1])
 except (TypeError, ValueError):
-    messagebox.showerror("Access Denied", "Invalid Registrar account information.")
+    messagebox.showerror("Access Denied", "Invalid Admin or Registrar account information.")
     raise SystemExit(1)
 
 if not is_registrar_account(registrar_user_id):
-    messagebox.showerror("Access Denied", "This dashboard is available to Registrar accounts only.")
+    messagebox.showerror("Access Denied", "This dashboard is available to Admin and Registrar accounts only.")
     raise SystemExit(1)
 
 PURPLE = "#402D5A"
@@ -54,7 +54,7 @@ header = ctk.CTkFrame(app, fg_color=PURPLE, corner_radius=0, height=76)
 header.pack(fill="x")
 header.pack_propagate(False)
 ctk.CTkLabel(
-    header, text="REGISTRAR DASHBOARD",
+    header, text="GRADE MANAGEMENT",
     font=("Arial", 24, "bold"), text_color=WHITE
 ).pack(side="left", padx=28, pady=18)
 ctk.CTkLabel(
