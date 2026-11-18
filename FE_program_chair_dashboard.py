@@ -203,6 +203,335 @@ def open_student_list_window():
             )
 
 
+
+def get_program_students_for_selection(program_code):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                s.student_record_id,
+                s.student_id,
+                u.full_name,
+                s.year_level
+            FROM students s
+            JOIN users u ON s.user_id = u.user_id
+            WHERE u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+            ORDER BY u.full_name COLLATE NOCASE
+        """, (program_code,))
+        return cursor.fetchall()
+    finally:
+        connection.close()
+
+
+def get_academic_periods():
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            ORDER BY academic_period_id DESC
+        """)
+        return cursor.fetchall()
+    finally:
+        connection.close()
+
+
+def open_subject_selection_window():
+    from BE_ProgramChair import (
+        get_curriculum_with_prerequisites,
+        save_student_enrollment
+    )
+
+    students = get_program_students_for_selection(program_code)
+    periods = get_academic_periods()
+
+    if not students:
+        messagebox.showinfo(
+            "Subject Selection",
+            "No students found under your assigned program.",
+            parent=app
+        )
+        return
+
+    if not periods:
+        messagebox.showerror(
+            "Subject Selection",
+            "No academic period is available. Please set up an academic period first.",
+            parent=app
+        )
+        return
+
+    selection_window = ctk.CTkToplevel(app)
+    selection_window.title("Program Chair - Subject Selection")
+    selection_window.geometry("1000x700")
+    selection_window.minsize(850, 600)
+    selection_window.configure(fg_color="#F6F3F8")
+    selection_window.grab_set()
+
+    heading = ctk.CTkLabel(
+        selection_window,
+        text="Subject Selection",
+        font=("Arial", 25, "bold"),
+        text_color="#352447"
+    )
+    heading.pack(anchor="w", padx=25, pady=(20, 5))
+
+    subtitle = ctk.CTkLabel(
+        selection_window,
+        text=f"Prepare subject enrollment for {program_code} students",
+        font=("Arial", 13),
+        text_color="#6B587D"
+    )
+    subtitle.pack(anchor="w", padx=25, pady=(0, 15))
+
+    controls = ctk.CTkFrame(
+        selection_window,
+        fg_color="#FFFFFF",
+        corner_radius=10
+    )
+    controls.pack(fill="x", padx=20, pady=(0, 12))
+    controls.grid_columnconfigure((0, 1), weight=1)
+
+    student_labels = [
+        f"{student[1]} | {student[2]} | {student[3]}"
+        for student in students
+    ]
+    student_lookup = {
+        label: student
+        for label, student in zip(student_labels, students)
+    }
+
+    period_labels = [
+        f"{period[1]} - {period[2]}"
+        for period in periods
+    ]
+    period_lookup = {
+        label: period[0]
+        for label, period in zip(period_labels, periods)
+    }
+
+    ctk.CTkLabel(
+        controls,
+        text="Select Student",
+        font=("Arial", 12, "bold"),
+        text_color="#352447"
+    ).grid(row=0, column=0, sticky="w", padx=15, pady=(12, 4))
+
+    student_menu = ctk.CTkOptionMenu(
+        controls,
+        values=student_labels,
+        width=400,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    student_menu.grid(row=1, column=0, sticky="ew", padx=15, pady=(0, 12))
+
+    ctk.CTkLabel(
+        controls,
+        text="Academic Period",
+        font=("Arial", 12, "bold"),
+        text_color="#352447"
+    ).grid(row=0, column=1, sticky="w", padx=15, pady=(12, 4))
+
+    period_menu = ctk.CTkOptionMenu(
+        controls,
+        values=period_labels,
+        width=300,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    period_menu.grid(row=1, column=1, sticky="ew", padx=15, pady=(0, 12))
+
+    student_menu.set(student_labels[0])
+    period_menu.set(period_labels[0])
+
+    subject_heading = ctk.CTkLabel(
+        selection_window,
+        text="Available Curriculum Subjects",
+        font=("Arial", 17, "bold"),
+        text_color="#352447"
+    )
+    subject_heading.pack(anchor="w", padx=25, pady=(3, 7))
+
+    subject_frame = ctk.CTkScrollableFrame(
+        selection_window,
+        fg_color="#FFFFFF",
+        corner_radius=10
+    )
+    subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+
+    selection_hint = ctk.CTkLabel(
+        selection_window,
+        text="Choose the subjects to include in this student's enrollment.",
+        font=("Arial", 11),
+        text_color="#6B587D"
+    )
+    selection_hint.pack(anchor="w", padx=25, pady=(0, 5))
+
+    total_units_label = ctk.CTkLabel(
+        selection_window,
+        text="Selected Units: 0",
+        font=("Arial", 13, "bold"),
+        text_color="#352447"
+    )
+    total_units_label.pack(anchor="w", padx=25, pady=(0, 8))
+
+    subject_checkboxes = []
+
+    def update_selected_units():
+        total_units = sum(
+            subject["units"]
+            for subject, checkbox in subject_checkboxes
+            if checkbox.get()
+        )
+        total_units_label.configure(
+            text=f"Selected Units: {total_units}"
+        )
+
+    def load_subjects_for_student():
+        for widget in subject_frame.winfo_children():
+            widget.destroy()
+        subject_checkboxes.clear()
+        total_units_label.configure(text="Selected Units: 0")
+
+        selected_student = student_lookup[student_menu.get()]
+        student_record_id = selected_student[0]
+
+        success, subjects = get_curriculum_with_prerequisites(
+            user_id,
+            student_record_id
+        )
+
+        if not success:
+            ctk.CTkLabel(
+                subject_frame,
+                text=str(subjects),
+                text_color="#B00020",
+                font=("Arial", 13)
+            ).pack(padx=15, pady=20)
+            return
+
+        if not subjects:
+            ctk.CTkLabel(
+                subject_frame,
+                text="No curriculum subjects found.",
+                text_color="#6B587D",
+                font=("Arial", 13)
+            ).pack(padx=15, pady=20)
+            return
+
+        for subject in subjects:
+            prerequisite = subject.get("prerequisite") or "None"
+            corequisite = subject.get("corequisite") or "None"
+            label = (
+                f"{subject['subject_code']} - {subject['subject_title']} "
+                f"({subject['units']} units) | "
+                f"{subject['year_level']} - {subject['semester']}\n"
+                f"Prerequisite: {prerequisite} | Corequisite: {corequisite}"
+            )
+
+            checkbox = ctk.CTkCheckBox(
+                subject_frame,
+                text=label,
+                font=("Arial", 12),
+                text_color="#352447",
+                fg_color="#352447",
+                hover_color="#59436F",
+                command=update_selected_units
+            )
+            checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
+            subject_checkboxes.append((subject, checkbox))
+
+    student_menu.configure(command=lambda _value: load_subjects_for_student())
+    load_subjects_for_student()
+
+    def save_selection():
+        selected_student = student_lookup[student_menu.get()]
+        student_record_id = selected_student[0]
+        academic_period_id = period_lookup[period_menu.get()]
+
+        selected_ids = [
+            subject["curriculum_subject_id"]
+            for subject, checkbox in subject_checkboxes
+            if checkbox.get()
+        ]
+
+        if not selected_ids:
+            messagebox.showwarning(
+                "Subject Selection",
+                "Please select at least one subject.",
+                parent=selection_window
+            )
+            return
+
+        confirmed = messagebox.askyesno(
+            "Confirm Enrollment",
+            "Save the selected subjects and create this student's enrollment "
+            "with status 'For Assessment'?",
+            parent=selection_window
+        )
+        if not confirmed:
+            return
+
+        success, result = save_student_enrollment(
+            user_id,
+            student_record_id,
+            academic_period_id,
+            selected_ids
+        )
+
+        if not success:
+            messagebox.showerror(
+                "Unable to Save",
+                str(result),
+                parent=selection_window
+            )
+            return
+
+        messagebox.showinfo(
+            "Enrollment Saved",
+            f"Enrollment #{result['enrollment_id']} created successfully.\n"
+            f"Selected subjects: {len(result['selected_subjects'])}\n"
+            f"Total units: {result['total_units']}\n"
+            f"Status: {result['status']}",
+            parent=selection_window
+        )
+        selection_window.destroy()
+
+    button_row = ctk.CTkFrame(
+        selection_window,
+        fg_color="transparent"
+    )
+    button_row.pack(fill="x", padx=20, pady=(0, 18))
+
+    save_button = ctk.CTkButton(
+        button_row,
+        text="Save Subject Selection",
+        height=40,
+        fg_color="#352447",
+        hover_color="#59436F",
+        command=save_selection
+    )
+    save_button.pack(side="right", padx=(8, 0))
+
+    close_button = ctk.CTkButton(
+        button_row,
+        text="Close",
+        height=40,
+        fg_color="#777777",
+        hover_color="#5F5F5F",
+        command=selection_window.destroy
+    )
+    close_button.pack(side="right")
+
 success, curriculum = get_program_chair_curriculum(user_id)
 
 if not success:
@@ -472,7 +801,8 @@ navigation_buttons = [
 ]
 
 navigation_actions = {
-    "Student List": open_student_list_window
+    "Student List": open_student_list_window,
+    "Subject Selection": open_subject_selection_window
 }
 
 for button_text in navigation_buttons:
