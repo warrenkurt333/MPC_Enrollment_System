@@ -404,3 +404,136 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
 
     finally:
         connection.close()
+
+# Official grade values accepted by the Registrar grade-entry workflow.
+APPROVED_GRADES = (
+    "1.00", "1.25", "1.50", "1.75", "2.00", "2.25",
+    "2.50", "2.75", "3.00", "4.00", "5.00", "INC"
+)
+
+
+def _validate_registrar(registrar_user_id, cursor):
+    """Allow grade changes only from an account with the Registrar role."""
+    cursor.execute(
+        "SELECT role FROM users WHERE user_id = ?",
+        (registrar_user_id,)
+    )
+    user = cursor.fetchone()
+
+    return user is not None and user[0] == "Registrar"
+
+
+def save_student_subject_grade(
+    student_subject_id,
+    final_grade,
+    registrar_user_id
+):
+    """
+    Save an approved grade as unreleased.
+    A released grade cannot be edited through this function.
+    """
+    grade_value = str(final_grade).strip().upper()
+
+    if grade_value not in APPROVED_GRADES:
+        return False, "Invalid grade. Please select an approved grade value."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        if not _validate_registrar(registrar_user_id, cursor):
+            return False, "Only Registrar accounts can encode grades."
+
+        cursor.execute("""
+            SELECT grade_id, is_released
+            FROM grades
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        existing_grade = cursor.fetchone()
+
+        if existing_grade and existing_grade[1]:
+            return False, "This grade has already been released and cannot be edited."
+
+        if existing_grade:
+            cursor.execute("""
+                UPDATE grades
+                SET final_grade = ?,
+                    encoded_by = ?,
+                    encoded_at = CURRENT_TIMESTAMP
+                WHERE student_subject_id = ?
+                  AND is_released = 0
+            """, (grade_value, registrar_user_id, student_subject_id))
+        else:
+            cursor.execute("""
+                INSERT INTO grades
+                (student_subject_id, final_grade, is_released, encoded_by)
+                VALUES (?, ?, 0, ?)
+            """, (student_subject_id, grade_value, registrar_user_id))
+
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "The grade was not saved. Please refresh and try again."
+
+        connection.commit()
+        return True, "Grade saved successfully as unreleased."
+
+    except Exception as error:
+        connection.rollback()
+        print("Error saving student subject grade:", error)
+        return False, str(error)
+
+    finally:
+        connection.close()
+
+
+def release_student_subject_grade(student_subject_id, registrar_user_id):
+    """
+    Release an already encoded approved grade so it can appear
+    in the student's curriculum checklist.
+    """
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        if not _validate_registrar(registrar_user_id, cursor):
+            return False, "Only Registrar accounts can release grades."
+
+        cursor.execute("""
+            SELECT final_grade, is_released
+            FROM grades
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        grade_record = cursor.fetchone()
+
+        if grade_record is None or not grade_record[0]:
+            return False, "No saved grade was found for this subject."
+
+        grade_value = str(grade_record[0]).strip().upper()
+        if grade_value not in APPROVED_GRADES:
+            return False, "The saved grade is invalid. Please correct it before release."
+
+        if grade_record[1]:
+            return False, "This grade has already been released."
+
+        cursor.execute("""
+            UPDATE grades
+            SET is_released = 1
+            WHERE student_subject_id = ?
+              AND is_released = 0
+        """, (student_subject_id,))
+
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "The grade could not be released. Please refresh and try again."
+
+        connection.commit()
+        return True, "Grade released successfully."
+
+    except Exception as error:
+        connection.rollback()
+        print("Error releasing student subject grade:", error)
+        return False, str(error)
+
+    finally:
+        connection.close()
+
