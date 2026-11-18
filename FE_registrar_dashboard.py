@@ -65,9 +65,9 @@ ctk.CTkLabel(
 # Main layout: three visible columns (Students / Subjects / Grade Entry)
 main = ctk.CTkFrame(app, fg_color="transparent")
 main.pack(fill="both", expand=True, padx=16, pady=16)
-main.grid_columnconfigure(0, weight=3, minsize=300)
-main.grid_columnconfigure(1, weight=4, minsize=390)
-main.grid_columnconfigure(2, weight=3, minsize=330)
+main.grid_columnconfigure(0, weight=3, minsize=300, uniform="grade_columns")
+main.grid_columnconfigure(1, weight=4, minsize=390, uniform="grade_columns")
+main.grid_columnconfigure(2, weight=3, minsize=330, uniform="grade_columns")
 main.grid_rowconfigure(0, weight=1)
 
 left_panel = ctk.CTkFrame(main, fg_color=WHITE, corner_radius=14)
