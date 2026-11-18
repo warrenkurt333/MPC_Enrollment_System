@@ -10,8 +10,9 @@ from BE_Grades import (
     get_registrar_academic_periods,
     get_student_subjects,
     is_registrar_account,
-    save_student_subject_grade,
-    release_student_subject_grade,
+    save_and_release_student_subject_grade,
+    correct_released_student_subject_grade,
+    get_grade_correction_history,
 )
 from UI_Styles import create_styled_button, create_primary_button, create_secondary_button
 
@@ -122,15 +123,17 @@ grade_menu = ctk.CTkOptionMenu(editor, values=["Select grade"] + list(APPROVED_G
 grade_menu.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 12))
 grade_menu.set("Select grade")
 grade_menu.configure(state="disabled")
-save_button = create_primary_button(editor, text="SAVE GRADE", command=lambda: save_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
-save_button.grid(row=4, column=0, sticky="ew", padx=14, pady=6)
-save_button.configure(state="disabled")
-release_button = create_primary_button(editor, text="RELEASE GRADE", command=lambda: release_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
-release_button.grid(row=5, column=0, sticky="ew", padx=14, pady=6)
-release_button.configure(state="disabled")
-grade_status_label = ctk.CTkLabel(editor, text="Saved grades remain unreleased until officially approved.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
-grade_status_label.grid(row=6, column=0, sticky="ew", padx=14, pady=(10, 14))
-ctk.CTkLabel(right_panel, text="Workflow: select a student → choose a subject → save → release when approved.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
+grade_action_button = create_primary_button(editor, text="SAVE & RELEASE GRADE", command=lambda: save_or_correct_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
+grade_action_button.grid(row=4, column=0, sticky="ew", padx=14, pady=6)
+grade_action_button.configure(state="disabled")
+correction_reason_entry = ctk.CTkEntry(editor, placeholder_text="Reason for correction (required for released grades)", height=38, font=("Arial", 12))
+correction_reason_entry.grid(row=5, column=0, sticky="ew", padx=14, pady=6)
+history_button = create_secondary_button(editor, text="VIEW CORRECTION HISTORY", command=lambda: view_correction_history(), width=220, height=40, font=("Arial", 12, "bold"))
+history_button.grid(row=6, column=0, sticky="ew", padx=14, pady=6)
+history_button.configure(state="disabled")
+grade_status_label = ctk.CTkLabel(editor, text="Select a subject, choose a grade, then save and release after confirmation.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
+grade_status_label.grid(row=7, column=0, sticky="ew", padx=14, pady=(10, 14))
+ctk.CTkLabel(right_panel, text="Workflow: select a student → choose a subject → confirm Save & Release. Released grades can be corrected by Registrar/Admin with a reason and audit history.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
 
 
 def current_period_id():
@@ -214,29 +217,30 @@ def choose_subject(row):
     else:
         grade_menu.set("Select grade")
 
+    correction_reason_entry.delete(0, "end")
     if released:
         grade_status_label.configure(
-            text=f"Released grade: {grade_value}. Editing is locked.",
+            text=f"Released grade: {grade_value}. Registrar/Admin may correct it with a reason.",
             text_color="#247A43"
         )
-        save_button.configure(state="disabled")
-        release_button.configure(state="disabled")
-        grade_menu.configure(state="disabled")
+        grade_action_button.configure(text="CORRECT RELEASED GRADE", state="normal")
+        history_button.configure(state="normal")
+        grade_menu.configure(state="normal")
     elif grade_value:
         grade_status_label.configure(
-            text=f"Saved but not released: {grade_value}",
+            text=f"Saved but not released: {grade_value}. Save & Release will finalize it.",
             text_color="#9A6A00"
         )
-        save_button.configure(state="normal")
-        release_button.configure(state="normal")
+        grade_action_button.configure(text="SAVE & RELEASE GRADE", state="normal")
+        history_button.configure(state="disabled")
         grade_menu.configure(state="normal")
     else:
         grade_status_label.configure(
-            text="No grade encoded yet. Select a grade and save it first.",
+            text="No grade encoded yet. Select a grade, then Save & Release.",
             text_color=MUTED
         )
-        save_button.configure(state="normal")
-        release_button.configure(state="disabled")
+        grade_action_button.configure(text="SAVE & RELEASE GRADE", state="normal")
+        history_button.configure(state="disabled")
         grade_menu.configure(state="normal")
 
 
@@ -248,9 +252,10 @@ def load_subjects():
     period_id = current_period_id()
     selected_subject["id"] = None
     selected_subject["row"] = None
-    save_button.configure(state="disabled")
-    release_button.configure(state="disabled")
+    grade_action_button.configure(state="disabled", text="SAVE & RELEASE GRADE")
+    history_button.configure(state="disabled")
     grade_menu.configure(state="disabled")
+    correction_reason_entry.delete(0, "end")
     selected_subject_label.configure(text="Choose a subject above.")
 
     if student is None:
@@ -306,60 +311,89 @@ def load_subjects():
         ).pack(side="right", padx=10, pady=10)
 
 
-def save_grade():
+def save_or_correct_grade():
     subject_id = selected_subject["id"]
     if subject_id is None:
         messagebox.showwarning("Select Subject", "Please select an assigned subject first.")
         return
+
     row = selected_subject["row"]
-    if grade_menu.get() not in APPROVED_GRADES:
-        messagebox.showwarning("Select Grade", "Please choose an approved grade before saving.")
+    grade_value = grade_menu.get()
+    if grade_value not in APPROVED_GRADES:
+        messagebox.showwarning("Select Grade", "Please choose an approved grade before continuing.")
         return
-    if row and row[10]:
-        messagebox.showwarning("Grade Locked", "This grade has already been released.")
+
+    student = selected_student["record"]
+    released = bool(row[10]) if row and row[10] is not None else False
+    subject_description = f"{row[2]} — {row[3]}"
+    if released:
+        reason = correction_reason_entry.get().strip()
+        if not reason:
+            messagebox.showwarning("Correction Reason Required", "Please enter the reason for correcting this released grade.")
+            return
+        confirm_text = (
+            f"STUDENT: {student[2]} ({student[1]})\\n"
+            f"SUBJECT: {subject_description}\\n"
+            f"PREVIOUS GRADE: {row[9]}\\n"
+            f"CORRECTED GRADE: {grade_value}\\n"
+            f"REASON: {reason}\\n\\n"
+            "Confirm this correction? The student will see the corrected grade, "
+            "and the previous grade will remain in the audit history."
+        )
+        title = "Confirm Released Grade Correction"
+    else:
+        confirm_text = (
+            f"STUDENT: {student[2]} ({student[1]})\\n"
+            f"SUBJECT: {subject_description}\\n"
+            f"GRADE TO RELEASE: {grade_value}\\n\\n"
+            "Confirm Save & Release? The student will be able to see this grade."
+        )
+        title = "Confirm Save & Release Grade"
+
+    if not messagebox.askyesno(title, confirm_text):
         return
-    success, message = save_student_subject_grade(
-        subject_id, grade_menu.get(), registrar_user_id
-    )
+
+    if released:
+        success, message = correct_released_student_subject_grade(
+            subject_id, grade_value, registrar_user_id,
+            correction_reason_entry.get().strip()
+        )
+    else:
+        success, message = save_and_release_student_subject_grade(
+            subject_id, grade_value, registrar_user_id
+        )
+
     if success:
-        messagebox.showinfo("Grade Saved", message)
+        messagebox.showinfo("Grade Updated", message)
         load_subjects()
-        # Re-select the same subject after refreshing the list.
-        refreshed = get_student_subjects(selected_student["record"][0], current_period_id())
+        refreshed = get_student_subjects(student[0], current_period_id())
         match = next((item for item in refreshed if item[0] == subject_id), None)
         if match:
             choose_subject(match)
     else:
-        messagebox.showerror("Unable to Save Grade", message)
+        messagebox.showerror("Unable to Update Grade", message)
 
 
-def release_grade():
+def view_correction_history():
     subject_id = selected_subject["id"]
     if subject_id is None:
-        messagebox.showwarning("Select Subject", "Please select an assigned subject first.")
-        return
-    row = selected_subject["row"]
-    if not row or not row[9]:
-        messagebox.showwarning("Grade Required", "Save a grade before releasing it.")
-        return
-    if not messagebox.askyesno(
-        "Confirm Grade Release",
-        "Release this grade now? The student will be able to see it, and it cannot be edited through this screen."
-    ):
+        messagebox.showwarning("Select Subject", "Please select a subject first.")
         return
 
-    success, message = release_student_subject_grade(
-        subject_id, registrar_user_id
-    )
-    if success:
-        messagebox.showinfo("Grade Released", message)
-        load_subjects()
-        refreshed = get_student_subjects(selected_student["record"][0], current_period_id())
-        match = next((item for item in refreshed if item[0] == subject_id), None)
-        if match:
-            choose_subject(match)
-    else:
-        messagebox.showerror("Unable to Release Grade", message)
+    history = get_grade_correction_history(subject_id)
+    if not history:
+        messagebox.showinfo("Correction History", "No corrections have been recorded for this subject.")
+        return
+
+    lines = []
+    for previous, corrected, reason, changed_by, changed_at in history:
+        lines.append(
+            f"{previous} → {corrected}\\n"
+            f"By: {changed_by}\\n"
+            f"When: {changed_at}\\n"
+            f"Reason: {reason}"
+        )
+    messagebox.showinfo("Grade Correction History", "\\n\\n".join(lines))
 
 
 def load_periods():
