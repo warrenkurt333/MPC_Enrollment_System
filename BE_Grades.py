@@ -497,6 +497,96 @@ def save_and_release_student_subject_grade(
         connection.close()
 
 
+
+def save_all_student_period_grades(student_record_id, academic_period_id, grade_map, registrar_user_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _validate_registrar(registrar_user_id, cursor):
+            return False, "Only Registrar or Admin accounts can save grades."
+        cursor.execute("""
+            SELECT ss.student_subject_id, g.final_grade, g.is_released
+            FROM student_subjects ss LEFT JOIN grades g
+            ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
+        """, (student_record_id, academic_period_id))
+        rows = cursor.fetchall()
+        if not rows:
+            return False, "No assigned subjects found."
+        values = {str(k): str(v).strip().upper() for k, v in (grade_map or {}).items()}
+        if set(values) != {str(row[0]) for row in rows}:
+            return False, "A grade is required for every assigned subject."
+        for sid, old_grade, released in rows:
+            value = values[str(sid)]
+            if value not in APPROVED_GRADES:
+                return False, "One or more grades are invalid or missing."
+            if released and str(old_grade).strip().upper() != value:
+                return False, "Released grades must be corrected individually with an audit reason."
+        count = 0
+        for sid, old_grade, released in rows:
+            if released:
+                continue
+            value = values[str(sid)]
+            cursor.execute("SELECT grade_id FROM grades WHERE student_subject_id = ?", (sid,))
+            exists = cursor.fetchone()
+            if exists:
+                cursor.execute("""
+                    UPDATE grades SET final_grade = ?, is_released = 0,
+                    encoded_by = ?, encoded_at = CURRENT_TIMESTAMP
+                    WHERE student_subject_id = ? AND is_released = 0
+                """, (value, registrar_user_id, sid))
+            else:
+                cursor.execute("""
+                    INSERT INTO grades (student_subject_id, final_grade, is_released, encoded_by)
+                    VALUES (?, ?, 0, ?)
+                """, (sid, value, registrar_user_id))
+            count += 1
+        connection.commit()
+        return True, f"{count} grade(s) saved as unreleased."
+    except Exception as error:
+        connection.rollback()
+        print("Error saving batch grades:", error)
+        return False, str(error)
+    finally:
+        connection.close()
+
+
+def release_all_student_period_grades(student_record_id, academic_period_id, registrar_user_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _validate_registrar(registrar_user_id, cursor):
+            return False, "Only Registrar or Admin accounts can release grades."
+        cursor.execute("""
+            SELECT ss.student_subject_id, g.final_grade
+            FROM student_subjects ss LEFT JOIN grades g
+            ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
+        """, (student_record_id, academic_period_id))
+        rows = cursor.fetchall()
+        if not rows:
+            return False, "No assigned subjects found."
+        missing = [row[0] for row in rows if not row[1]]
+        if missing:
+            return False, f"{len(missing)} assigned subject(s) have no saved grade."
+        cursor.execute("""
+            UPDATE grades SET is_released = 1
+            WHERE is_released = 0 AND student_subject_id IN (
+                SELECT student_subject_id FROM student_subjects
+                WHERE student_record_id = ? AND academic_period_id = ?
+            )
+        """, (student_record_id, academic_period_id))
+        count = cursor.rowcount
+        connection.commit()
+        return True, f"{count} grade(s) released successfully."
+    except Exception as error:
+        connection.rollback()
+        print("Error releasing batch grades:", error)
+        return False, str(error)
+    finally:
+        connection.close()
+
+
 def correct_released_student_subject_grade(
     student_subject_id,
     corrected_grade,
