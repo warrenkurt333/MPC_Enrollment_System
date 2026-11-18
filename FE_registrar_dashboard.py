@@ -10,7 +10,8 @@ from BE_Grades import (
     get_registrar_academic_periods,
     get_student_subjects,
     is_registrar_account,
-    save_and_release_student_subject_grade,
+    save_all_student_period_grades,
+    release_all_student_period_grades,
     correct_released_student_subject_grade,
     get_grade_correction_history,
 )
@@ -47,6 +48,7 @@ app.configure(fg_color="#F4F1F7")
 
 selected_student = {"record": None}
 selected_subject = {"id": None, "row": None}
+draft_grades = {}
 period_lookup = {}
 student_buttons = []
 
@@ -108,6 +110,11 @@ queue_filter_menu.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 queue_filter_menu.set("All Subjects")
 queue_count_label = ctk.CTkLabel(middle_panel, text="Queue: 0 subjects", font=("Arial", 12, "bold"), text_color="#8A6500", anchor="w")
 queue_count_label.pack(fill="x", padx=16, pady=(0, 6))
+batch_actions = ctk.CTkFrame(middle_panel, fg_color="transparent")
+batch_actions.pack(fill="x", padx=14, pady=(0, 8))
+batch_actions.grid_columnconfigure((0, 1), weight=1)
+create_primary_button(batch_actions, text="SAVE ALL GRADES", command=lambda: save_all_grades(), height=42, font=("Arial", 13, "bold"), text_color="#111111").grid(row=0, column=0, sticky="ew", padx=(0, 4))
+create_secondary_button(batch_actions, text="RELEASE ALL GRADES", command=lambda: release_all_grades(), height=42, font=("Arial", 13, "bold")).grid(row=0, column=1, sticky="ew", padx=(4, 0))
 subject_frame = ctk.CTkScrollableFrame(middle_panel, fg_color="#F7F5F9", corner_radius=10)
 subject_frame.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
@@ -123,7 +130,7 @@ grade_menu = ctk.CTkOptionMenu(editor, values=["Select grade"] + list(APPROVED_G
 grade_menu.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 12))
 grade_menu.set("Select grade")
 grade_menu.configure(state="disabled")
-grade_action_button = create_primary_button(editor, text="SAVE & RELEASE GRADE", command=lambda: save_or_correct_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
+grade_action_button = create_primary_button(editor, text="CORRECT RELEASED GRADE", command=lambda: save_or_correct_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
 grade_action_button.grid(row=4, column=0, sticky="ew", padx=14, pady=6)
 grade_action_button.configure(state="disabled")
 correction_reason_entry = ctk.CTkEntry(editor, placeholder_text="Reason for correction (required for released grades)", height=38, font=("Arial", 12))
@@ -133,7 +140,7 @@ history_button.grid(row=6, column=0, sticky="ew", padx=14, pady=6)
 history_button.configure(state="disabled")
 grade_status_label = ctk.CTkLabel(editor, text="Select a subject, choose a grade, then save and release after confirmation.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
 grade_status_label.grid(row=7, column=0, sticky="ew", padx=14, pady=(10, 14))
-ctk.CTkLabel(right_panel, text="Workflow: select a student → choose a subject → confirm Save & Release. Released grades can be corrected by Registrar/Admin with a reason and audit history.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
+ctk.CTkLabel(right_panel, text="Enter grades beside all assigned subjects, Save All as unreleased, then Release All after review. Released grades require an audited correction.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
 
 
 def current_period_id():
@@ -188,6 +195,7 @@ def select_student(student):
     selected_student["record"] = student
     selected_subject["id"] = None
     selected_subject["row"] = None
+    draft_grades.clear()
     record_id, student_id, full_name, program, year_level = student
     student_info_label.configure(
         text=f"{full_name}  |  {student_id}  |  {program}  |  {year_level}",
@@ -267,6 +275,8 @@ def load_subjects():
 
     rows = get_student_subjects(student[0], period_id)
     all_rows = rows[:]
+    for subject_row in all_rows:
+        draft_grades.setdefault(subject_row[0], str(subject_row[9]).strip().upper() if subject_row[9] else "")
     subject_term = subject_search_entry.get().strip().casefold()
     if subject_term:
         rows = [row for row in rows if subject_term in str(row[2]).casefold() or subject_term in str(row[3]).casefold()]
@@ -304,74 +314,115 @@ def load_subjects():
             item, text=details, font=("Arial", 14),
             text_color=DARK, justify="left", anchor="w"
         ).pack(side="left", fill="x", expand=True, padx=12, pady=10)
+        grade_picker = ctk.CTkOptionMenu(
+            item, values=["Select grade"] + list(APPROVED_GRADES),
+            width=112, height=38, font=("Arial", 12),
+            fg_color=PURPLE, button_color=PURPLE,
+            command=lambda value, sid=row[0]: draft_grades.__setitem__(sid, value)
+        )
+        grade_picker.set(str(row[9]) if released else (draft_grades.get(row[0]) or "Select grade"))
+        if released:
+            grade_picker.configure(state="disabled")
+        grade_picker.pack(side="right", padx=5, pady=8)
         create_secondary_button(
-            item, text="SELECT", width=90, height=40,
-            font=("Arial", 13, "bold"),
+            item, text="SELECT", width=82, height=38,
+            font=("Arial", 12, "bold"),
             command=lambda subject=row: choose_subject(subject)
-        ).pack(side="right", padx=10, pady=10)
+        ).pack(side="right", padx=5, pady=8)
+
+
+def save_all_grades():
+    student = selected_student["record"]
+    period_id = current_period_id()
+    if student is None or period_id is None:
+        messagebox.showwarning("Select Student", "Select a student and academic period first.")
+        return
+    rows = get_student_subjects(student[0], period_id)
+    if not rows:
+        messagebox.showwarning("No Subjects", "No assigned subjects found.")
+        return
+    values = {}
+    missing = []
+    for row in rows:
+        if row[10]:
+            values[row[0]] = str(row[9]).strip().upper()
+            continue
+        value = str(draft_grades.get(row[0], "")).strip().upper()
+        if value not in APPROVED_GRADES:
+            missing.append(f"{row[2]} — {row[3]}")
+        else:
+            values[row[0]] = value
+    if missing:
+        messagebox.showwarning("Incomplete Grades", "Enter a grade for every assigned subject:\n\n" + "\n".join(missing[:10]))
+        return
+    confirm = f"Student: {student[2]} ({student[1]})\nPeriod: {period_menu.get()}\nSubjects: {len(rows)}\n\nSave all grades as UNRELEASED? Students cannot view them yet."
+    if not messagebox.askyesno("Confirm Save All", confirm):
+        return
+    ok, msg = save_all_student_period_grades(student[0], period_id, values, registrar_user_id)
+    if ok:
+        messagebox.showinfo("Grades Saved", msg)
+        load_subjects()
+    else:
+        messagebox.showerror("Unable to Save", msg)
+
+
+def release_all_grades():
+    student = selected_student["record"]
+    period_id = current_period_id()
+    if student is None or period_id is None:
+        messagebox.showwarning("Select Student", "Select a student and academic period first.")
+        return
+    rows = get_student_subjects(student[0], period_id)
+    if not rows:
+        messagebox.showwarning("No Subjects", "No assigned subjects found.")
+        return
+    missing = [row for row in rows if not row[9]]
+    if missing:
+        messagebox.showwarning("Grades Incomplete", f"{len(missing)} subject(s) have no saved grade. Save all grades first.")
+        return
+    waiting = [row for row in rows if not row[10]]
+    if not waiting:
+        messagebox.showinfo("Already Released", "All grades are already released.")
+        return
+    confirm = f"Student: {student[2]} ({student[1]})\nPeriod: {period_menu.get()}\nGrades to release: {len(waiting)}\n\nRelease all saved grades? The student can view them."
+    if not messagebox.askyesno("Confirm Release All", confirm):
+        return
+    ok, msg = release_all_student_period_grades(student[0], period_id, registrar_user_id)
+    if ok:
+        messagebox.showinfo("Grades Released", msg)
+        load_subjects()
+    else:
+        messagebox.showerror("Unable to Release", msg)
 
 
 def save_or_correct_grade():
     subject_id = selected_subject["id"]
-    if subject_id is None:
-        messagebox.showwarning("Select Subject", "Please select an assigned subject first.")
-        return
-
     row = selected_subject["row"]
+    if subject_id is None or not row or not row[10]:
+        messagebox.showinfo("Batch Workflow", "Use SAVE ALL GRADES and RELEASE ALL GRADES for unreleased subjects.")
+        return
     grade_value = grade_menu.get()
     if grade_value not in APPROVED_GRADES:
-        messagebox.showwarning("Select Grade", "Please choose an approved grade before continuing.")
+        messagebox.showwarning("Select Grade", "Choose an approved grade.")
         return
-
     student = selected_student["record"]
-    released = bool(row[10]) if row and row[10] is not None else False
-    subject_description = f"{row[2]} — {row[3]}"
-    if released:
-        reason = correction_reason_entry.get().strip()
-        if not reason:
-            messagebox.showwarning("Correction Reason Required", "Please enter the reason for correcting this released grade.")
-            return
-        confirm_text = (
-            f"STUDENT: {student[2]} ({student[1]})\n"
-            f"SUBJECT: {subject_description}\n"
-            f"PREVIOUS GRADE: {row[9]}\n"
-            f"CORRECTED GRADE: {grade_value}\n"
-            f"REASON: {reason}\n\n"
-            "Confirm this correction? The student will see the corrected grade, "
-            "and the previous grade will remain in the audit history."
-        )
-        title = "Confirm Released Grade Correction"
-    else:
-        confirm_text = (
-            f"STUDENT: {student[2]} ({student[1]})\n"
-            f"SUBJECT: {subject_description}\n"
-            f"GRADE TO RELEASE: {grade_value}\n\n"
-            "Confirm Save & Release? The student will be able to see this grade."
-        )
-        title = "Confirm Save & Release Grade"
-
-    if not messagebox.askyesno(title, confirm_text):
+    reason = correction_reason_entry.get().strip()
+    if not reason:
+        messagebox.showwarning("Reason Required", "Enter a reason for this correction.")
         return
-
-    if released:
-        success, message = correct_released_student_subject_grade(
-            subject_id, grade_value, registrar_user_id,
-            correction_reason_entry.get().strip()
-        )
-    else:
-        success, message = save_and_release_student_subject_grade(
-            subject_id, grade_value, registrar_user_id
-        )
-
-    if success:
-        messagebox.showinfo("Grade Updated", message)
+    confirm = f"STUDENT: {student[2]} ({student[1]})\nSUBJECT: {row[2]} — {row[3]}\nPREVIOUS: {row[9]}\nCORRECTED: {grade_value}\nREASON: {reason}\n\nConfirm correction? It will be recorded in audit history."
+    if not messagebox.askyesno("Confirm Correction", confirm):
+        return
+    ok, msg = correct_released_student_subject_grade(subject_id, grade_value, registrar_user_id, reason)
+    if ok:
+        messagebox.showinfo("Grade Corrected", msg)
         load_subjects()
-        refreshed = get_student_subjects(student[0], current_period_id())
-        match = next((item for item in refreshed if item[0] == subject_id), None)
+        updated = get_student_subjects(student[0], current_period_id())
+        match = next((item for item in updated if item[0] == subject_id), None)
         if match:
             choose_subject(match)
     else:
-        messagebox.showerror("Unable to Update Grade", message)
+        messagebox.showerror("Unable to Correct", msg)
 
 
 def view_correction_history():
