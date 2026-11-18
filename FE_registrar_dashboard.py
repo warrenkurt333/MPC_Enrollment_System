@@ -40,8 +40,8 @@ WHITE = "#FFFFFF"
 
 app = ctk.CTk()
 app.title("MPC Enrollment System - Registrar")
-app.geometry("1250x760")
-app.minsize(1050, 650)
+app.geometry("1500x850")
+app.minsize(1250, 720)
 app.configure(fg_color="#F4F1F7")
 
 selected_student = {"record": None}
@@ -62,108 +62,75 @@ ctk.CTkLabel(
     font=("Arial", 14), text_color=GOLD
 ).pack(side="right", padx=28)
 
-# Main layout
+# Main layout: three visible columns (Students / Subjects / Grade Entry)
 main = ctk.CTkFrame(app, fg_color="transparent")
-main.pack(fill="both", expand=True, padx=18, pady=18)
-main.grid_columnconfigure(0, weight=1, minsize=300)
-main.grid_columnconfigure(1, weight=3)
+main.pack(fill="both", expand=True, padx=16, pady=16)
+main.grid_columnconfigure(0, weight=3, minsize=300)
+main.grid_columnconfigure(1, weight=4, minsize=390)
+main.grid_columnconfigure(2, weight=3, minsize=330)
 main.grid_rowconfigure(0, weight=1)
 
 left_panel = ctk.CTkFrame(main, fg_color=WHITE, corner_radius=14)
-left_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+left_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+middle_panel = ctk.CTkFrame(main, fg_color=WHITE, corner_radius=14)
+middle_panel.grid(row=0, column=1, sticky="nsew", padx=8)
 right_panel = ctk.CTkFrame(main, fg_color=WHITE, corner_radius=14)
-right_panel.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+right_panel.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
 
-ctk.CTkLabel(
-    left_panel, text="Students", font=("Arial", 20, "bold"),
-    text_color=PURPLE
-).pack(anchor="w", padx=18, pady=(18, 8))
-
-search_entry = ctk.CTkEntry(
-    left_panel, placeholder_text="Search name, student ID, or program",
-    height=38, corner_radius=8
-)
-search_entry.pack(fill="x", padx=16, pady=(0, 12))
-
-student_list_frame = ctk.CTkScrollableFrame(
-    left_panel, fg_color="#F7F5F9", corner_radius=10
-)
+ctk.CTkLabel(left_panel, text="STUDENT LIST", font=("Arial", 22, "bold"), text_color=PURPLE).pack(anchor="w", padx=16, pady=(18, 10))
+search_entry = ctk.CTkEntry(left_panel, placeholder_text="Search name, ID, or program", height=42, corner_radius=8, font=("Arial", 14))
+search_entry.pack(fill="x", padx=14, pady=(0, 8))
+student_sort_menu = ctk.CTkOptionMenu(left_panel, values=["Name A–Z", "Name Z–A", "Student ID"], height=36, font=("Arial", 13), command=lambda choice: refresh_students())
+student_sort_menu.pack(fill="x", padx=14, pady=(0, 10))
+student_sort_menu.set("Name A–Z")
+student_list_frame = ctk.CTkScrollableFrame(left_panel, fg_color="#F7F5F9", corner_radius=10)
 student_list_frame.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
-ctk.CTkLabel(
-    right_panel, text="Student Grade Records",
-    font=("Arial", 21, "bold"), text_color=PURPLE
-).pack(anchor="w", padx=20, pady=(18, 4))
+ctk.CTkLabel(middle_panel, text="ASSIGNED SUBJECTS", font=("Arial", 22, "bold"), text_color=PURPLE).pack(anchor="w", padx=16, pady=(18, 10))
+student_info_label = ctk.CTkLabel(middle_panel, text="Select a student from the list.", font=("Arial", 14), text_color=MUTED, anchor="w", justify="left")
+student_info_label.pack(anchor="w", fill="x", padx=16, pady=(0, 10))
+period_row = ctk.CTkFrame(middle_panel, fg_color="transparent")
+period_row.pack(fill="x", padx=14, pady=(0, 8))
+ctk.CTkLabel(period_row, text="Academic Period", font=("Arial", 14, "bold"), text_color=DARK).pack(anchor="w", pady=(0, 4))
+period_menu = ctk.CTkOptionMenu(period_row, values=["No academic periods"], command=lambda choice: load_subjects(), fg_color=PURPLE, button_color=PURPLE, button_hover_color="#352447", height=38, font=("Arial", 13))
+period_menu.pack(fill="x")
+subject_search_entry = ctk.CTkEntry(middle_panel, placeholder_text="Search subject code or title", height=40, corner_radius=8, font=("Arial", 13))
+subject_search_entry.pack(fill="x", padx=14, pady=(2, 8))
+subject_controls = ctk.CTkFrame(middle_panel, fg_color="transparent")
+subject_controls.pack(fill="x", padx=14, pady=(0, 8))
+subject_controls.grid_columnconfigure((0, 1), weight=1)
+subject_sort_menu = ctk.CTkOptionMenu(subject_controls, values=["Curriculum Order", "Subject A–Z", "Subject Z–A", "Grade Status"], height=36, font=("Arial", 12), command=lambda choice: load_subjects())
+subject_sort_menu.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+subject_sort_menu.set("Curriculum Order")
+queue_filter_menu = ctk.CTkOptionMenu(subject_controls, values=["All Subjects", "Needs Encoding", "Saved / Unreleased", "Released"], height=36, font=("Arial", 12), command=lambda choice: load_subjects())
+queue_filter_menu.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+queue_filter_menu.set("All Subjects")
+queue_count_label = ctk.CTkLabel(middle_panel, text="Queue: 0 subjects", font=("Arial", 12, "bold"), text_color="#8A6500", anchor="w")
+queue_count_label.pack(fill="x", padx=16, pady=(0, 6))
+subject_frame = ctk.CTkScrollableFrame(middle_panel, fg_color="#F7F5F9", corner_radius=10)
+subject_frame.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
-student_info_label = ctk.CTkLabel(
-    right_panel, text="Select a student from the list.",
-    font=("Arial", 13), text_color=MUTED
-)
-student_info_label.pack(anchor="w", padx=20, pady=(0, 12))
-
-period_row = ctk.CTkFrame(right_panel, fg_color="transparent")
-period_row.pack(fill="x", padx=20, pady=(0, 10))
-ctk.CTkLabel(
-    period_row, text="Academic Period:", font=("Arial", 13, "bold"),
-    text_color=DARK
-).pack(side="left", padx=(0, 10))
-
-period_menu = ctk.CTkOptionMenu(
-    period_row, values=["No academic periods"],
-    command=lambda choice: load_subjects(),
-    fg_color=PURPLE, button_color=PURPLE,
-    button_hover_color="#352447", width=230
-)
-period_menu.pack(side="left")
-
-subject_frame = ctk.CTkScrollableFrame(
-    right_panel, fg_color="#F7F5F9", corner_radius=10
-)
-subject_frame.pack(fill="both", expand=True, padx=18, pady=(0, 12))
-
+ctk.CTkLabel(right_panel, text="GRADE ENTRY", font=("Arial", 22, "bold"), text_color=PURPLE).pack(anchor="w", padx=16, pady=(18, 14))
 editor = ctk.CTkFrame(right_panel, fg_color="#F0ECF5", corner_radius=10)
-editor.pack(fill="x", padx=18, pady=(0, 18))
-
-editor.grid_columnconfigure(1, weight=1)
-ctk.CTkLabel(
-    editor, text="Selected Subject",
-    font=("Arial", 14, "bold"), text_color=PURPLE
-).grid(row=0, column=0, columnspan=3, sticky="w", padx=14, pady=(12, 4))
-
-selected_subject_label = ctk.CTkLabel(
-    editor, text="Choose a subject above.",
-    font=("Arial", 12), text_color=DARK, anchor="w"
-)
-selected_subject_label.grid(row=1, column=0, columnspan=3, sticky="ew", padx=14, pady=4)
-
-grade_menu = ctk.CTkOptionMenu(
-    editor, values=["Select grade"] + list(APPROVED_GRADES), width=150,
-    fg_color=PURPLE, button_color=PURPLE,
-    button_hover_color="#352447"
-)
-grade_menu.grid(row=2, column=0, padx=14, pady=10, sticky="w")
+editor.pack(fill="x", padx=14, pady=(0, 12))
+editor.grid_columnconfigure(0, weight=1)
+ctk.CTkLabel(editor, text="Selected Subject", font=("Arial", 16, "bold"), text_color=PURPLE).grid(row=0, column=0, sticky="w", padx=14, pady=(14, 6))
+selected_subject_label = ctk.CTkLabel(editor, text="Choose a subject from the middle column.", font=("Arial", 14), text_color=DARK, anchor="w", justify="left", wraplength=280)
+selected_subject_label.grid(row=1, column=0, sticky="ew", padx=14, pady=6)
+ctk.CTkLabel(editor, text="Final Grade", font=("Arial", 14, "bold"), text_color=DARK).grid(row=2, column=0, sticky="w", padx=14, pady=(12, 4))
+grade_menu = ctk.CTkOptionMenu(editor, values=["Select grade"] + list(APPROVED_GRADES), height=42, font=("Arial", 14), fg_color=PURPLE, button_color=PURPLE, button_hover_color="#352447")
+grade_menu.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 12))
 grade_menu.set("Select grade")
 grade_menu.configure(state="disabled")
-
-save_button = create_primary_button(
-    editor, text="Save Grade", command=lambda: save_grade(),
-    width=130
-)
-save_button.grid(row=2, column=1, padx=6, pady=10, sticky="w")
+save_button = create_primary_button(editor, text="SAVE GRADE", command=lambda: save_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
+save_button.grid(row=4, column=0, sticky="ew", padx=14, pady=6)
 save_button.configure(state="disabled")
-
-release_button = create_secondary_button(
-    editor, text="Release Grade", command=lambda: release_grade(),
-    width=140
-)
-release_button.grid(row=2, column=2, padx=6, pady=10, sticky="e")
+release_button = create_primary_button(editor, text="RELEASE GRADE", command=lambda: release_grade(), width=220, height=46, font=("Arial", 14, "bold"), text_color="#111111")
+release_button.grid(row=5, column=0, sticky="ew", padx=14, pady=6)
 release_button.configure(state="disabled")
-
-grade_status_label = ctk.CTkLabel(
-    editor, text="Grades are saved as unreleased until officially approved.",
-    font=("Arial", 11), text_color=MUTED
-)
-grade_status_label.grid(row=3, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 12))
+grade_status_label = ctk.CTkLabel(editor, text="Saved grades remain unreleased until officially approved.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
+grade_status_label.grid(row=6, column=0, sticky="ew", padx=14, pady=(10, 14))
+ctk.CTkLabel(right_panel, text="Workflow: select a student → choose a subject → save → release when approved.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
 
 
 def current_period_id():
@@ -185,6 +152,13 @@ def refresh_students():
         widget.destroy()
     student_buttons = []
     students = get_registrar_students(search_entry.get())
+    sort_choice = student_sort_menu.get()
+    if sort_choice == "Name A–Z":
+        students.sort(key=lambda item: str(item[2]).casefold())
+    elif sort_choice == "Name Z–A":
+        students.sort(key=lambda item: str(item[2]).casefold(), reverse=True)
+    elif sort_choice == "Student ID":
+        students.sort(key=lambda item: str(item[1]).casefold())
     if not students:
         ctk.CTkLabel(
             student_list_frame, text="No students found.",
@@ -287,6 +261,29 @@ def load_subjects():
         return
 
     rows = get_student_subjects(student[0], period_id)
+    all_rows = rows[:]
+    subject_term = subject_search_entry.get().strip().casefold()
+    if subject_term:
+        rows = [row for row in rows if subject_term in str(row[2]).casefold() or subject_term in str(row[3]).casefold()]
+
+    queue_choice = queue_filter_menu.get()
+    if queue_choice == "Needs Encoding":
+        rows = [row for row in rows if not row[9] and not row[10]]
+    elif queue_choice == "Saved / Unreleased":
+        rows = [row for row in rows if row[9] and not row[10]]
+    elif queue_choice == "Released":
+        rows = [row for row in rows if bool(row[10])]
+
+    sort_choice = subject_sort_menu.get()
+    if sort_choice == "Subject A–Z":
+        rows.sort(key=lambda row: str(row[3]).casefold())
+    elif sort_choice == "Subject Z–A":
+        rows.sort(key=lambda row: str(row[3]).casefold(), reverse=True)
+    elif sort_choice == "Grade Status":
+        rows.sort(key=lambda row: (2 if row[10] else (1 if row[9] else 0), str(row[3]).casefold()))
+
+    queue_total = sum(1 for row in all_rows if not row[10])
+    queue_count_label.configure(text=f"Queue: {queue_total} subjects awaiting encoding/release")
     if not rows:
         clear_subjects("No subjects have been assigned to this student for this period.")
         return
@@ -299,11 +296,12 @@ def load_subjects():
         item = ctk.CTkFrame(subject_frame, fg_color=WHITE, corner_radius=8)
         item.pack(fill="x", padx=5, pady=4)
         ctk.CTkLabel(
-            item, text=details, font=("Arial", 12),
+            item, text=details, font=("Arial", 14),
             text_color=DARK, justify="left", anchor="w"
         ).pack(side="left", fill="x", expand=True, padx=12, pady=10)
         create_secondary_button(
-            item, text="Select", width=85,
+            item, text="SELECT", width=90, height=40,
+            font=("Arial", 13, "bold"),
             command=lambda subject=row: choose_subject(subject)
         ).pack(side="right", padx=10, pady=10)
 
@@ -381,6 +379,7 @@ def load_periods():
 
 
 search_entry.bind("<KeyRelease>", lambda event: refresh_students())
+subject_search_entry.bind("<KeyRelease>", lambda event: load_subjects())
 refresh_students()
 load_periods()
 clear_subjects()
