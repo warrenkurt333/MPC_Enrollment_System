@@ -138,7 +138,7 @@ correction_reason_entry.grid(row=5, column=0, sticky="ew", padx=14, pady=6)
 history_button = create_secondary_button(editor, text="VIEW CORRECTION HISTORY", command=lambda: view_correction_history(), width=220, height=40, font=("Arial", 12, "bold"))
 history_button.grid(row=6, column=0, sticky="ew", padx=14, pady=6)
 history_button.configure(state="disabled")
-grade_status_label = ctk.CTkLabel(editor, text="Select a subject, choose a grade, then save and release after confirmation.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
+grade_status_label = ctk.CTkLabel(editor, text="Select a released subject to correct it. For new grades, use the batch buttons in the subject panel.", font=("Arial", 13), text_color=MUTED, wraplength=280, justify="left", anchor="w")
 grade_status_label.grid(row=7, column=0, sticky="ew", padx=14, pady=(10, 14))
 ctk.CTkLabel(right_panel, text="Enter grades beside all assigned subjects, Save All as unreleased, then Release All after review. Released grades require an audited correction.", font=("Arial", 12), text_color=MUTED, wraplength=290, justify="left").pack(anchor="w", padx=16, pady=10)
 
@@ -236,15 +236,15 @@ def choose_subject(row):
         grade_menu.configure(state="normal")
     elif grade_value:
         grade_status_label.configure(
-            text=f"Saved but not released: {grade_value}. Save & Release will finalize it.",
+            text=f"Saved but not released: {grade_value}. Use the batch Release All button after all grades are saved.",
             text_color="#9A6A00"
         )
-        grade_action_button.configure(text="SAVE & RELEASE GRADE", state="normal")
+        grade_action_button.configure(text="CORRECT RELEASED GRADE", state="disabled")
         history_button.configure(state="disabled")
         grade_menu.configure(state="normal")
     else:
         grade_status_label.configure(
-            text="No grade encoded yet. Select a grade, then Save & Release.",
+            text="No grade encoded yet. Select a grade in the subject list, then use Save All.",
             text_color=MUTED
         )
         grade_action_button.configure(text="SAVE & RELEASE GRADE", state="normal")
@@ -260,7 +260,7 @@ def load_subjects():
     period_id = current_period_id()
     selected_subject["id"] = None
     selected_subject["row"] = None
-    grade_action_button.configure(state="disabled", text="SAVE & RELEASE GRADE")
+    grade_action_button.configure(state="disabled", text="CORRECT RELEASED GRADE")
     history_button.configure(state="disabled")
     grade_menu.configure(state="disabled")
     correction_reason_entry.delete(0, "end")
