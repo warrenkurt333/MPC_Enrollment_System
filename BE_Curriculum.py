@@ -316,3 +316,73 @@ if __name__ == "__main__":
                 subject[3],
                 "units"
             )
+
+
+def get_student_curriculum_grades(user_id, program_code):
+    """
+    Return the student's curriculum with released grades, if available.
+    Grades are matched through the student's own student_subject records.
+    Unreleased or missing grades are returned as None.
+    """
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                cs.curriculum_subject_id,
+                s.subject_code,
+                s.subject_title,
+                s.units,
+                cs.year_level,
+                cs.semester,
+                cs.prerequisite,
+                cs.corequisite,
+                cs.display_order,
+                (
+                    SELECT g.final_grade
+                    FROM student_subjects ss
+                    JOIN grades g
+                        ON g.student_subject_id = ss.student_subject_id
+                    WHERE ss.student_record_id = st.student_record_id
+                      AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                      AND g.is_released = 1
+                    ORDER BY
+                        ss.created_at DESC,
+                        ss.student_subject_id DESC
+                    LIMIT 1
+                ) AS released_grade
+            FROM students st
+            JOIN programs p
+                ON UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
+            JOIN curriculum_subjects cs
+                ON cs.program_id = p.program_id
+            JOIN subjects s
+                ON s.subject_id = cs.subject_id
+            WHERE st.user_id = ?
+            ORDER BY
+                CASE cs.year_level
+                    WHEN 'First Year' THEN 1
+                    WHEN 'Second Year' THEN 2
+                    WHEN 'Third Year' THEN 3
+                    WHEN 'Fourth Year' THEN 4
+                    ELSE 5
+                END,
+                CASE cs.semester
+                    WHEN 'First Semester' THEN 1
+                    WHEN 'Second Semester' THEN 2
+                    WHEN 'Mid-Year Term' THEN 3
+                    WHEN 'Summer' THEN 3
+                    ELSE 4
+                END,
+                cs.display_order
+        """, (program_code, user_id))
+
+        return cursor.fetchall()
+
+    except Exception as error:
+        print("Error retrieving student curriculum grades:", error)
+        return []
+
+    finally:
+        connection.close()
