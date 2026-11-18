@@ -331,6 +331,65 @@ def save_student_enrollment(
 
 
 
+def get_program_enrollment_records(user_id):
+    """Return enrollment records limited to the Program Chair's assigned program."""
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                e.enrollment_id,
+                st.student_id,
+                u.full_name,
+                ap.school_year,
+                ap.semester,
+                e.status,
+                e.created_at,
+                COALESCE(
+                    GROUP_CONCAT(DISTINCT sub.subject_code || ' - ' || sub.subject_title),
+                    'No subjects recorded'
+                ) AS subjects
+            FROM program_chairs pc
+            JOIN programs p
+                ON pc.program_id = p.program_id
+            JOIN students st
+                ON UPPER(REPLACE(TRIM(st.program), ' ', '')) =
+                   UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
+            JOIN users u
+                ON st.user_id = u.user_id
+            JOIN enrollments e
+                ON e.student_record_id = st.student_record_id
+            JOIN academic_periods ap
+                ON e.academic_period_id = ap.academic_period_id
+            LEFT JOIN student_subjects ss
+                ON ss.student_record_id = e.student_record_id
+               AND ss.academic_period_id = e.academic_period_id
+            LEFT JOIN curriculum_subjects cs
+                ON ss.curriculum_subject_id = cs.curriculum_subject_id
+            LEFT JOIN subjects sub
+                ON cs.subject_id = sub.subject_id
+            WHERE pc.user_id = ?
+            GROUP BY
+                e.enrollment_id,
+                st.student_id,
+                u.full_name,
+                ap.school_year,
+                ap.semester,
+                e.status,
+                e.created_at
+            ORDER BY e.created_at DESC, e.enrollment_id DESC
+        """, (user_id,))
+
+        return True, cursor.fetchall()
+
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+
+    finally:
+        connection.close()
+
+
 if __name__ == "__main__":
 
     from getpass import getpass
