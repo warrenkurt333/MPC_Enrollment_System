@@ -537,3 +537,76 @@ def release_student_subject_grade(student_subject_id, registrar_user_id):
     finally:
         connection.close()
 
+
+
+def is_registrar_account(registrar_user_id):
+    """Check whether the supplied user ID belongs to a Registrar."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT 1 FROM users WHERE user_id = ? AND role = ?",
+            (registrar_user_id, "Registrar")
+        )
+        return cursor.fetchone() is not None
+    except Exception as error:
+        print("Error validating Registrar account:", error)
+        return False
+    finally:
+        connection.close()
+
+
+def get_registrar_students(search_term=""):
+    """Return student accounts for the Registrar's grade-management list."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        query = """
+            SELECT
+                st.student_record_id,
+                st.student_id,
+                u.full_name,
+                st.program,
+                st.year_level
+            FROM students st
+            JOIN users u ON u.user_id = st.user_id
+            WHERE u.role = 'Student'
+        """
+        parameters = []
+        term = str(search_term or "").strip()
+        if term:
+            pattern = "%" + term + "%"
+            query += """
+                AND (
+                    st.student_id LIKE ?
+                    OR u.full_name LIKE ?
+                    OR st.program LIKE ?
+                )
+            """
+            parameters.extend([pattern, pattern, pattern])
+        query += " ORDER BY u.full_name COLLATE NOCASE"
+        cursor.execute(query, parameters)
+        return cursor.fetchall()
+    except Exception as error:
+        print("Error retrieving Registrar student list:", error)
+        return []
+    finally:
+        connection.close()
+
+
+def get_registrar_academic_periods():
+    """Return academic periods, newest first."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            ORDER BY academic_period_id DESC
+        """)
+        return cursor.fetchall()
+    except Exception as error:
+        print("Error retrieving academic periods:", error)
+        return []
+    finally:
+        connection.close()
