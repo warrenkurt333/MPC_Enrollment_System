@@ -332,20 +332,20 @@ def save_or_correct_grade():
             messagebox.showwarning("Correction Reason Required", "Please enter the reason for correcting this released grade.")
             return
         confirm_text = (
-            f"STUDENT: {student[2]} ({student[1]})\\n"
-            f"SUBJECT: {subject_description}\\n"
-            f"PREVIOUS GRADE: {row[9]}\\n"
-            f"CORRECTED GRADE: {grade_value}\\n"
-            f"REASON: {reason}\\n\\n"
+            f"STUDENT: {student[2]} ({student[1]})\n"
+            f"SUBJECT: {subject_description}\n"
+            f"PREVIOUS GRADE: {row[9]}\n"
+            f"CORRECTED GRADE: {grade_value}\n"
+            f"REASON: {reason}\n\n"
             "Confirm this correction? The student will see the corrected grade, "
             "and the previous grade will remain in the audit history."
         )
         title = "Confirm Released Grade Correction"
     else:
         confirm_text = (
-            f"STUDENT: {student[2]} ({student[1]})\\n"
-            f"SUBJECT: {subject_description}\\n"
-            f"GRADE TO RELEASE: {grade_value}\\n\\n"
+            f"STUDENT: {student[2]} ({student[1]})\n"
+            f"SUBJECT: {subject_description}\n"
+            f"GRADE TO RELEASE: {grade_value}\n\n"
             "Confirm Save & Release? The student will be able to see this grade."
         )
         title = "Confirm Save & Release Grade"
@@ -388,12 +388,12 @@ def view_correction_history():
     lines = []
     for previous, corrected, reason, changed_by, changed_at in history:
         lines.append(
-            f"{previous} → {corrected}\\n"
-            f"By: {changed_by}\\n"
-            f"When: {changed_at}\\n"
+            f"{previous} → {corrected}\n"
+            f"By: {changed_by}\n"
+            f"When: {changed_at}\n"
             f"Reason: {reason}"
         )
-    messagebox.showinfo("Grade Correction History", "\\n\\n".join(lines))
+    messagebox.showinfo("Grade Correction History", "\n\n".join(lines))
 
 
 def load_periods():
