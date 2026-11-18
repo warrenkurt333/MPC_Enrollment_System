@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 
 if len(sys.argv) < 2:
     print("Error: Program Chair User ID is missing.")
@@ -106,6 +106,7 @@ def open_student_list_window():
     student_window.geometry("1050x650")
     student_window.minsize(850, 500)
     student_window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(student_window)
 
     title = ctk.CTkLabel(
         student_window,
@@ -301,6 +302,7 @@ def open_enrollment_records_window():
     records_window.geometry("1100x700")
     records_window.minsize(850, 550)
     records_window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(records_window)
 
     ctk.CTkLabel(
         records_window,
@@ -541,6 +543,7 @@ def open_subject_selection_window():
     selection_window.minsize(850, 600)
     selection_window.configure(fg_color="#F6F3F8")
     selection_window.grab_set()
+    bring_window_to_front(selection_window)
 
     heading = ctk.CTkLabel(
         selection_window,
@@ -1061,6 +1064,16 @@ print("Total Curriculum Subjects:", len(curriculum))
 
 import customtkinter as ctk
 from tkinter import messagebox
+
+
+def bring_window_to_front(window):
+    """Raise a child window above the main dashboard when it opens."""
+    window.transient(app)
+    window.attributes("-topmost", True)
+    window.lift()
+    window.focus_force()
+    window.after(250, lambda: window.attributes("-topmost", False))
+
 
 # Dashboard Window
 ctk.set_appearance_mode("light")
