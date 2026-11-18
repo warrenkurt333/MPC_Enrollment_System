@@ -503,7 +503,7 @@ def load_curriculum_subjects():
         customtkinter.CTkLabel(
             master=CurriculumSubjectsFrame,
             text="No curriculum subjects found.",
-            font=("Arial", 14),
+            font=("Arial", 16),
             text_color="#777777"
         ).pack(pady=20)
         return
@@ -531,9 +531,9 @@ def load_curriculum_subjects():
         customtkinter.CTkLabel(
             master=year_frame,
             text=year,
-            font=("Arial", 18, "bold"),
+            font=("Arial", 22, "bold"),
             text_color="#352447"
-        ).pack(anchor="w", padx=15, pady=(12, 5))
+        ).pack(anchor="w", padx=18, pady=(15, 7))
 
         year_total_units = 0
 
@@ -541,9 +541,9 @@ def load_curriculum_subjects():
             customtkinter.CTkLabel(
                 master=year_frame,
                 text=semester,
-                font=("Arial", 14, "bold"),
+                font=("Arial", 17, "bold"),
                 text_color="#8A6D00"
-            ).pack(anchor="w", padx=18, pady=(10, 4))
+            ).pack(anchor="w", padx=20, pady=(12, 6))
 
             semester_units = sum(subject[3] for subject in semester_subjects)
             year_total_units += semester_units
@@ -560,27 +560,28 @@ def load_curriculum_subjects():
                 customtkinter.CTkLabel(
                     master=year_frame,
                     text=subject_text,
-                    font=("Arial", 11),
+                    font=("Arial", 14),
                     text_color="#352447",
                     fg_color="#F8F6FA",
                     corner_radius=6,
                     justify="left",
-                    anchor="w"
-                ).pack(fill="x", padx=15, pady=3, ipady=5)
+                    anchor="w",
+                    wraplength=680
+                ).pack(fill="x", padx=18, pady=5, ipady=8)
 
             customtkinter.CTkLabel(
                 master=year_frame,
                 text=f"Semester Total: {semester_units} units",
-                font=("Arial", 10, "bold"),
+                font=("Arial", 13, "bold"),
                 text_color="#555555"
-            ).pack(anchor="e", padx=18, pady=(2, 6))
+            ).pack(anchor="e", padx=20, pady=(3, 8))
 
         customtkinter.CTkLabel(
             master=year_frame,
             text=f"TOTAL UNITS FOR {year.upper()}: {year_total_units}",
-            font=("Arial", 11, "bold"),
+            font=("Arial", 14, "bold"),
             text_color="#352447"
-        ).pack(anchor="e", padx=18, pady=(5, 12))
+        ).pack(anchor="e", padx=20, pady=(7, 15))
 
 
 # Show Dashboard Page
