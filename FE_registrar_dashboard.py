@@ -137,11 +137,12 @@ selected_subject_label = ctk.CTkLabel(
 selected_subject_label.grid(row=1, column=0, columnspan=3, sticky="ew", padx=14, pady=4)
 
 grade_menu = ctk.CTkOptionMenu(
-    editor, values=list(APPROVED_GRADES), width=150,
+    editor, values=["Select grade"] + list(APPROVED_GRADES), width=150,
     fg_color=PURPLE, button_color=PURPLE,
     button_hover_color="#352447"
 )
 grade_menu.grid(row=2, column=0, padx=14, pady=10, sticky="w")
+grade_menu.set("Select grade")
 
 save_button = create_primary_button(
     editor, text="Save Grade", command=lambda: save_grade(),
@@ -234,7 +235,7 @@ def choose_subject(row):
     if grade_value:
         grade_menu.set(str(grade_value))
     else:
-        grade_menu.set(APPROVED_GRADES[0])
+        grade_menu.set("Select grade")
 
     if released:
         grade_status_label.configure(
@@ -310,6 +311,9 @@ def save_grade():
         messagebox.showwarning("Select Subject", "Please select an assigned subject first.")
         return
     row = selected_subject["row"]
+    if grade_menu.get() not in APPROVED_GRADES:
+        messagebox.showwarning("Select Grade", "Please choose an approved grade before saving.")
+        return
     if row and row[10]:
         messagebox.showwarning("Grade Locked", "This grade has already been released.")
         return
