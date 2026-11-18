@@ -459,7 +459,21 @@ def open_subject_selection_window():
         fg_color="#FFFFFF",
         corner_radius=10
     )
-    recommendation_panel.pack(fill="x", padx=20, pady=(3, 10))
+    subject_columns = ctk.CTkFrame(
+        selection_window,
+        fg_color="transparent"
+    )
+    subject_columns.pack(fill="both", expand=True, padx=20, pady=(3, 10))
+    subject_columns.grid_columnconfigure((0, 1), weight=1)
+    subject_columns.grid_rowconfigure(0, weight=1)
+
+    recommendation_panel.grid(
+        row=0,
+        column=0,
+        sticky="nsew",
+        padx=(0, 6),
+        in_=subject_columns
+    )
 
     recommendation_title = ctk.CTkLabel(
         recommendation_panel,
@@ -502,7 +516,7 @@ def open_subject_selection_window():
         fg_color="#6B587D",
         hover_color="#59436F"
     )
-    all_subjects_button.pack(anchor="w", padx=25, pady=(8, 7))
+    all_subjects_button.pack(anchor="e", padx=25, pady=(0, 7))
 
     all_subjects_panel = ctk.CTkFrame(
         selection_window,
@@ -546,11 +560,22 @@ def open_subject_selection_window():
     def toggle_all_subjects():
         nonlocal all_subjects_visible
         if all_subjects_visible:
-            all_subjects_panel.pack_forget()
+            all_subjects_panel.grid_forget()
             all_subjects_button.configure(text="View All Curriculum Subjects")
             all_subjects_visible = False
         else:
-            all_subjects_panel.pack(fill="both", expand=True, padx=20, pady=(0, 5))
+            all_subjects_panel.grid(
+                row=0,
+                column=1,
+                sticky="nsew",
+                padx=(6, 0),
+                in_=subject_columns
+            )
+            recommendation_panel.grid_configure(
+                row=0,
+                column=0,
+                sticky="nsew"
+            )
             all_subjects_button.configure(text="Hide All Curriculum Subjects")
             all_subjects_visible = True
 
