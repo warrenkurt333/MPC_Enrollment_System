@@ -7,7 +7,7 @@ import tkinter
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from DB_login import connect_db
-from BE_Curriculum import get_full_curriculum
+from BE_Curriculum import get_student_curriculum_grades
 
 
 if len(sys.argv) < 2:
@@ -493,11 +493,10 @@ CurriculumSubjectsFrame.pack(
 # Load Curriculum Subjects
 def load_curriculum_subjects():
 
-    # Clear previous subjects
     for widget in CurriculumSubjectsFrame.winfo_children():
         widget.destroy()
 
-    subjects = get_full_curriculum(program)
+    subjects = get_student_curriculum_grades(user_id, program)
 
     if not subjects:
         customtkinter.CTkLabel(
@@ -508,16 +507,10 @@ def load_curriculum_subjects():
         ).pack(pady=20)
         return
 
-    # Group subjects by year level and semester
     grouped_subjects = {}
-
     for subject in subjects:
-        year = subject[4]
-        semester = subject[5]
-        grouped_subjects.setdefault(year, {}).setdefault(semester, []).append(subject)
+        grouped_subjects.setdefault(subject[4], {}).setdefault(subject[5], []).append(subject)
 
-    # Use a compact list instead of building a full printable-style grid.
-    # This substantially reduces the number of Tkinter widgets created.
     for year, semesters in grouped_subjects.items():
         year_frame = customtkinter.CTkFrame(
             master=CurriculumSubjectsFrame,
@@ -548,26 +541,66 @@ def load_curriculum_subjects():
             semester_units = sum(subject[3] for subject in semester_subjects)
             year_total_units += semester_units
 
+            header_frame = customtkinter.CTkFrame(
+                master=year_frame,
+                fg_color="#EDE8F2",
+                corner_radius=6
+            )
+            header_frame.pack(fill="x", padx=18, pady=(3, 4))
+            header_frame.grid_columnconfigure(0, weight=1)
+            header_frame.grid_columnconfigure(1, minsize=105)
+
+            customtkinter.CTkLabel(
+                master=header_frame,
+                text="SUBJECT DETAILS",
+                font=("Arial", 12, "bold"),
+                text_color="#352447",
+                anchor="w"
+            ).grid(row=0, column=0, sticky="ew", padx=10, pady=7)
+
+            customtkinter.CTkLabel(
+                master=header_frame,
+                text="GRADE",
+                font=("Arial", 12, "bold"),
+                text_color="#352447",
+                anchor="center"
+            ).grid(row=0, column=1, sticky="ew", padx=5, pady=7)
+
             for subject in semester_subjects:
                 prerequisite = subject[6] if subject[6] else "None"
                 corequisite = subject[7] if subject[7] else "None"
-
+                released_grade = subject[9] if subject[9] not in (None, "") else "—"
                 subject_text = (
                     f"{subject[1]}  |  {subject[2]}  |  {subject[3]} units\n"
                     f"Prerequisite: {prerequisite}    Corequisite: {corequisite}"
                 )
 
-                customtkinter.CTkLabel(
+                subject_row = customtkinter.CTkFrame(
                     master=year_frame,
+                    fg_color="#F8F6FA",
+                    corner_radius=6
+                )
+                subject_row.pack(fill="x", padx=18, pady=3)
+                subject_row.grid_columnconfigure(0, weight=1)
+                subject_row.grid_columnconfigure(1, minsize=105)
+
+                customtkinter.CTkLabel(
+                    master=subject_row,
                     text=subject_text,
                     font=("Arial", 14),
                     text_color="#352447",
-                    fg_color="#F8F6FA",
-                    corner_radius=6,
                     justify="left",
                     anchor="w",
-                    wraplength=680
-                ).pack(fill="x", padx=18, pady=5, ipady=8)
+                    wraplength=520
+                ).grid(row=0, column=0, sticky="ew", padx=10, pady=8)
+
+                customtkinter.CTkLabel(
+                    master=subject_row,
+                    text=str(released_grade),
+                    font=("Arial", 16, "bold"),
+                    text_color="#8A6D00" if released_grade != "—" else "#777777",
+                    anchor="center"
+                ).grid(row=0, column=1, sticky="nsew", padx=5, pady=8)
 
             customtkinter.CTkLabel(
                 master=year_frame,
