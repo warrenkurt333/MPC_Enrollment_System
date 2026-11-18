@@ -506,220 +506,82 @@ def load_curriculum_subjects():
             font=("Arial", 14),
             text_color="#777777"
         ).pack(pady=20)
-
         return
-    
+
     # Group subjects by year level and semester
     grouped_subjects = {}
 
     for subject in subjects:
-
         year = subject[4]
         semester = subject[5]
+        grouped_subjects.setdefault(year, {}).setdefault(semester, []).append(subject)
 
-        if year not in grouped_subjects:
-            grouped_subjects[year] = {}
-
-        if semester not in grouped_subjects[year]:
-            grouped_subjects[year][semester] = []
-
-        grouped_subjects[year][semester].append(subject)
-    
-    
-    # Display grouped curriculum
+    # Use a compact list instead of building a full printable-style grid.
+    # This substantially reduces the number of Tkinter widgets created.
     for year, semesters in grouped_subjects.items():
-
-        YearFrame = customtkinter.CTkFrame(
+        year_frame = customtkinter.CTkFrame(
             master=CurriculumSubjectsFrame,
             fg_color="#FFFFFF",
             corner_radius=10,
             border_width=1,
             border_color="#E5BD20"
         )
+        year_frame.pack(fill="x", padx=5, pady=8)
 
-        YearFrame.pack(
-            fill="x",
-            padx=5,
-            pady=10
-        )
-
-        YearTitle = customtkinter.CTkLabel(
-            master=YearFrame,
+        customtkinter.CTkLabel(
+            master=year_frame,
             text=year,
-            font=("Arial", 20, "bold"),
+            font=("Arial", 18, "bold"),
             text_color="#352447"
-        )
+        ).pack(anchor="w", padx=15, pady=(12, 5))
 
-        YearTitle.pack(
-            anchor="w",
-            padx=15,
-            pady=15
-        )
-        
-        
-        
-        
-        # Display semesters
+        year_total_units = 0
+
         for semester, semester_subjects in semesters.items():
-
-            SemesterTitle = customtkinter.CTkLabel(
-                master=YearFrame,
+            customtkinter.CTkLabel(
+                master=year_frame,
                 text=semester,
-                font=("Arial", 16, "bold"),
-                text_color="#E5BD20"
-            )
+                font=("Arial", 14, "bold"),
+                text_color="#8A6D00"
+            ).pack(anchor="w", padx=18, pady=(10, 4))
 
-            SemesterTitle.pack(
-                anchor="w",
-                padx=20,
-                pady=(10, 5)
-            )         
-    
+            semester_units = sum(subject[3] for subject in semester_subjects)
+            year_total_units += semester_units
 
-            # Printed Checklist Table
-            headers = [
-                "Grade",
-                "Subject Title",
-                "Code",
-                "Units",
-                "Prerequisite",
-                "Corequisite",
-                "Instructor"
-            ]
+            for subject in semester_subjects:
+                prerequisite = subject[6] if subject[6] else "None"
+                corequisite = subject[7] if subject[7] else "None"
 
-            column_widths = [55, 185, 75, 45, 105, 105, 125]
-
-            SemesterTableFrame = customtkinter.CTkFrame(
-                master=YearFrame,
-                fg_color="#FFFFFF",
-                corner_radius=0
-            )
-            SemesterTableFrame.pack(
-                fill="x",
-                padx=15,
-                pady=(5, 10)
-            )
-
-            for column, width in enumerate(column_widths):
-                SemesterTableFrame.grid_columnconfigure(
-                    column,
-                    minsize=width,
-                    weight=width
+                subject_text = (
+                    f"{subject[1]}  |  {subject[2]}  |  {subject[3]} units\n"
+                    f"Prerequisite: {prerequisite}    Corequisite: {corequisite}"
                 )
 
-            # Header Row
-            for column, header in enumerate(headers):
-                HeaderCell = customtkinter.CTkLabel(
-                    master=SemesterTableFrame,
-                    text=header,
-                    font=("Arial", 10, "bold"),
-                    text_color="#000000",
-                    fg_color="#FFFFFF",
-                    corner_radius=0,
-                    wraplength=column_widths[column] - 10,
-                    anchor="center",
-                    justify="center",
-                    border_width=1,
-                    border_color="#000000"
-                )
-                HeaderCell.grid(
-                    row=0,
-                    column=column,
-                    padx=0,
-                    pady=0,
-                    sticky="nsew"
-                )
+                customtkinter.CTkLabel(
+                    master=year_frame,
+                    text=subject_text,
+                    font=("Arial", 11),
+                    text_color="#352447",
+                    fg_color="#F8F6FA",
+                    corner_radius=6,
+                    justify="left",
+                    anchor="w"
+                ).pack(fill="x", padx=15, pady=3, ipady=5)
 
-            # Subject Rows
-            for row_index, subject in enumerate(
-                semester_subjects,
-                start=1
-            ):
-                subject_values = [
-                    "",
-                    subject[2],
-                    subject[1],
-                    subject[3],
-                    subject[6] if subject[6] else "",
-                    subject[7] if subject[7] else "",
-                    ""
-                ]
+            customtkinter.CTkLabel(
+                master=year_frame,
+                text=f"Semester Total: {semester_units} units",
+                font=("Arial", 10, "bold"),
+                text_color="#555555"
+            ).pack(anchor="e", padx=18, pady=(2, 6))
 
-                for column, value in enumerate(subject_values):
-                    SubjectCell = customtkinter.CTkLabel(
-                        master=SemesterTableFrame,
-                        text=str(value),
-                        font=("Arial", 10),
-                        text_color="#000000",
-                        fg_color="#FFFFFF",
-                        corner_radius=0,
-                        wraplength=column_widths[column] - 10,
-                        anchor="center" if column in (0, 3) else "w",
-                        justify="center" if column in (0, 3) else "left",
-                        border_width=1,
-                        border_color="#000000"  
-                    )
-                    SubjectCell.grid(
-                        row=row_index,
-                        column=column,
-                        padx=0,
-                        pady=0,
-                        sticky="nsew"
-                    )
-                    
-                    # Semester Total Units
-                    total_units = sum(
-                        subject[3] for subject in semester_subjects
-                    )
+        customtkinter.CTkLabel(
+            master=year_frame,
+            text=f"TOTAL UNITS FOR {year.upper()}: {year_total_units}",
+            font=("Arial", 11, "bold"),
+            text_color="#352447"
+        ).pack(anchor="e", padx=18, pady=(5, 12))
 
-                    TotalUnitsLabel = customtkinter.CTkLabel(
-                        master=SemesterTableFrame,
-                        text=f"TOTAL UNITS: {total_units}",
-                        font=("Arial", 10, "bold"),
-                        text_color="#000000",
-                        fg_color="#FFFFFF",
-                        corner_radius=0,
-                        anchor="e",
-                        border_width=1,
-                        border_color="#000000"
-                    )
-
-                    TotalUnitsLabel.grid(
-                        row=len(semester_subjects) + 1,
-                        column=0,
-                        columnspan=7,
-                        padx=0,
-                        pady=0,
-                        sticky="nsew"
-                    )
-                    
-                    
-                    # Year Total Units
-                    year_total_units = sum(
-                        subject[3]
-                        for semester_subjects in semesters.values()
-                        for subject in semester_subjects
-                    )
-
-                    YearTotalLabel = customtkinter.CTkLabel(
-                        master=YearFrame,
-                        text=f"TOTAL UNITS FOR {year.upper()}: {year_total_units}",
-                        font=("Arial", 12, "bold"),
-                        text_color="#352447",
-                        fg_color="#FFFFFF",
-                        anchor="e"
-                    )
-
-                    YearTotalLabel.pack(
-                        anchor="e",
-                        padx=20,
-                        pady=(5, 15)
-                    )
-
-
-
-        
-                
 
 # Show Dashboard Page
 def show_dashboard_page():
