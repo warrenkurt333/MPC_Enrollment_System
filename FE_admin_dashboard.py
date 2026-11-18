@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 
 sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -1070,6 +1071,35 @@ def open_program_chair_password_reset():
     ).pack(pady=20)
 
 
+def open_registrar_dashboard():
+    """Open Grade Management using the current Admin session."""
+    dashboard_path = os.path.join(
+        os.path.dirname(__file__),
+        "FE_registrar_dashboard.py"
+    )
+
+    if not os.path.exists(dashboard_path):
+        messagebox.showerror(
+            "Unavailable",
+            "The Grade Management dashboard file could not be found.",
+            parent=mainDashboard
+        )
+        return
+
+    try:
+        subprocess.Popen([
+            sys.executable,
+            dashboard_path,
+            str(ADMIN_USER_ID)
+        ])
+    except Exception as error:
+        messagebox.showerror(
+            "Unable to Open",
+            f"Could not open Grade Management:\n{error}",
+            parent=mainDashboard
+        )
+
+
 # Navigation Buttons
 
 DashboardButton = create_styled_button(
@@ -1178,6 +1208,24 @@ PasswordResetButton = create_styled_button(
 )
 
 PasswordResetButton.pack(
+    padx=15,
+    pady=8,
+    fill="x"
+)
+
+GradeManagementButton = create_styled_button(
+    master=Sidebar,
+    text="Grade Management",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=open_registrar_dashboard
+)
+
+GradeManagementButton.pack(
     padx=15,
     pady=8,
     fill="x"
