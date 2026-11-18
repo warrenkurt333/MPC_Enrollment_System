@@ -143,18 +143,21 @@ grade_menu = ctk.CTkOptionMenu(
 )
 grade_menu.grid(row=2, column=0, padx=14, pady=10, sticky="w")
 grade_menu.set("Select grade")
+grade_menu.configure(state="disabled")
 
 save_button = create_primary_button(
     editor, text="Save Grade", command=lambda: save_grade(),
     width=130
 )
 save_button.grid(row=2, column=1, padx=6, pady=10, sticky="w")
+save_button.configure(state="disabled")
 
 release_button = create_secondary_button(
     editor, text="Release Grade", command=lambda: release_grade(),
     width=140
 )
 release_button.grid(row=2, column=2, padx=6, pady=10, sticky="e")
+release_button.configure(state="disabled")
 
 grade_status_label = ctk.CTkLabel(
     editor, text="Grades are saved as unreleased until officially approved.",
@@ -271,9 +274,9 @@ def load_subjects():
     period_id = current_period_id()
     selected_subject["id"] = None
     selected_subject["row"] = None
-    save_button.configure(state="normal")
+    save_button.configure(state="disabled")
     release_button.configure(state="disabled")
-    grade_menu.configure(state="normal")
+    grade_menu.configure(state="disabled")
     selected_subject_label.configure(text="Choose a subject above.")
 
     if student is None:
