@@ -495,30 +495,66 @@ def open_subject_selection_window():
     )
     recommendation_count_label.pack(anchor="w", padx=15, pady=(0, 5))
 
-    subject_heading = ctk.CTkLabel(
+    all_subjects_button = ctk.CTkButton(
         selection_window,
+        text="View All Curriculum Subjects",
+        height=34,
+        fg_color="#6B587D",
+        hover_color="#59436F"
+    )
+    all_subjects_button.pack(anchor="w", padx=25, pady=(8, 7))
+
+    all_subjects_panel = ctk.CTkFrame(
+        selection_window,
+        fg_color="transparent"
+    )
+
+    subject_heading = ctk.CTkLabel(
+        all_subjects_panel,
         text="All Curriculum Subjects",
         font=("Arial", 17, "bold"),
         text_color="#352447"
     )
-    subject_heading.pack(anchor="w", padx=25, pady=(2, 7))
+    subject_heading.pack(anchor="w", padx=5, pady=(2, 7))
+
+    all_subject_search = ctk.CTkEntry(
+        all_subjects_panel,
+        placeholder_text="Search subject code or title...",
+        height=34
+    )
+    all_subject_search.pack(fill="x", padx=5, pady=(0, 7))
 
     subject_frame = ctk.CTkScrollableFrame(
-        selection_window,
+        all_subjects_panel,
         fg_color="#FFFFFF",
         corner_radius=10
     )
-    subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 8))
+    subject_frame.pack(fill="both", expand=True, padx=5, pady=(0, 8))
 
     selection_hint = ctk.CTkLabel(
-        selection_window,
+        all_subjects_panel,
         text="You may also manually select other subjects. Completed subjects are shown but cannot be selected again.",
         font=("Arial", 11),
         text_color="#6B587D",
         wraplength=900,
         justify="left"
     )
-    selection_hint.pack(anchor="w", padx=25, pady=(0, 5))
+    selection_hint.pack(anchor="w", padx=5, pady=(0, 5))
+
+    all_subjects_visible = False
+
+    def toggle_all_subjects():
+        nonlocal all_subjects_visible
+        if all_subjects_visible:
+            all_subjects_panel.pack_forget()
+            all_subjects_button.configure(text="View All Curriculum Subjects")
+            all_subjects_visible = False
+        else:
+            all_subjects_panel.pack(fill="both", expand=True, padx=20, pady=(0, 5))
+            all_subjects_button.configure(text="Hide All Curriculum Subjects")
+            all_subjects_visible = True
+
+    all_subjects_button.configure(command=toggle_all_subjects)
 
     total_units_label = ctk.CTkLabel(
         selection_window,
@@ -530,6 +566,21 @@ def open_subject_selection_window():
 
     subject_checkboxes = []
     recommended_subject_ids = []
+
+    def filter_all_subjects(_event=None):
+        query = all_subject_search.get().strip().casefold()
+        for subject, checkbox in subject_checkboxes:
+            checkbox.pack_forget()
+
+        for subject, checkbox in subject_checkboxes:
+            searchable_text = (
+                f"{subject.get('subject_code', '')} "
+                f"{subject.get('subject_title', '')}"
+            ).casefold()
+            if not query or query in searchable_text:
+                checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
+
+    all_subject_search.bind("<KeyRelease>", filter_all_subjects)
 
     def update_selected_units():
         total_units = sum(
@@ -557,6 +608,7 @@ def open_subject_selection_window():
         recommended_subject_ids.clear()
         total_units_label.configure(text="Selected Units: 0")
         recommendation_count_label.configure(text="0 recommended subjects")
+        all_subject_search.delete(0, "end")
 
         selected_student = student_lookup[student_menu.get()]
         student_record_id = selected_student[0]
@@ -688,10 +740,11 @@ def open_subject_selection_window():
                 hover_color="#59436F",
                 command=update_selected_units
             )
-            checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
             if is_completed:
                 checkbox.configure(state="disabled")
             subject_checkboxes.append((subject, checkbox))
+
+        filter_all_subjects()
 
     select_recommended_button = ctk.CTkButton(
         recommendation_panel,
