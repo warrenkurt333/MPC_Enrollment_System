@@ -420,7 +420,7 @@ def _validate_registrar(registrar_user_id, cursor):
     )
     user = cursor.fetchone()
 
-    return user is not None and user[0] == "Registrar"
+    return user is not None and user[0] in ("Registrar", "Admin")
 
 
 def save_student_subject_grade(
@@ -545,8 +545,8 @@ def is_registrar_account(registrar_user_id):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT 1 FROM users WHERE user_id = ? AND role = ?",
-            (registrar_user_id, "Registrar")
+            "SELECT 1 FROM users WHERE user_id = ? AND role IN (?, ?)",
+            (registrar_user_id, "Registrar", "Admin")
         )
         return cursor.fetchone() is not None
     except Exception as error:
