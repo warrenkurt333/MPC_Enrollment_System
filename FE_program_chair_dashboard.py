@@ -73,6 +73,136 @@ def get_enrollment_status_count(program_code, status):
         connection.close()
 
 
+def get_program_students(program_code):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                s.student_id,
+                u.full_name,
+                u.email,
+                s.program,
+                s.year_level
+            FROM students s
+            JOIN users u
+                ON s.user_id = u.user_id
+            WHERE u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+            ORDER BY u.full_name COLLATE NOCASE
+        """, (program_code,))
+
+        return cursor.fetchall()
+
+    finally:
+        connection.close()
+
+
+def open_student_list_window():
+    student_window = ctk.CTkToplevel(app)
+    student_window.title("Program Chair - Student List")
+    student_window.geometry("900x560")
+    student_window.configure(fg_color="#F6F3F8")
+
+    title = ctk.CTkLabel(
+        student_window,
+        text=f"{program_code} - Student List",
+        font=("Arial", 24, "bold"),
+        text_color="#352447"
+    )
+    title.pack(anchor="w", padx=25, pady=(20, 5))
+
+    subtitle = ctk.CTkLabel(
+        student_window,
+        text="Students under your assigned program",
+        font=("Arial", 13),
+        text_color="#6B587D"
+    )
+    subtitle.pack(anchor="w", padx=25, pady=(0, 15))
+
+    table = ctk.CTkScrollableFrame(
+        student_window,
+        fg_color="#FFFFFF",
+        corner_radius=10
+    )
+    table.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+
+    columns = [
+        ("Student ID", 120),
+        ("Full Name", 190),
+        ("Email", 250),
+        ("Program", 110),
+        ("Year Level", 120)
+    ]
+
+    for column_index, (heading, width) in enumerate(columns):
+        table.grid_columnconfigure(column_index, minsize=width, weight=1)
+
+        header = ctk.CTkLabel(
+            table,
+            text=heading,
+            width=width,
+            font=("Arial", 12, "bold"),
+            text_color="#FFFFFF",
+            fg_color="#352447",
+            corner_radius=5
+        )
+        header.grid(
+            row=0,
+            column=column_index,
+            padx=3,
+            pady=5,
+            sticky="ew"
+        )
+
+    try:
+        students = get_program_students(program_code)
+    except Exception as error:
+        messagebox.showerror(
+            "Student List Error",
+            f"Unable to load students: {error}",
+            parent=student_window
+        )
+        return
+
+    if not students:
+        empty_label = ctk.CTkLabel(
+            table,
+            text="No students found for this program.",
+            font=("Arial", 14),
+            text_color="#6B587D"
+        )
+        empty_label.grid(
+            row=1,
+            column=0,
+            columnspan=len(columns),
+            padx=10,
+            pady=25
+        )
+        return
+
+    for row_index, student in enumerate(students, start=1):
+        for column_index, value in enumerate(student):
+            cell = ctk.CTkLabel(
+                table,
+                text=str(value if value is not None else ""),
+                width=columns[column_index][1],
+                font=("Arial", 11),
+                text_color="#352447",
+                fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
+                anchor="w"
+            )
+            cell.grid(
+                row=row_index,
+                column=column_index,
+                padx=3,
+                pady=2,
+                sticky="ew"
+            )
+
+
 success, curriculum = get_program_chair_curriculum(user_id)
 
 if not success:
@@ -341,6 +471,10 @@ navigation_buttons = [
     "EAF Processing"
 ]
 
+navigation_actions = {
+    "Student List": open_student_list_window
+}
+
 for button_text in navigation_buttons:
     nav_button = ctk.CTkButton(
         sidebar,
@@ -351,7 +485,8 @@ for button_text in navigation_buttons:
         fg_color="transparent",
         hover_color="#59436F",
         text_color="#FFFFFF",
-        anchor="w"
+        anchor="w",
+        command=navigation_actions.get(button_text)
     )
 
     nav_button.pack(
