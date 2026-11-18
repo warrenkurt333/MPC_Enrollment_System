@@ -7,7 +7,7 @@ if len(sys.argv) < 2:
 user_id = int(sys.argv[1])
 
 
-from BE_ProgramChair import get_program_chair_curriculum
+from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
 from DB_login import connect_db
 
 
@@ -284,6 +284,173 @@ def open_student_list_window():
     sort_menu.configure(command=render_students)
     order_menu.configure(command=render_students)
     render_students()
+
+def open_enrollment_records_window():
+    success, records = get_program_enrollment_records(user_id)
+
+    if not success:
+        messagebox.showerror(
+            "Enrollment Records",
+            str(records),
+            parent=app
+        )
+        return
+
+    records_window = ctk.CTkToplevel(app)
+    records_window.title("Program Chair - Enrollment Records")
+    records_window.geometry("1100x700")
+    records_window.minsize(850, 550)
+    records_window.configure(fg_color="#F6F3F8")
+
+    ctk.CTkLabel(
+        records_window,
+        text=f"{program_code} - Enrollment Records",
+        font=("Arial", 24, "bold"),
+        text_color="#352447"
+    ).pack(anchor="w", padx=25, pady=(20, 5))
+
+    ctk.CTkLabel(
+        records_window,
+        text="Review enrollment status, academic period, and selected subjects",
+        font=("Arial", 13),
+        text_color="#6B587D"
+    ).pack(anchor="w", padx=25, pady=(0, 15))
+
+    controls = ctk.CTkFrame(records_window, fg_color="transparent")
+    controls.pack(fill="x", padx=20, pady=(0, 10))
+    controls.grid_columnconfigure(0, weight=3)
+    controls.grid_columnconfigure(1, weight=1)
+
+    search_entry = ctk.CTkEntry(
+        controls,
+        placeholder_text="Search enrollment ID, student ID, name, period, or subject...",
+        height=38
+    )
+    search_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+
+    status_values = ["All Statuses"] + sorted({
+        str(record[5]) for record in records if record[5] is not None
+    })
+    status_menu = ctk.CTkOptionMenu(
+        controls,
+        values=status_values,
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    status_menu.grid(row=0, column=1, sticky="ew")
+    status_menu.set("All Statuses")
+
+    result_label = ctk.CTkLabel(
+        records_window,
+        text="",
+        font=("Arial", 11),
+        text_color="#6B587D"
+    )
+    result_label.pack(anchor="w", padx=25, pady=(0, 8))
+
+    records_frame = ctk.CTkScrollableFrame(
+        records_window,
+        fg_color="transparent"
+    )
+    records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+
+    def render_records(_value=None):
+        for widget in records_frame.winfo_children():
+            widget.destroy()
+
+        query = search_entry.get().strip().casefold()
+        selected_status = status_menu.get()
+        filtered_records = []
+
+        for record in records:
+            searchable = " ".join(
+                str(value if value is not None else "")
+                for value in record
+            ).casefold()
+
+            status_matches = (
+                selected_status == "All Statuses"
+                or str(record[5]) == selected_status
+            )
+            if status_matches and (not query or query in searchable):
+                filtered_records.append(record)
+
+        result_label.configure(
+            text=f"Showing {len(filtered_records)} of {len(records)} enrollment records"
+        )
+
+        if not filtered_records:
+            ctk.CTkLabel(
+                records_frame,
+                text="No enrollment records found.",
+                font=("Arial", 14),
+                text_color="#6B587D"
+            ).pack(padx=15, pady=25)
+            return
+
+        for record in filtered_records:
+            (
+                enrollment_id,
+                student_id,
+                full_name,
+                school_year,
+                semester,
+                status,
+                created_at,
+                subjects
+            ) = record
+
+            card = ctk.CTkFrame(
+                records_frame,
+                fg_color="#FFFFFF",
+                corner_radius=10,
+                border_width=1,
+                border_color="#E5BD20"
+            )
+            card.pack(fill="x", padx=5, pady=6)
+
+            top_row = ctk.CTkFrame(card, fg_color="transparent")
+            top_row.pack(fill="x", padx=15, pady=(12, 4))
+
+            ctk.CTkLabel(
+                top_row,
+                text=f"Enrollment #{enrollment_id}  |  {student_id} - {full_name}",
+                font=("Arial", 14, "bold"),
+                text_color="#352447",
+                anchor="w"
+            ).pack(side="left", fill="x", expand=True)
+
+            ctk.CTkLabel(
+                top_row,
+                text=str(status),
+                font=("Arial", 12, "bold"),
+                text_color="#287A45" if str(status).casefold() == "enrolled" else "#8A6410"
+            ).pack(side="right", padx=(8, 0))
+
+            ctk.CTkLabel(
+                card,
+                text=f"Academic Period: {school_year} - {semester}    |    Created: {created_at}",
+                font=("Arial", 11),
+                text_color="#6B587D",
+                anchor="w"
+            ).pack(fill="x", padx=15, pady=3)
+
+            ctk.CTkLabel(
+                card,
+                text=f"Selected Subjects: {subjects}",
+                font=("Arial", 11),
+                text_color="#352447",
+                anchor="w",
+                justify="left",
+                wraplength=980
+            ).pack(fill="x", padx=15, pady=(3, 12))
+
+    search_entry.bind("<KeyRelease>", render_records)
+    status_menu.configure(command=render_records)
+    render_records()
+
 
 def get_program_students_for_selection(program_code):
     connection = connect_db()
@@ -1127,7 +1294,8 @@ navigation_buttons = [
 
 navigation_actions = {
     "Student List": open_student_list_window,
-    "Subject Selection": open_subject_selection_window
+    "Subject Selection": open_subject_selection_window,
+    "Enrollment Records": open_enrollment_records_window
 }
 
 for button_text in navigation_buttons:
