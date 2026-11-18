@@ -2,6 +2,7 @@ import sys
 import os
 import customtkinter
 import tkinter
+from tkinter import messagebox
 
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -639,7 +640,7 @@ def open_printable_curriculum_window():
     subjects = get_student_curriculum_grades(user_id, program)
 
     if not subjects:
-        tkinter.messagebox.showinfo(
+        messagebox.showinfo(
             "Curriculum Checklist",
             "No curriculum subjects found."
         )
