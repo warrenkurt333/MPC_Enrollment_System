@@ -5,6 +5,8 @@ sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 )
 
+from UI_Styles import create_styled_button
+
 from BE_AddStudent import add_student
 from BE_Student import (
     get_all_students,
@@ -528,7 +530,7 @@ def show_students_page():
             else:
                 messagebox.showerror("Error", message)
 
-        AddStudentButton = customtkinter.CTkButton(
+        AddStudentButton = create_styled_button(
             CreateScrollFrame,
             text="Create Account",
             width=400,
@@ -542,7 +544,7 @@ def show_students_page():
 
         AddStudentButton.pack(pady=25)
 
-    CreateStudentButton = customtkinter.CTkButton(
+    CreateStudentButton = create_styled_button(
         MainContent,
         text="+ Create Student Account",
         width=220,
@@ -689,7 +691,7 @@ def show_students_page():
             )
 
         # Edit Button
-        EditButton = customtkinter.CTkButton(
+        EditButton = create_styled_button(
             DetailsScrollFrame,
             text="Edit Student",
             fg_color="#402D5A",
@@ -722,7 +724,7 @@ def show_students_page():
                     messagebox.showerror("Error", message)
 
         # Delete Button
-        DeleteButton = customtkinter.CTkButton(
+        DeleteButton = create_styled_button(
             DetailsScrollFrame,
             text="Delete Student",
             fg_color="#C0392B",
@@ -845,7 +847,7 @@ def show_students_page():
             else:
                 messagebox.showerror("Error", message)
                 
-        SaveButton = customtkinter.CTkButton(
+        SaveButton = create_styled_button(
             EditScrollFrame,
             text="Save Changes",
             fg_color="#E5BD20",
@@ -1056,7 +1058,7 @@ def open_program_chair_password_reset():
         else:
             messagebox.showerror("Reset Failed", message, parent=ResetWindow)
 
-    customtkinter.CTkButton(
+    create_styled_button(
         ResetFrame,
         text="RESET PASSWORD",
         width=220,
@@ -1070,7 +1072,7 @@ def open_program_chair_password_reset():
 
 # Navigation Buttons
 
-DashboardButton = customtkinter.CTkButton(
+DashboardButton = create_styled_button(
     master=Sidebar,
     text="Dashboard",
     font=("Arial", 14),
@@ -1089,7 +1091,7 @@ DashboardButton.pack(
 )
 
 
-StudentsButton = customtkinter.CTkButton(
+StudentsButton = create_styled_button(
     master=Sidebar,
     text="Students",
     font=("Arial", 14),
@@ -1109,7 +1111,7 @@ StudentsButton.pack(
 )
 
 
-EnrollmentButton = customtkinter.CTkButton(
+EnrollmentButton = create_styled_button(
     master=Sidebar,
     text="Enrollment",
     font=("Arial", 14),
@@ -1127,7 +1129,7 @@ EnrollmentButton.pack(
 )
 
 
-ProgramsButton = customtkinter.CTkButton(
+ProgramsButton = create_styled_button(
     master=Sidebar,
     text="Programs",
     font=("Arial", 14),
@@ -1145,7 +1147,7 @@ ProgramsButton.pack(
 )
 
 
-ReportsButton = customtkinter.CTkButton(
+ReportsButton = create_styled_button(
     master=Sidebar,
     text="Reports",
     font=("Arial", 14),
@@ -1163,7 +1165,7 @@ ReportsButton.pack(
 )
 
 
-PasswordResetButton = customtkinter.CTkButton(
+PasswordResetButton = create_styled_button(
     master=Sidebar,
     text="Reset Chair Password",
     font=("Arial", 13),
@@ -1182,7 +1184,7 @@ PasswordResetButton.pack(
 )
 
 
-LogoutButton = customtkinter.CTkButton(
+LogoutButton = create_styled_button(
     master=Sidebar,
     text="Logout",
     font=("Arial", 14),
