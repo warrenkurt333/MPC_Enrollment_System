@@ -454,11 +454,6 @@ def open_subject_selection_window():
     student_menu.set(student_labels[0])
     period_menu.set(period_labels[0])
 
-    recommendation_panel = ctk.CTkFrame(
-        selection_window,
-        fg_color="#FFFFFF",
-        corner_radius=10
-    )
     subject_columns = ctk.CTkFrame(
         selection_window,
         fg_color="transparent"
@@ -467,12 +462,16 @@ def open_subject_selection_window():
     subject_columns.grid_columnconfigure((0, 1), weight=1)
     subject_columns.grid_rowconfigure(0, weight=1)
 
+    recommendation_panel = ctk.CTkFrame(
+        subject_columns,
+        fg_color="#FFFFFF",
+        corner_radius=10
+    )
     recommendation_panel.grid(
         row=0,
         column=0,
         sticky="nsew",
-        padx=(0, 6),
-        in_=subject_columns
+        padx=(0, 6)
     )
 
     recommendation_title = ctk.CTkLabel(
@@ -519,7 +518,7 @@ def open_subject_selection_window():
     all_subjects_button.pack(anchor="e", padx=25, pady=(0, 7))
 
     all_subjects_panel = ctk.CTkFrame(
-        selection_window,
+        subject_columns,
         fg_color="transparent"
     )
 
@@ -568,13 +567,7 @@ def open_subject_selection_window():
                 row=0,
                 column=1,
                 sticky="nsew",
-                padx=(6, 0),
-                in_=subject_columns
-            )
-            recommendation_panel.grid_configure(
-                row=0,
-                column=0,
-                sticky="nsew"
+                padx=(6, 0)
             )
             all_subjects_button.configure(text="Hide All Curriculum Subjects")
             all_subjects_visible = True
