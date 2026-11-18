@@ -423,120 +423,174 @@ def _validate_registrar(registrar_user_id, cursor):
     return user is not None and user[0] in ("Registrar", "Admin")
 
 
-def save_student_subject_grade(
+def _ensure_grade_correction_table(cursor):
+    """Create an append-only audit table for corrections to released grades."""
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS grade_correction_history (
+            correction_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            grade_id INTEGER NOT NULL,
+            student_subject_id INTEGER NOT NULL,
+            previous_grade TEXT NOT NULL,
+            corrected_grade TEXT NOT NULL,
+            correction_reason TEXT NOT NULL,
+            changed_by INTEGER NOT NULL,
+            changed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (grade_id) REFERENCES grades(grade_id),
+            FOREIGN KEY (student_subject_id)
+                REFERENCES student_subjects(student_subject_id),
+            FOREIGN KEY (changed_by) REFERENCES users(user_id)
+        )
+    """)
+
+
+def save_and_release_student_subject_grade(
     student_subject_id,
     final_grade,
     registrar_user_id
 ):
-    """
-    Save an approved grade as unreleased.
-    A released grade cannot be edited through this function.
-    """
+    """Save and release a new or unreleased grade in one transaction."""
     grade_value = str(final_grade).strip().upper()
-
     if grade_value not in APPROVED_GRADES:
         return False, "Invalid grade. Please select an approved grade value."
 
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
         if not _validate_registrar(registrar_user_id, cursor):
-            return False, "Only Registrar accounts can encode grades."
+            return False, "Only Registrar or Admin accounts can manage grades."
 
         cursor.execute("""
             SELECT grade_id, is_released
             FROM grades
             WHERE student_subject_id = ?
         """, (student_subject_id,))
-        existing_grade = cursor.fetchone()
+        existing = cursor.fetchone()
 
-        if existing_grade and existing_grade[1]:
-            return False, "This grade has already been released and cannot be edited."
+        if existing and existing[1]:
+            return False, "This grade is already released. Use the correction workflow."
 
-        if existing_grade:
+        if existing:
             cursor.execute("""
                 UPDATE grades
-                SET final_grade = ?,
-                    encoded_by = ?,
-                    encoded_at = CURRENT_TIMESTAMP
-                WHERE student_subject_id = ?
-                  AND is_released = 0
+                SET final_grade = ?, is_released = 1,
+                    encoded_by = ?, encoded_at = CURRENT_TIMESTAMP
+                WHERE student_subject_id = ? AND is_released = 0
             """, (grade_value, registrar_user_id, student_subject_id))
         else:
             cursor.execute("""
                 INSERT INTO grades
                 (student_subject_id, final_grade, is_released, encoded_by)
-                VALUES (?, ?, 0, ?)
+                VALUES (?, ?, 1, ?)
             """, (student_subject_id, grade_value, registrar_user_id))
 
         if cursor.rowcount != 1:
             connection.rollback()
-            return False, "The grade was not saved. Please refresh and try again."
+            return False, "The grade was not saved and released. Please refresh and try again."
 
         connection.commit()
-        return True, "Grade saved successfully as unreleased."
-
+        return True, "Grade saved and released successfully."
     except Exception as error:
         connection.rollback()
-        print("Error saving student subject grade:", error)
+        print("Error saving and releasing grade:", error)
         return False, str(error)
-
     finally:
         connection.close()
 
 
-def release_student_subject_grade(student_subject_id, registrar_user_id):
-    """
-    Release an already encoded approved grade so it can appear
-    in the student's curriculum checklist.
-    """
+def correct_released_student_subject_grade(
+    student_subject_id,
+    corrected_grade,
+    registrar_user_id,
+    correction_reason
+):
+    """Correct a released grade while preserving its previous value in audit history."""
+    grade_value = str(corrected_grade).strip().upper()
+    reason = str(correction_reason or "").strip()
+
+    if grade_value not in APPROVED_GRADES:
+        return False, "Invalid grade. Please select an approved grade value."
+    if not reason:
+        return False, "Please provide a reason for correcting this grade."
+
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
         if not _validate_registrar(registrar_user_id, cursor):
-            return False, "Only Registrar accounts can release grades."
+            return False, "Only Registrar or Admin accounts can correct grades."
 
+        _ensure_grade_correction_table(cursor)
         cursor.execute("""
-            SELECT final_grade, is_released
+            SELECT grade_id, final_grade, is_released
             FROM grades
             WHERE student_subject_id = ?
         """, (student_subject_id,))
-        grade_record = cursor.fetchone()
+        existing = cursor.fetchone()
 
-        if grade_record is None or not grade_record[0]:
-            return False, "No saved grade was found for this subject."
+        if existing is None or not existing[2]:
+            return False, "Only an already released grade can use the correction workflow."
 
-        grade_value = str(grade_record[0]).strip().upper()
-        if grade_value not in APPROVED_GRADES:
-            return False, "The saved grade is invalid. Please correct it before release."
+        previous_grade = str(existing[1]).strip().upper()
+        if previous_grade == grade_value:
+            return False, "The corrected grade is the same as the current grade."
 
-        if grade_record[1]:
-            return False, "This grade has already been released."
+        cursor.execute("""
+            INSERT INTO grade_correction_history
+            (grade_id, student_subject_id, previous_grade,
+             corrected_grade, correction_reason, changed_by)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            existing[0], student_subject_id, previous_grade,
+            grade_value, reason, registrar_user_id
+        ))
 
         cursor.execute("""
             UPDATE grades
-            SET is_released = 1
-            WHERE student_subject_id = ?
-              AND is_released = 0
-        """, (student_subject_id,))
+            SET final_grade = ?, encoded_by = ?,
+                encoded_at = CURRENT_TIMESTAMP, is_released = 1
+            WHERE student_subject_id = ? AND is_released = 1
+        """, (grade_value, registrar_user_id, student_subject_id))
 
         if cursor.rowcount != 1:
             connection.rollback()
-            return False, "The grade could not be released. Please refresh and try again."
+            return False, "The grade correction could not be completed. Please refresh and try again."
 
         connection.commit()
-        return True, "Grade released successfully."
-
+        return True, "Released grade corrected successfully. The previous value was recorded in the correction history."
     except Exception as error:
         connection.rollback()
-        print("Error releasing student subject grade:", error)
+        print("Error correcting released grade:", error)
         return False, str(error)
-
     finally:
         connection.close()
 
+
+def get_grade_correction_history(student_subject_id):
+    """Return correction history with the name of the Registrar/Admin who made each change."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_grade_correction_table(cursor)
+        cursor.execute("""
+            SELECT
+                h.previous_grade,
+                h.corrected_grade,
+                h.correction_reason,
+                u.full_name,
+                h.changed_at
+            FROM grade_correction_history h
+            JOIN users u ON u.user_id = h.changed_by
+            WHERE h.student_subject_id = ?
+            ORDER BY h.correction_id DESC
+        """, (student_subject_id,))
+        rows = cursor.fetchall()
+        connection.commit()
+        return rows
+    except Exception as error:
+        connection.rollback()
+        print("Error retrieving grade correction history:", error)
+        return []
+    finally:
+        connection.close()
 
 
 def is_registrar_account(registrar_user_id):
