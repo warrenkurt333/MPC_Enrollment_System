@@ -323,6 +323,26 @@ def get_academic_periods():
         connection.close()
 
 
+
+def get_completed_curriculum_subject_ids(student_record_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT DISTINCT ss.curriculum_subject_id
+            FROM student_subjects ss
+            JOIN grades g
+                ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ?
+              AND g.is_released = 1
+              AND CAST(g.final_grade AS REAL) BETWEEN 1.0 AND 3.0
+        """, (student_record_id,))
+        return {row[0] for row in cursor.fetchall()}
+    finally:
+        connection.close()
+
+
 def open_subject_selection_window():
     from BE_ProgramChair import (
         get_curriculum_with_prerequisites,
@@ -434,26 +454,69 @@ def open_subject_selection_window():
     student_menu.set(student_labels[0])
     period_menu.set(period_labels[0])
 
-    subject_heading = ctk.CTkLabel(
+    recommendation_panel = ctk.CTkFrame(
         selection_window,
-        text="Available Curriculum Subjects",
+        fg_color="#FFFFFF",
+        corner_radius=10
+    )
+    recommendation_panel.pack(fill="x", padx=20, pady=(3, 10))
+
+    recommendation_title = ctk.CTkLabel(
+        recommendation_panel,
+        text="Recommended Subjects",
         font=("Arial", 17, "bold"),
         text_color="#352447"
     )
-    subject_heading.pack(anchor="w", padx=25, pady=(3, 7))
+    recommendation_title.pack(anchor="w", padx=15, pady=(10, 2))
+
+    recommendation_description = ctk.CTkLabel(
+        recommendation_panel,
+        text="Based on current year level, selected semester, released passing grades, and prerequisites.",
+        font=("Arial", 11),
+        text_color="#6B587D",
+        wraplength=850,
+        justify="left"
+    )
+    recommendation_description.pack(anchor="w", padx=15, pady=(0, 5))
+
+    recommendation_list = ctk.CTkScrollableFrame(
+        recommendation_panel,
+        height=90,
+        fg_color="#F6F3F8",
+        corner_radius=8
+    )
+    recommendation_list.pack(fill="x", padx=12, pady=(0, 8))
+
+    recommendation_count_label = ctk.CTkLabel(
+        recommendation_panel,
+        text="0 recommended subjects",
+        font=("Arial", 11, "bold"),
+        text_color="#287A45"
+    )
+    recommendation_count_label.pack(anchor="w", padx=15, pady=(0, 5))
+
+    subject_heading = ctk.CTkLabel(
+        selection_window,
+        text="All Curriculum Subjects",
+        font=("Arial", 17, "bold"),
+        text_color="#352447"
+    )
+    subject_heading.pack(anchor="w", padx=25, pady=(2, 7))
 
     subject_frame = ctk.CTkScrollableFrame(
         selection_window,
         fg_color="#FFFFFF",
         corner_radius=10
     )
-    subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+    subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 8))
 
     selection_hint = ctk.CTkLabel(
         selection_window,
-        text="Choose the subjects to include in this student's enrollment.",
+        text="You may also manually select other subjects. Completed subjects are shown but cannot be selected again.",
         font=("Arial", 11),
-        text_color="#6B587D"
+        text_color="#6B587D",
+        wraplength=900,
+        justify="left"
     )
     selection_hint.pack(anchor="w", padx=25, pady=(0, 5))
 
@@ -466,6 +529,7 @@ def open_subject_selection_window():
     total_units_label.pack(anchor="w", padx=25, pady=(0, 8))
 
     subject_checkboxes = []
+    recommended_subject_ids = []
 
     def update_selected_units():
         total_units = sum(
@@ -477,14 +541,35 @@ def open_subject_selection_window():
             text=f"Selected Units: {total_units}"
         )
 
-    def load_subjects_for_student():
+    def select_recommended_subjects():
+        for subject, checkbox in subject_checkboxes:
+            checkbox.deselect()
+            if subject["curriculum_subject_id"] in recommended_subject_ids:
+                checkbox.select()
+        update_selected_units()
+
+    def load_subjects_for_student(_value=None):
         for widget in subject_frame.winfo_children():
             widget.destroy()
+        for widget in recommendation_list.winfo_children():
+            widget.destroy()
         subject_checkboxes.clear()
+        recommended_subject_ids.clear()
         total_units_label.configure(text="Selected Units: 0")
+        recommendation_count_label.configure(text="0 recommended subjects")
 
         selected_student = student_lookup[student_menu.get()]
         student_record_id = selected_student[0]
+        student_year_level = str(selected_student[3] or "").strip().casefold()
+        selected_period = period_lookup[period_menu.get()]
+        selected_semester = next(
+            (
+                str(period[2]).strip().casefold()
+                for period in periods
+                if period[0] == selected_period
+            ),
+            ""
+        )
 
         success, subjects = get_curriculum_with_prerequisites(
             user_id,
@@ -509,14 +594,89 @@ def open_subject_selection_window():
             ).pack(padx=15, pady=20)
             return
 
+        completed_ids = get_completed_curriculum_subject_ids(student_record_id)
+        recommended_subjects = []
+
+        for subject in subjects:
+            prerequisite_status = subject.get("prerequisite_status") or []
+            prerequisites_satisfied = all(
+                item.get("satisfied") is True
+                for item in prerequisite_status
+            )
+            is_completed = subject["curriculum_subject_id"] in completed_ids
+            matches_year = str(subject.get("year_level") or "").strip().casefold() == student_year_level
+            matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
+
+            if (
+                matches_year
+                and matches_semester
+                and prerequisites_satisfied
+                and not is_completed
+            ):
+                recommended_subjects.append(subject)
+                recommended_subject_ids.append(subject["curriculum_subject_id"])
+
+        if recommended_subjects:
+            for subject in recommended_subjects:
+                ctk.CTkLabel(
+                    recommendation_list,
+                    text=(
+                        f"✓  {subject['subject_code']} - {subject['subject_title']} "
+                        f"({subject['units']} units)"
+                    ),
+                    font=("Arial", 11),
+                    text_color="#287A45",
+                    anchor="w"
+                ).pack(anchor="w", fill="x", padx=8, pady=3)
+        else:
+            ctk.CTkLabel(
+                recommendation_list,
+                text="No subjects currently meet all recommendation criteria.",
+                font=("Arial", 11),
+                text_color="#6B587D"
+            ).pack(anchor="w", padx=8, pady=8)
+
+        recommendation_count_label.configure(
+            text=f"{len(recommended_subjects)} recommended subject(s)"
+        )
+
         for subject in subjects:
             prerequisite = subject.get("prerequisite") or "None"
             corequisite = subject.get("corequisite") or "None"
+            prerequisite_status = subject.get("prerequisite_status") or []
+            is_completed = subject["curriculum_subject_id"] in completed_ids
+            matches_year = str(subject.get("year_level") or "").strip().casefold() == student_year_level
+            matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
+            unmet_prerequisites = [
+                item.get("prerequisite", "Unknown prerequisite")
+                for item in prerequisite_status
+                if item.get("satisfied") is not True
+            ]
+
+            if is_completed:
+                reason = "COMPLETED - released passing grade"
+            elif subject["curriculum_subject_id"] in recommended_subject_ids:
+                reason = "RECOMMENDED"
+            else:
+                reasons = []
+                if not matches_year:
+                    reasons.append("different year level")
+                if not matches_semester:
+                    reasons.append("different semester")
+                if unmet_prerequisites:
+                    reasons.append(
+                        "prerequisite not satisfied: " + ", ".join(unmet_prerequisites)
+                    )
+                if not reasons:
+                    reasons.append("not included in current recommendation set")
+                reason = "NOT RECOMMENDED - " + "; ".join(reasons)
+
             label = (
                 f"{subject['subject_code']} - {subject['subject_title']} "
                 f"({subject['units']} units) | "
                 f"{subject['year_level']} - {subject['semester']}\n"
-                f"Prerequisite: {prerequisite} | Corequisite: {corequisite}"
+                f"Prerequisite: {prerequisite} | Corequisite: {corequisite}\n"
+                f"{reason}"
             )
 
             checkbox = ctk.CTkCheckBox(
@@ -529,9 +689,22 @@ def open_subject_selection_window():
                 command=update_selected_units
             )
             checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
+            if is_completed:
+                checkbox.configure(state="disabled")
             subject_checkboxes.append((subject, checkbox))
 
-    student_menu.configure(command=lambda _value: load_subjects_for_student())
+    select_recommended_button = ctk.CTkButton(
+        recommendation_panel,
+        text="Select Recommended Subjects",
+        height=34,
+        fg_color="#352447",
+        hover_color="#59436F",
+        command=select_recommended_subjects
+    )
+    select_recommended_button.pack(anchor="e", padx=12, pady=(0, 10))
+
+    student_menu.configure(command=load_subjects_for_student)
+    period_menu.configure(command=load_subjects_for_student)
     load_subjects_for_student()
 
     def save_selection():
