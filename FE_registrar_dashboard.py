@@ -459,74 +459,9 @@ def build_grade_management_page(parent, registrar_user_id):
     
 
 def main():
-    if len(sys.argv) < 2:
-        messagebox.showerror("Access Denied", "Admin or Registrar account information is missing.")
-        raise SystemExit(1)
+    """Compatibility launcher; all management roles use the shared dashboard."""
+    import FE_admin_dashboard  # The shared dashboard reads the existing user_id argument.
 
-    try:
-        user_id = int(sys.argv[1])
-    except (TypeError, ValueError):
-        messagebox.showerror("Access Denied", "Invalid Admin or Registrar account information.")
-        raise SystemExit(1)
-
-    if not is_registrar_account(user_id):
-        messagebox.showerror("Access Denied", "This dashboard is available to Admin and Registrar accounts only.")
-        raise SystemExit(1)
-
-    app = ctk.CTk()
-    app.title("MPC Enrollment System - Registrar")
-    app.geometry("1600x900")
-    app.minsize(1450, 780)
-    app.configure(fg_color="#F4F1F7")
-
-    sidebar = ctk.CTkFrame(app, width=230, corner_radius=0, fg_color="#352447")
-    sidebar.pack(side="left", fill="y")
-    sidebar.pack_propagate(False)
-
-    ctk.CTkLabel(
-        sidebar, text="MPC ENROLLMENT",
-        font=("Arial", 20, "bold"), text_color=GOLD
-    ).pack(padx=15, pady=30)
-
-    content = ctk.CTkFrame(app, fg_color="#F4F1F7", corner_radius=0)
-    content.pack(side="right", fill="both", expand=True)
-
-    def show_dashboard_page():
-        for child in content.winfo_children():
-            child.destroy()
-        ctk.CTkLabel(
-            content, text="Registrar Dashboard",
-            font=("Arial", 28, "bold"), text_color=PURPLE
-        ).pack(anchor="w", padx=30, pady=(30, 10))
-        ctk.CTkLabel(
-            content,
-            text="Welcome to MPC Enrollment System. Select Grade Management to encode, review, and release student grades.",
-            font=("Arial", 15), text_color=MUTED, wraplength=900, justify="left"
-        ).pack(anchor="w", padx=30, pady=5)
-
-    def show_grade_management_page():
-        build_grade_management_page(content, user_id)
-
-    create_styled_button(
-        sidebar, text="Dashboard", height=42, font=("Arial", 14),
-        fg_color="transparent", hover_color="#503B65", text_color="white",
-        command=show_dashboard_page
-    ).pack(fill="x", padx=15, pady=8)
-
-    create_styled_button(
-        sidebar, text="Grade Management", height=42, font=("Arial", 14),
-        fg_color=GOLD, hover_color="#CDA719", text_color="#252525",
-        command=show_grade_management_page
-    ).pack(fill="x", padx=15, pady=8)
-
-    create_styled_button(
-        sidebar, text="Logout", height=42, font=("Arial", 14),
-        fg_color="#8B3030", hover_color="#702424", text_color="white",
-        command=app.destroy
-    ).pack(side="bottom", fill="x", padx=15, pady=20)
-
-    show_grade_management_page()
-    app.mainloop()
 
 
 if __name__ == "__main__":
