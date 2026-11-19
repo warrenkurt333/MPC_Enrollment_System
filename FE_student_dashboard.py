@@ -1193,6 +1193,7 @@ def show_curriculum_page():
     ProfileFrame.pack_forget()
     EnrollmentFrame.pack_forget()
     EnrollmentStatusFrame.pack_forget()
+    EAFFrame.pack_forget()
 
     CurriculumFrame.pack(
         fill="both",
@@ -1226,6 +1227,7 @@ def show_profile_page():
     CurriculumFrame.pack_forget()
     EnrollmentFrame.pack_forget()
     EnrollmentStatusFrame.pack_forget()
+    EAFFrame.pack_forget()
 
     ProfileFrame.pack(fill="both", expand=True)
 
