@@ -30,9 +30,6 @@ def handle_login():
     elif role == "Student":
         dashboard_file = "FE_student_dashboard.py"
 
-    elif role == "Registrar":
-        dashboard_file = "FE_registrar_dashboard.py"
-
     elif role == "Program Chair":
         program_code = user_data["program_code"]
 
@@ -74,18 +71,11 @@ def handle_login():
 
     login.destroy()
 
-    if role in ["Student", "Program Chair"]:
-        subprocess.Popen([
-            sys.executable,
-            dashboard_path,
-            str(user_data["user_id"])
-        ])
-    else:
-        subprocess.Popen([
-            sys.executable,
-            dashboard_path,
-            str(user_data["user_id"])
-        ])   
+    subprocess.Popen([
+        sys.executable,
+        dashboard_path,
+        str(user_data["user_id"])
+    ])   
 
 
 
