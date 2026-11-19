@@ -16,7 +16,7 @@ def open_eaf_print_preview(data):
     subject_rows = "".join(
         "<tr>"
         f"<td>{esc(row[0])}</td><td>{esc(row[1])}</td>"
-        f"<td>{esc(row[1])}</td><td class='center'>{esc(row[2])}</td>"
+        f"<td></td><td class='center'>{esc(row[2])}</td>"
         f"<td>{esc(row[3] or 'To be announced')}</td>"
         "<td></td><td></td>"
         "</tr>"
