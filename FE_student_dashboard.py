@@ -1039,7 +1039,7 @@ def show_enrollment_status_page():
             f"Academic Period: {status[6]} - {status[7]}\n"
             f"Submitted: {status[3] or '—'}\n"
             f"Last Reviewed: {status[4] or '—'}\n"
-            f"Registrar Notes: {status[5] or 'None'}"
+            f"Review Notes: {status[5] or 'None'}"
         )
     status_card = customtkinter.CTkFrame(
         EnrollmentStatusFrame, fg_color="#FFFFFF",
