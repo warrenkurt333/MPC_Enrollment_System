@@ -12,6 +12,8 @@ REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
     "Verified",
+    "Previous Grades Encoded",
+    "Program Chair Verified",
     "Rejected",
     "For Subject Assignment",
     "Subjects Assigned",
@@ -50,6 +52,11 @@ def _ensure_request_tables(cursor):
             subject_code TEXT NOT NULL,
             subject_title TEXT NOT NULL,
             student_reported_instructor TEXT,
+            previous_grade TEXT,
+            grade_encoded_by INTEGER,
+            grade_encoded_at TEXT,
+            FOREIGN KEY (grade_encoded_by)
+                REFERENCES users(user_id),
             FOREIGN KEY (request_id)
                 REFERENCES enrollment_requests(request_id) ON DELETE CASCADE,
             FOREIGN KEY (previous_student_subject_id)
@@ -57,6 +64,20 @@ def _ensure_request_tables(cursor):
                 ON DELETE SET NULL
         )
     """)
+    # Add grade fields safely to databases created before this workflow update.
+    cursor.execute("PRAGMA table_info(enrollment_request_subjects)")
+    existing_columns = {row[1] for row in cursor.fetchall()}
+    for column_name, column_sql in (
+        ("previous_grade", "TEXT"),
+        ("grade_encoded_by", "INTEGER REFERENCES users(user_id)"),
+        ("grade_encoded_at", "TEXT"),
+    ):
+        if column_name not in existing_columns:
+            cursor.execute(
+                f"ALTER TABLE enrollment_request_subjects "
+                f"ADD COLUMN {column_name} {column_sql}"
+            )
+
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_enrollment_requests_period_status
         ON enrollment_requests(academic_period_id, status)
@@ -451,5 +472,274 @@ def get_student_enrollment_request_status(user_id):
         connection.rollback()
         print("Error loading enrollment request status:", error)
         return None
+    finally:
+        connection.close()
+
+
+# Previous academic grades are stored on the request-subject records so both
+# Registrar and Program Chair can review history, including transferee subjects.
+APPROVED_PREVIOUS_GRADES = (
+    "1.00", "1.25", "1.50", "1.75", "2.00", "2.25",
+    "2.50", "2.75", "3.00", "4.00", "5.00", "INC"
+)
+
+
+def get_registrar_previous_grade_queue(registrar_user_id):
+    """List Registrar-verified requests awaiting previous-grade encoding."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        role = cursor.fetchone()
+        if not role or role[0] not in ("Admin", "Registrar"):
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT er.request_id, st.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level, er.student_type,
+                   ap.school_year, ap.semester, er.status,
+                   COUNT(ers.request_subject_id) AS subject_count,
+                   SUM(CASE WHEN ers.previous_grade IS NOT NULL THEN 1 ELSE 0 END)
+                       AS graded_count
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = er.academic_period_id
+            LEFT JOIN enrollment_request_subjects ers
+                ON ers.request_id = er.request_id
+            WHERE er.status IN ('Verified', 'Previous Grades Encoded')
+            GROUP BY er.request_id
+            ORDER BY er.submitted_at, er.request_id
+        """)
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_enrollment_request_grade_subjects(user_id, request_id):
+    """Return previous subjects for authorized Registrar/Program Chair review."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute("""
+            SELECT u.role, st.program
+            FROM users u
+            JOIN students st ON st.user_id = u.user_id
+            JOIN enrollment_requests er
+              ON er.student_record_id = st.student_record_id
+            WHERE u.user_id = ? AND er.request_id = ?
+        """, (user_id, request_id))
+        access = cursor.fetchone()
+        if not access:
+            return False, "Enrollment request not found."
+        if access[0] in ("Admin", "Registrar"):
+            pass
+        elif access[0] == "Program Chair":
+            cursor.execute("""
+                SELECT p.program_code
+                FROM program_chairs pc
+                JOIN programs p ON p.program_id = pc.program_id
+                WHERE pc.user_id = ?
+            """, (user_id,))
+            assigned = cursor.fetchone()
+            if not assigned or assigned[0].strip().upper() != access[1].strip().upper():
+                return False, "Access denied. This student is outside your assigned program."
+        else:
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT request_subject_id, subject_code, subject_title,
+                   student_reported_instructor, previous_grade,
+                   grade_encoded_at
+            FROM enrollment_request_subjects
+            WHERE request_id = ?
+            ORDER BY request_subject_id
+        """, (request_id,))
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
+    """Save every previous-subject grade as unreleased in one transaction."""
+    values = {
+        str(key): str(value or "").strip().upper()
+        for key, value in (grade_map or {}).items()
+    }
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        role = cursor.fetchone()
+        if not role or role[0] not in ("Admin", "Registrar"):
+            return False, "Only Registrar or Admin can encode previous grades."
+        cursor.execute("""
+            SELECT status FROM enrollment_requests WHERE request_id = ?
+        """, (request_id,))
+        request = cursor.fetchone()
+        if not request or request[0] not in ("Verified", "Previous Grades Encoded"):
+            return False, "This request is not ready for previous-grade encoding."
+        cursor.execute("""
+            SELECT request_subject_id, previous_grade
+            FROM enrollment_request_subjects WHERE request_id = ?
+        """, (request_id,))
+        subjects = cursor.fetchall()
+        if not subjects:
+            cursor.execute("""
+                UPDATE enrollment_requests
+                SET status = 'Previous Grades Encoded'
+                WHERE request_id = ?
+            """, (request_id,))
+            connection.commit()
+            return True, "No previous subjects were submitted. Request advanced for Program Chair verification."
+        if set(values) != {str(row[0]) for row in subjects}:
+            return False, "Enter a grade for every previous subject before saving."
+        for subject_id, _old_grade in subjects:
+            if values[str(subject_id)] not in APPROVED_PREVIOUS_GRADES:
+                return False, "One or more grades are invalid or missing."
+        for subject_id, old_grade in subjects:
+            cursor.execute("""
+                UPDATE enrollment_request_subjects
+                SET previous_grade = ?, grade_encoded_by = ?,
+                    grade_encoded_at = CURRENT_TIMESTAMP
+                WHERE request_subject_id = ? AND request_id = ?
+            """, (values[str(subject_id)], registrar_user_id, subject_id, request_id))
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Previous Grades Encoded'
+            WHERE request_id = ?
+        """, (request_id,))
+        connection.commit()
+        return True, f"{len(subjects)} previous-subject grade(s) saved as UNRELEASED."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_program_chair_verification_queue(program_chair_user_id):
+    """List requests whose previous academic history is ready for chair review."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute("""
+            SELECT p.program_code
+            FROM program_chairs pc
+            JOIN programs p ON p.program_id = pc.program_id
+            JOIN users u ON u.user_id = pc.user_id
+            WHERE pc.user_id = ? AND u.role = 'Program Chair'
+        """, (program_chair_user_id,))
+        assignment = cursor.fetchone()
+        if not assignment:
+            return False, "Access denied. Program Chair account not found."
+        cursor.execute("""
+            SELECT er.request_id, st.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level, er.student_type,
+                   ap.school_year, ap.semester, er.status,
+                   COUNT(ers.request_subject_id) AS subject_count
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = er.academic_period_id
+            LEFT JOIN enrollment_request_subjects ers
+                ON ers.request_id = er.request_id
+            WHERE UPPER(st.program) = UPPER(?)
+              AND er.status IN ('Previous Grades Encoded', 'Program Chair Verified')
+            GROUP BY er.request_id
+            ORDER BY er.submitted_at, er.request_id
+        """, (assignment[0],))
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id, notes=""):
+    """Verify previous-subject details and grades before subject assignment."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute("""
+            SELECT p.program_code
+            FROM program_chairs pc
+            JOIN programs p ON p.program_id = pc.program_id
+            JOIN users u ON u.user_id = pc.user_id
+            WHERE pc.user_id = ? AND u.role = 'Program Chair'
+        """, (program_chair_user_id,))
+        assignment = cursor.fetchone()
+        if not assignment:
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT er.status, st.program
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            WHERE er.request_id = ?
+        """, (request_id,))
+        request = cursor.fetchone()
+        if not request or request[0] not in ("Previous Grades Encoded", "Program Chair Verified"):
+            return False, "This request is not ready for Program Chair verification."
+        if request[1].strip().upper() != assignment[0].strip().upper():
+            return False, "This student is outside your assigned program."
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Program Chair Verified',
+                verification_notes = COALESCE(verification_notes, '')
+                    || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
+            WHERE request_id = ?
+        """, (str(notes or "").strip(), str(notes or "").strip(), request_id))
+        connection.commit()
+        return True, "Previous academic history verified. Subject assignment is now available."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_student_enrollment_history_grades(user_id):
+    """Return previous-subject grades and release state for Enrollment Status."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        student, current_period, _previous = _get_student_and_period(cursor, user_id)
+        if not student or not current_period:
+            connection.commit()
+            return []
+        cursor.execute("""
+            SELECT ers.subject_code, ers.subject_title,
+                   ers.student_reported_instructor, ers.previous_grade,
+                   ers.grade_encoded_at, er.status
+            FROM enrollment_requests er
+            JOIN enrollment_request_subjects ers ON ers.request_id = er.request_id
+            WHERE er.student_record_id = ? AND er.academic_period_id = ?
+            ORDER BY ers.request_subject_id
+        """, (student[0], current_period[0]))
+        rows = cursor.fetchall()
+        connection.commit()
+        return rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return []
     finally:
         connection.close()
