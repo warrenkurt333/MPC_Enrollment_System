@@ -164,7 +164,7 @@ def submit_student_enrollment_request(
         return False, "Select Regular, Irregular, or Transferee."
 
     entries = subject_entries or []
-    if not entries:
+    if student_type == "Transferee" and not entries:
         return False, "Add at least one previous subject before submitting."
 
     connection = connect_db()
@@ -181,48 +181,46 @@ def submit_student_enrollment_request(
 
         prepared = []
         if student_type in ("Regular", "Irregular"):
-            if not previous_period:
-                return False, (
-                    "No previous academic period is available. "
-                    "Please contact the Registrar for manual verification."
-                )
-            cursor.execute("""
-                SELECT ss.student_subject_id, sub.subject_code,
-                       sub.subject_title, COALESCE(ss.instructor_name, '')
-                FROM student_subjects ss
-                JOIN curriculum_subjects cs
-                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
-                JOIN subjects sub ON sub.subject_id = cs.subject_id
-                WHERE ss.student_record_id = ?
-                  AND ss.academic_period_id = ?
-                ORDER BY cs.display_order, sub.subject_code
-            """, (student[0], previous_period[0]))
-            prior = cursor.fetchall()
-            if not prior:
-                return False, (
-                    "No previous subjects were found for your account. "
-                    "Please contact the Registrar for manual verification."
-                )
-            supplied = {}
-            for item in entries:
-                try:
-                    supplied[int(item["previous_student_subject_id"])] = str(
-                        item.get("instructor", "")
-                    ).strip()
-                except (KeyError, TypeError, ValueError):
-                    continue
-            for subject in prior:
-                instructor = supplied.get(subject[0], "")
-                if not instructor:
-                    return False, (
-                        f"Please enter the previous instructor for "
-                        f"{subject[1]} - {subject[2]}."
-                    )
-                prepared.append((
-                    subject[0], subject[1], subject[2], instructor
-                ))
-            if len(supplied) != len(prior):
-                return False, "The submitted previous-subject list is invalid."
+            prior = []
+            if previous_period:
+                cursor.execute("""
+                    SELECT ss.student_subject_id, sub.subject_code,
+                           sub.subject_title, COALESCE(ss.instructor_name, '')
+                    FROM student_subjects ss
+                    JOIN curriculum_subjects cs
+                        ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                    JOIN subjects sub ON sub.subject_id = cs.subject_id
+                    WHERE ss.student_record_id = ?
+                      AND ss.academic_period_id = ?
+                    ORDER BY cs.display_order, sub.subject_code
+                """, (student[0], previous_period[0]))
+                prior = cursor.fetchall()
+
+            # No prior records can occur for a student's first enrollment.
+            # Such requests are still submitted for manual Registrar review.
+            if prior:
+                supplied = {}
+                for item in entries:
+                    try:
+                        supplied[int(item["previous_student_subject_id"])] = str(
+                            item.get("instructor", "")
+                        ).strip()
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                for subject in prior:
+                    instructor = supplied.get(subject[0], "")
+                    if not instructor:
+                        return False, (
+                            f"Please enter the previous instructor for "
+                            f"{subject[1]} - {subject[2]}."
+                        )
+                    prepared.append((
+                        subject[0], subject[1], subject[2], instructor
+                    ))
+                if len(supplied) != len(prior):
+                    return False, "The submitted previous-subject list is invalid."
+            elif entries:
+                return False, "No previous-subject records are available for verification."
         else:
             for item in entries:
                 code = str(item.get("subject_code", "")).strip()
