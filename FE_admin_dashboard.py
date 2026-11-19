@@ -6,7 +6,7 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
-from FE_registrar_dashboard import build_previous_grade_queue_page
+from FE_registrar_dashboard import (\n    build_previous_grade_queue_page,\n    build_eaf_processing_page,\n)
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
@@ -1541,6 +1541,11 @@ def show_previous_grade_queue_page():
     build_previous_grade_queue_page(MainContent, MANAGEMENT_USER_ID)
 
 
+def show_eaf_processing_page():
+    """Display EAF assessment and release in the shared dashboard."""
+    build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
+
+
 # Navigation Buttons
 
 DashboardButton = create_styled_button(
@@ -1693,6 +1698,19 @@ PreviousGradesQueueButton = create_styled_button(
     command=show_previous_grade_queue_page
 )
 PreviousGradesQueueButton.pack(padx=15, pady=8, fill="x")
+
+EAFProcessingButton = create_styled_button(
+    master=Sidebar,
+    text="EAF Processing",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_eaf_processing_page
+)
+EAFProcessingButton.pack(padx=15, pady=8, fill="x")
 
 
 LogoutButton = create_styled_button(
