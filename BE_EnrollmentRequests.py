@@ -1,0 +1,457 @@
+"""Student enrollment request workflow and Registrar verification.
+
+This module uses separate request tables so existing enrollments, assigned
+subjects, and grades remain intact during the workflow migration.
+"""
+import sqlite3
+from DB_login import connect_db
+
+
+STUDENT_TYPES = ("Regular", "Irregular", "Transferee")
+REQUEST_STATUSES = (
+    "Pending Verification",
+    "For Correction",
+    "Verified",
+    "Rejected",
+    "For Subject Assignment",
+    "Subjects Assigned",
+    "Grades Encoded",
+    "Grades Released",
+)
+
+
+def _ensure_request_tables(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_requests (
+            request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_record_id INTEGER NOT NULL,
+            academic_period_id INTEGER NOT NULL,
+            student_type TEXT NOT NULL
+                CHECK (student_type IN ('Regular', 'Irregular', 'Transferee')),
+            status TEXT NOT NULL DEFAULT 'Pending Verification',
+            submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            verified_by INTEGER,
+            verified_at TEXT,
+            verification_notes TEXT,
+            FOREIGN KEY (student_record_id)
+                REFERENCES students(student_record_id) ON DELETE CASCADE,
+            FOREIGN KEY (academic_period_id)
+                REFERENCES academic_periods(academic_period_id),
+            FOREIGN KEY (verified_by)
+                REFERENCES users(user_id),
+            UNIQUE(student_record_id, academic_period_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_subjects (
+            request_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            previous_student_subject_id INTEGER,
+            subject_code TEXT NOT NULL,
+            subject_title TEXT NOT NULL,
+            student_reported_instructor TEXT,
+            FOREIGN KEY (request_id)
+                REFERENCES enrollment_requests(request_id) ON DELETE CASCADE,
+            FOREIGN KEY (previous_student_subject_id)
+                REFERENCES student_subjects(student_subject_id)
+                ON DELETE SET NULL
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_enrollment_requests_period_status
+        ON enrollment_requests(academic_period_id, status)
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_enrollment_requests_student
+        ON enrollment_requests(student_record_id, academic_period_id)
+    """)
+
+
+def _get_student_and_period(cursor, user_id):
+    cursor.execute("""
+        SELECT st.student_record_id, st.program
+        FROM students st
+        JOIN users u ON u.user_id = st.user_id
+        WHERE st.user_id = ? AND u.role = 'Student'
+    """, (user_id,))
+    student = cursor.fetchone()
+    if not student:
+        return None, None, None
+
+    cursor.execute("""
+        SELECT academic_period_id, school_year, semester
+        FROM academic_periods
+        ORDER BY academic_period_id DESC
+        LIMIT 1
+    """)
+    current_period = cursor.fetchone()
+    if not current_period:
+        return student, None, None
+
+    cursor.execute("""
+        SELECT academic_period_id, school_year, semester
+        FROM academic_periods
+        WHERE academic_period_id < ?
+        ORDER BY academic_period_id DESC
+        LIMIT 1
+    """, (current_period[0],))
+    previous_period = cursor.fetchone()
+    return student, current_period, previous_period
+
+
+def get_student_enrollment_context(user_id):
+    """Return current period, previous period, and student's prior subjects."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        student, current_period, previous_period = _get_student_and_period(
+            cursor, user_id
+        )
+        connection.commit()
+        if not student:
+            return False, "Student record not found."
+        if not current_period:
+            return False, "No academic period is configured."
+
+        previous_subjects = []
+        if previous_period:
+            cursor.execute("""
+                SELECT
+                    ss.student_subject_id,
+                    sub.subject_code,
+                    sub.subject_title,
+                    COALESCE(ss.instructor_name, '')
+                FROM student_subjects ss
+                JOIN curriculum_subjects cs
+                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                JOIN subjects sub ON sub.subject_id = cs.subject_id
+                WHERE ss.student_record_id = ?
+                  AND ss.academic_period_id = ?
+                ORDER BY cs.display_order, sub.subject_code
+            """, (student[0], previous_period[0]))
+            previous_subjects = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT request_id, student_type, status, submitted_at,
+                   verification_notes
+            FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student[0], current_period[0]))
+        existing_request = cursor.fetchone()
+
+        return True, {
+            "student_record_id": student[0],
+            "program": student[1],
+            "current_period": current_period,
+            "previous_period": previous_period,
+            "previous_subjects": previous_subjects,
+            "existing_request": existing_request,
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def submit_student_enrollment_request(
+    user_id, student_type, subject_entries
+):
+    """Submit prior-subject details for the student's latest academic period."""
+    student_type = str(student_type or "").strip()
+    if student_type not in STUDENT_TYPES:
+        return False, "Select Regular, Irregular, or Transferee."
+
+    entries = subject_entries or []
+    if not entries:
+        return False, "Add at least one previous subject before submitting."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        student, current_period, previous_period = _get_student_and_period(
+            cursor, user_id
+        )
+        if not student:
+            return False, "Student record not found."
+        if not current_period:
+            return False, "No academic period is configured."
+
+        prepared = []
+        if student_type in ("Regular", "Irregular"):
+            if not previous_period:
+                return False, (
+                    "No previous academic period is available. "
+                    "Please contact the Registrar for manual verification."
+                )
+            cursor.execute("""
+                SELECT ss.student_subject_id, sub.subject_code,
+                       sub.subject_title, COALESCE(ss.instructor_name, '')
+                FROM student_subjects ss
+                JOIN curriculum_subjects cs
+                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                JOIN subjects sub ON sub.subject_id = cs.subject_id
+                WHERE ss.student_record_id = ?
+                  AND ss.academic_period_id = ?
+                ORDER BY cs.display_order, sub.subject_code
+            """, (student[0], previous_period[0]))
+            prior = cursor.fetchall()
+            if not prior:
+                return False, (
+                    "No previous subjects were found for your account. "
+                    "Please contact the Registrar for manual verification."
+                )
+            supplied = {}
+            for item in entries:
+                try:
+                    supplied[int(item["previous_student_subject_id"])] = str(
+                        item.get("instructor", "")
+                    ).strip()
+                except (KeyError, TypeError, ValueError):
+                    continue
+            for subject in prior:
+                instructor = supplied.get(subject[0], "")
+                if not instructor:
+                    return False, (
+                        f"Please enter the previous instructor for "
+                        f"{subject[1]} - {subject[2]}."
+                    )
+                prepared.append((
+                    subject[0], subject[1], subject[2], instructor
+                ))
+            if len(supplied) != len(prior):
+                return False, "The submitted previous-subject list is invalid."
+        else:
+            for item in entries:
+                code = str(item.get("subject_code", "")).strip()
+                title = str(item.get("subject_title", "")).strip()
+                if not code or not title:
+                    return False, (
+                        "Enter both subject code and subject title "
+                        "for every previous subject."
+                    )
+                prepared.append((None, code, title, None))
+
+        cursor.execute("""
+            SELECT request_id, status FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student[0], current_period[0]))
+        existing = cursor.fetchone()
+        if existing and existing[1] not in ("For Correction",):
+            return False, (
+                "An enrollment request already exists for this academic period."
+            )
+
+        if existing:
+            request_id = existing[0]
+            cursor.execute("""
+                UPDATE enrollment_requests
+                SET student_type = ?, status = 'Pending Verification',
+                    submitted_at = CURRENT_TIMESTAMP,
+                    verified_by = NULL, verified_at = NULL,
+                    verification_notes = NULL
+                WHERE request_id = ?
+            """, (student_type, request_id))
+            cursor.execute(
+                "DELETE FROM enrollment_request_subjects WHERE request_id = ?",
+                (request_id,)
+            )
+        else:
+            cursor.execute("""
+                INSERT INTO enrollment_requests
+                    (student_record_id, academic_period_id, student_type)
+                VALUES (?, ?, ?)
+            """, (student[0], current_period[0], student_type))
+            request_id = cursor.lastrowid
+
+        cursor.executemany("""
+            INSERT INTO enrollment_request_subjects
+                (request_id, previous_student_subject_id,
+                 subject_code, subject_title, student_reported_instructor)
+            VALUES (?, ?, ?, ?, ?)
+        """, [
+            (request_id, previous_id, code, title, instructor)
+            for previous_id, code, title, instructor in prepared
+        ])
+        connection.commit()
+        return True, {
+            "request_id": request_id,
+            "status": "Pending Verification",
+            "subject_count": len(prepared),
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_registrar_enrollment_requests(registrar_user_id, status="All"):
+    """Return enrollment requests for Admin/Registrar review."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (registrar_user_id,)
+        )
+        role = cursor.fetchone()
+        if not role or role[0] not in ("Admin", "Registrar"):
+            return False, "Access denied."
+        query = """
+            SELECT er.request_id, st.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level,
+                   er.student_type, ap.school_year, ap.semester,
+                   er.status, er.submitted_at, er.verification_notes
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = er.academic_period_id
+        """
+        params = []
+        if status and status != "All":
+            query += " WHERE er.status = ?"
+            params.append(status)
+        query += " ORDER BY er.submitted_at DESC, er.request_id DESC"
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_enrollment_request_details(registrar_user_id, request_id):
+    """Return a request and its claimed/recorded previous-subject details."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (registrar_user_id,)
+        )
+        role = cursor.fetchone()
+        if not role or role[0] not in ("Admin", "Registrar"):
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT er.request_id, st.student_id, u.full_name,
+                   er.student_type, er.status, er.verification_notes,
+                   ap.school_year, ap.semester
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = er.academic_period_id
+            WHERE er.request_id = ?
+        """, (request_id,))
+        request = cursor.fetchone()
+        if not request:
+            return False, "Enrollment request not found."
+        cursor.execute("""
+            SELECT ers.request_subject_id, ers.previous_student_subject_id,
+                   ers.subject_code, ers.subject_title,
+                   ers.student_reported_instructor,
+                   COALESCE(previous_ss.instructor_name, '')
+            FROM enrollment_request_subjects ers
+            LEFT JOIN student_subjects previous_ss
+                ON previous_ss.student_subject_id =
+                   ers.previous_student_subject_id
+            WHERE ers.request_id = ?
+            ORDER BY ers.request_subject_id
+        """, (request_id,))
+        subjects = cursor.fetchall()
+        connection.commit()
+        return True, {"request": request, "subjects": subjects}
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def review_enrollment_request(
+    registrar_user_id, request_id, decision, notes=""
+):
+    """Registrar explicitly verifies, requests correction, or rejects a request."""
+    decision = str(decision or "").strip()
+    notes = str(notes or "").strip()
+    allowed = {
+        "Verified": ("Pending Verification", "For Correction"),
+        "For Correction": ("Pending Verification", "For Correction"),
+        "Rejected": ("Pending Verification", "For Correction"),
+    }
+    if decision not in allowed:
+        return False, "Invalid review decision."
+    if decision in ("For Correction", "Rejected") and not notes:
+        return False, "Please provide a note for this decision."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (registrar_user_id,)
+        )
+        role = cursor.fetchone()
+        if not role or role[0] not in ("Admin", "Registrar"):
+            return False, "Only Admin or Registrar can review requests."
+        cursor.execute("""
+            SELECT status FROM enrollment_requests WHERE request_id = ?
+        """, (request_id,))
+        current = cursor.fetchone()
+        if not current or current[0] not in allowed[decision]:
+            return False, "This request is not awaiting Registrar review."
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = ?, verified_by = ?, verified_at = CURRENT_TIMESTAMP,
+                verification_notes = ?
+            WHERE request_id = ?
+        """, (decision, registrar_user_id, notes or None, request_id))
+        connection.commit()
+        return True, f"Request marked as {decision}."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_student_enrollment_request_status(user_id):
+    """Return the latest request status for the logged-in student."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        student, current_period, _previous = _get_student_and_period(
+            cursor, user_id
+        )
+        if not student or not current_period:
+            connection.commit()
+            return None
+        cursor.execute("""
+            SELECT er.request_id, er.student_type, er.status,
+                   er.submitted_at, er.verified_at, er.verification_notes,
+                   ap.school_year, ap.semester
+            FROM enrollment_requests er
+            JOIN academic_periods ap
+                ON ap.academic_period_id = er.academic_period_id
+            WHERE er.student_record_id = ? AND er.academic_period_id = ?
+        """, (student[0], current_period[0]))
+        result = cursor.fetchone()
+        connection.commit()
+        return result
+    except sqlite3.Error as error:
+        connection.rollback()
+        print("Error loading enrollment request status:", error)
+        return None
+    finally:
+        connection.close()
