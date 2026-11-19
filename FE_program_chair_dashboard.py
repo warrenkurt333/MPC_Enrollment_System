@@ -523,7 +523,7 @@ def open_subject_selection_window():
         save_student_enrollment
     )
 
-    periods = get_academic_periods()
+    periods = get_academic_periods()[:1]
 
     if not periods:
         messagebox.showerror(
