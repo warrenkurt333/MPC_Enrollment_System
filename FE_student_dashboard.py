@@ -809,6 +809,7 @@ from BE_EnrollmentRequests import (
     get_student_enrollment_context,
     submit_student_enrollment_request,
     get_student_enrollment_request_status,
+    get_student_enrollment_history_grades,
 )
 
 EnrollmentFrame = customtkinter.CTkFrame(
@@ -1054,6 +1055,45 @@ def show_enrollment_status_page():
         font=("Arial", 14), text_color="#555555",
         justify="left", anchor="w"
     ).pack(anchor="w", padx=20, pady=(0, 18))
+
+    customtkinter.CTkLabel(
+        EnrollmentStatusFrame, text="Previous Subjects and Grades",
+        font=("Arial", 18, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(18, 8))
+    history_rows = get_student_enrollment_history_grades(user_id)
+    if not history_rows:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame,
+            text="No previous-subject grade records are available yet.",
+            font=("Arial", 13), text_color="#777777"
+        ).pack(anchor="w", pady=5)
+    else:
+        history_frame = customtkinter.CTkScrollableFrame(
+            EnrollmentStatusFrame, fg_color="#FFFFFF", height=230,
+            corner_radius=10
+        )
+        history_frame.pack(fill="both", expand=True, pady=(0, 12))
+        for code, title, instructor, grade, encoded_at, request_status in history_rows:
+            grade_text = grade if grade else "Awaiting Registrar Encoding"
+            grade_state = (
+                "UNRELEASED — for Program Chair verification"
+                if grade else "Not yet encoded"
+            )
+            card = customtkinter.CTkFrame(
+                history_frame, fg_color="#F7F5F9", corner_radius=8
+            )
+            card.pack(fill="x", padx=7, pady=5)
+            customtkinter.CTkLabel(
+                card, text=f"{code} — {title}",
+                font=("Arial", 14, "bold"), text_color="#352447",
+                anchor="w"
+            ).pack(anchor="w", padx=12, pady=(8, 2))
+            customtkinter.CTkLabel(
+                card,
+                text=f"Previous Instructor: {instructor or 'Not provided'}\nGrade: {grade_text}  •  {grade_state}",
+                font=("Arial", 12), text_color="#555555",
+                justify="left", anchor="w"
+            ).pack(anchor="w", padx=12, pady=(0, 8))
 
 
 # Show Dashboard Page
