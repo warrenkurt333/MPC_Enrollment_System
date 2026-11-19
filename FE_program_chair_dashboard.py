@@ -474,7 +474,7 @@ def get_program_students_for_selection(program_code, academic_period_id):
             JOIN enrollment_requests er
                 ON er.student_record_id = s.student_record_id
                AND er.academic_period_id = ?
-               AND er.status = 'Verified'
+               AND er.status = 'Program Chair Verified'
             WHERE u.role = 'Student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
@@ -518,6 +518,150 @@ def get_completed_curriculum_subject_ids(student_record_id):
         return {row[0] for row in cursor.fetchall()}
     finally:
         connection.close()
+
+
+def open_enrollment_verification_window():
+    from BE_EnrollmentRequests import (
+        get_program_chair_verification_queue,
+        get_enrollment_request_grade_subjects,
+        verify_enrollment_request_by_program_chair
+    )
+
+    ok, requests = get_program_chair_verification_queue(user_id)
+    if not ok:
+        messagebox.showerror("Enrollment Verification", str(requests), parent=app)
+        return
+
+    window = ctk.CTkToplevel(app)
+    window.title("Program Chair - Enrollment Verification")
+    window.geometry("1050x720")
+    window.minsize(850, 600)
+    window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(window)
+
+    ctk.CTkLabel(
+        window, text="Enrollment Verification",
+        font=("Arial", 25, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=24, pady=(20, 5))
+    ctk.CTkLabel(
+        window,
+        text="Review the student's previous subjects, instructor details, and unreleased grades before subject assignment.",
+        font=("Arial", 13), text_color="#6B587D", wraplength=950
+    ).pack(anchor="w", padx=24, pady=(0, 14))
+
+    list_frame = ctk.CTkScrollableFrame(
+        window, fg_color="#FFFFFF", corner_radius=10
+    )
+    list_frame.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+
+    def refresh_list():
+        for widget in list_frame.winfo_children():
+            widget.destroy()
+        current_ok, current_rows = get_program_chair_verification_queue(user_id)
+        if not current_ok:
+            ctk.CTkLabel(
+                list_frame, text=str(current_rows), text_color="#B00020"
+            ).pack(padx=12, pady=12)
+            return
+        if not current_rows:
+            ctk.CTkLabel(
+                list_frame, text="No enrollment requests are waiting for academic-history verification.",
+                font=("Arial", 14), text_color="#777777"
+            ).pack(padx=15, pady=25)
+            return
+        for item in current_rows:
+            (request_id, student_record_id, student_id, full_name, program,
+             year_level, student_type, school_year, semester, status,
+             subject_count) = item
+            card = ctk.CTkFrame(list_frame, fg_color="#F6F3F8", corner_radius=9)
+            card.pack(fill="x", padx=8, pady=6)
+            ctk.CTkLabel(
+                card,
+                text=f"{full_name}  |  {student_id}",
+                font=("Arial", 15, "bold"), text_color="#352447"
+            ).pack(anchor="w", padx=14, pady=(10, 3))
+            ctk.CTkLabel(
+                card,
+                text=f"{program} • {year_level} • {student_type} • {school_year} / {semester}\nPrevious subjects: {subject_count} • Status: {status}",
+                font=("Arial", 12), text_color="#666666", justify="left"
+            ).pack(anchor="w", padx=14, pady=(0, 8))
+
+            def open_details(rid=request_id, current_status=status, student_name=full_name):
+                detail_ok, subjects = get_enrollment_request_grade_subjects(user_id, rid)
+                if not detail_ok:
+                    messagebox.showerror("Unable to Load History", str(subjects), parent=window)
+                    return
+                detail = ctk.CTkToplevel(window)
+                detail.title(f"Academic History - {student_name}")
+                detail.geometry("850x620")
+                detail.minsize(650, 480)
+                detail.configure(fg_color="#F6F3F8")
+                bring_window_to_front(detail)
+                ctk.CTkLabel(
+                    detail, text=f"Academic History: {student_name}",
+                    font=("Arial", 21, "bold"), text_color="#352447"
+                ).pack(anchor="w", padx=20, pady=(18, 8))
+                subject_list = ctk.CTkScrollableFrame(
+                    detail, fg_color="#FFFFFF", corner_radius=9
+                )
+                subject_list.pack(fill="both", expand=True, padx=18, pady=8)
+                if not subjects:
+                    ctk.CTkLabel(
+                        subject_list,
+                        text="No previous subjects were submitted. This may be a first-time enrollment; verify the case manually.",
+                        font=("Arial", 13), text_color="#777777", wraplength=700
+                    ).pack(anchor="w", padx=12, pady=16)
+                for subject in subjects:
+                    subject_id, code, title, instructor, grade, encoded_at = subject
+                    text = (
+                        f"{code} - {title}\n"
+                        f"Previous instructor: {instructor or 'Not provided'}\n"
+                        f"Previous grade: {grade or 'Not yet encoded'}"
+                        + ("  •  UNRELEASED" if grade else "")
+                    )
+                    ctk.CTkLabel(
+                        subject_list, text=text, font=("Arial", 13),
+                        text_color="#352447", justify="left", anchor="w"
+                    ).pack(fill="x", padx=12, pady=8)
+                    ctk.CTkFrame(subject_list, height=1, fg_color="#E7E1EC").pack(fill="x", padx=10)
+                if current_status == "Program Chair Verified":
+                    ctk.CTkLabel(
+                        detail, text="Already verified. Subject Selection is available.",
+                        font=("Arial", 13, "bold"), text_color="#287A45"
+                    ).pack(anchor="w", padx=20, pady=10)
+                    return
+                notes_entry = ctk.CTkEntry(
+                    detail, placeholder_text="Optional verification note", height=38
+                )
+                notes_entry.pack(fill="x", padx=18, pady=(8, 5))
+                def verify():
+                    if not messagebox.askyesno(
+                        "Confirm Verification",
+                        "Confirm that you reviewed this student's previous academic history?\n\nSubject assignment will become available after verification.",
+                        parent=detail
+                    ):
+                        return
+                    saved, message = verify_enrollment_request_by_program_chair(
+                        user_id, rid, notes_entry.get().strip()
+                    )
+                    if not saved:
+                        messagebox.showerror("Verification Failed", str(message), parent=detail)
+                        return
+                    messagebox.showinfo("Verified", str(message), parent=detail)
+                    detail.destroy()
+                    refresh_list()
+                create_styled_button(
+                    detail, text="VERIFY ACADEMIC HISTORY",
+                    height=40, fg_color="#E5BD20", hover_color="#D4AC18",
+                    text_color="#111111", command=verify
+                ).pack(anchor="e", padx=18, pady=(5, 16))
+
+            create_styled_button(
+                card, text="REVIEW DETAILS", height=36,
+                command=open_details
+            ).pack(anchor="e", padx=12, pady=(0, 10))
+
+    refresh_list()
 
 
 def open_subject_selection_window():
@@ -1310,6 +1454,7 @@ chairInfo.pack(pady=(0, 30))
 navigation_buttons = [
     "Dashboard",
     "Student List",
+    "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
     "EAF Processing"
@@ -1317,6 +1462,7 @@ navigation_buttons = [
 
 navigation_actions = {
     "Student List": open_student_list_window,
+    "Enrollment Verification": open_enrollment_verification_window,
     "Subject Selection": open_subject_selection_window,
     "Enrollment Records": open_enrollment_records_window
 }
