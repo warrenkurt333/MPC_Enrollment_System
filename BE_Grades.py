@@ -505,6 +505,16 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can save grades."
         cursor.execute("""
+            SELECT 1 FROM enrollment_requests er
+            JOIN enrollments e
+              ON e.student_record_id = er.student_record_id
+             AND e.academic_period_id = er.academic_period_id
+            WHERE er.student_record_id = ? AND er.academic_period_id = ?
+              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+        """, (student_record_id, academic_period_id))
+        if cursor.fetchone() is None:
+            return False, "This student has no verified enrollment with assigned subjects for the selected period."
+        cursor.execute("""
             SELECT ss.student_subject_id, g.final_grade, g.is_released
             FROM student_subjects ss LEFT JOIN grades g
             ON g.student_subject_id = ss.student_subject_id
@@ -541,6 +551,12 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
                     VALUES (?, ?, 0, ?)
                 """, (sid, value, registrar_user_id))
             count += 1
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Grades Encoded'
+            WHERE student_record_id = ? AND academic_period_id = ?
+              AND status IN ('Subjects Assigned', 'Grades Encoded')
+        """, (student_record_id, academic_period_id))
         connection.commit()
         return True, f"{count} grade(s) saved as unreleased."
     except Exception as error:
@@ -557,6 +573,16 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can release grades."
+        cursor.execute("""
+            SELECT 1 FROM enrollment_requests er
+            JOIN enrollments e
+              ON e.student_record_id = er.student_record_id
+             AND e.academic_period_id = er.academic_period_id
+            WHERE er.student_record_id = ? AND er.academic_period_id = ?
+              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+        """, (student_record_id, academic_period_id))
+        if cursor.fetchone() is None:
+            return False, "This student has no verified enrollment with assigned subjects for the selected period."
         cursor.execute("""
             SELECT ss.student_subject_id, g.final_grade
             FROM student_subjects ss LEFT JOIN grades g
@@ -577,6 +603,12 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
             )
         """, (student_record_id, academic_period_id))
         count = cursor.rowcount
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Grades Released'
+            WHERE student_record_id = ? AND academic_period_id = ?
+              AND status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+        """, (student_record_id, academic_period_id))
         connection.commit()
         return True, f"{count} grade(s) released successfully."
     except Exception as error:
@@ -700,13 +732,15 @@ def is_registrar_account(registrar_user_id):
         connection.close()
 
 
-def get_registrar_students(search_term=""):
-    """Return student accounts for the Registrar's grade-management list."""
+def get_registrar_students(search_term="", academic_period_id=None):
+    """Return only students with an assigned enrollment request for this period."""
+    if academic_period_id is None:
+        return []
     connection = connect_db()
     cursor = connection.cursor()
     try:
         query = """
-            SELECT
+            SELECT DISTINCT
                 st.student_record_id,
                 st.student_id,
                 u.full_name,
@@ -714,9 +748,16 @@ def get_registrar_students(search_term=""):
                 st.year_level
             FROM students st
             JOIN users u ON u.user_id = st.user_id
+            JOIN enrollment_requests er
+                ON er.student_record_id = st.student_record_id
+               AND er.academic_period_id = ?
+               AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+            JOIN enrollments e
+                ON e.student_record_id = st.student_record_id
+               AND e.academic_period_id = er.academic_period_id
             WHERE u.role = 'Student'
         """
-        parameters = []
+        parameters = [academic_period_id]
         term = str(search_term or "").strip()
         if term:
             pattern = "%" + term + "%"
