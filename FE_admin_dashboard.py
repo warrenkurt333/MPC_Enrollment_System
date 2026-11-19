@@ -6,7 +6,10 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
-from FE_registrar_dashboard import build_grade_management_page
+from FE_registrar_dashboard import (
+    build_grade_management_page,
+    build_previous_grade_queue_page,
+)
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
@@ -1541,6 +1544,11 @@ def show_grade_management_page():
     build_grade_management_page(MainContent, MANAGEMENT_USER_ID)
 
 
+def show_previous_grade_queue_page():
+    """Display the previous academic grades queue inside the shared dashboard."""
+    build_previous_grade_queue_page(MainContent, MANAGEMENT_USER_ID)
+
+
 # Navigation Buttons
 
 DashboardButton = create_styled_button(
@@ -1698,6 +1706,20 @@ GradeManagementButton.pack(
     pady=8,
     fill="x"
 )
+
+
+PreviousGradesQueueButton = create_styled_button(
+    master=Sidebar,
+    text="Previous Grades Queue",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_previous_grade_queue_page
+)
+PreviousGradesQueueButton.pack(padx=15, pady=8, fill="x")
 
 
 LogoutButton = create_styled_button(
