@@ -230,3 +230,112 @@ def create_staff_account(
         return False, f"Unable to create account: {error}"
     finally:
         connection.close()
+
+
+
+def get_staff_accounts_by_role(admin_user_id, staff_role):
+    """List only the requested staff role; Admin-only."""
+    if staff_role not in ("Registrar", "Program Chair"):
+        return False, "Invalid staff role."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+        cursor.execute("""
+            SELECT u.user_id, u.full_name, u.email,
+                   COALESCE(p.program_code, '')
+            FROM users u
+            LEFT JOIN program_chairs pc ON pc.user_id = u.user_id
+            LEFT JOIN programs p ON p.program_id = pc.program_id
+            WHERE u.role = ?
+            ORDER BY u.full_name
+        """, (staff_role,))
+        return True, cursor.fetchall()
+    except Exception as error:
+        return False, f"Unable to load accounts: {error}"
+    finally:
+        connection.close()
+
+
+def update_staff_account(admin_user_id, staff_user_id, staff_role,
+                         full_name, email, program_code=None):
+    """Update profile and, for Program Chairs, assigned program."""
+    full_name = (full_name or "").strip()
+    email = (email or "").strip().lower()
+    if staff_role not in ("Registrar", "Program Chair"):
+        return False, "Invalid staff role."
+    if not full_name or not email:
+        return False, "Full name and email are required."
+    if staff_role == "Program Chair" and not (program_code or "").strip():
+        return False, "Select an assigned program."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+        cursor.execute("SELECT user_id FROM users WHERE user_id = ? AND role = ?",
+                       (staff_user_id, staff_role))
+        if cursor.fetchone() is None:
+            return False, f"{staff_role} account not found."
+        cursor.execute("""
+            UPDATE users SET full_name = ?, email = ?
+            WHERE user_id = ? AND role = ?
+        """, (full_name, email, staff_user_id, staff_role))
+        if staff_role == "Program Chair":
+            cursor.execute("SELECT program_id FROM programs WHERE program_code = ?",
+                           (program_code.strip(),))
+            program = cursor.fetchone()
+            if program is None:
+                connection.rollback()
+                return False, "Selected program does not exist."
+            cursor.execute("""
+                UPDATE program_chairs SET program_id = ?
+                WHERE user_id = ?
+            """, (program[0], staff_user_id))
+        connection.commit()
+        return True, f"{staff_role} account updated successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "Email already exists or the selected program already has a Program Chair."
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to update account: {error}"
+    finally:
+        connection.close()
+
+
+def delete_staff_account(admin_user_id, staff_user_id, staff_role):
+    """Delete only the selected staff role; linked records may prevent deletion."""
+    if staff_role not in ("Registrar", "Program Chair"):
+        return False, "Invalid staff role."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+        cursor.execute("SELECT user_id FROM users WHERE user_id = ? AND role = ?",
+                       (staff_user_id, staff_role))
+        if cursor.fetchone() is None:
+            return False, f"{staff_role} account not found."
+        cursor.execute("DELETE FROM users WHERE user_id = ? AND role = ?",
+                       (staff_user_id, staff_role))
+        connection.commit()
+        return True, f"{staff_role} account deleted successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, (
+            "This account is linked to existing system records and cannot be deleted. "
+            "Keep the account to preserve enrollment or grade history."
+        )
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to delete account: {error}"
+    finally:
+        connection.close()
