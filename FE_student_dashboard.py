@@ -902,11 +902,7 @@ def show_enrollment_page():
     rows_frame.pack(fill="both", expand=True, pady=(0, 12))
     manual_rows = []
 
-    add_subject_button = create_styled_button(
-        EnrollmentFrame, text="Add Previous Subject", height=34,
-        fg_color="#352447", hover_color="#49365F",
-        command=add_manual_subject_row
-    )
+    add_subject_button = None
 
     def render_subject_fields(*_args):
         if type_menu.get() == "Transferee":
@@ -970,6 +966,11 @@ def show_enrollment_page():
             "subject_title_widget": title_entry
         })
 
+    add_subject_button = create_styled_button(
+        EnrollmentFrame, text="Add Previous Subject", height=34,
+        fg_color="#352447", hover_color="#49365F",
+        command=add_manual_subject_row
+    )
     type_menu.configure(command=render_subject_fields)
     render_subject_fields()
 
