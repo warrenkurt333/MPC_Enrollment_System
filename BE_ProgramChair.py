@@ -1,6 +1,7 @@
 import sqlite3
 
 from DB_login import connect_db
+from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
 from BE_Curriculum import get_full_curriculum
 from BE_Grades import check_subject_prerequisites
@@ -218,6 +219,8 @@ def save_student_enrollment(
     cursor = connection.cursor()
 
     try:
+        _ensure_request_tables(cursor)
+
         # Verify Program Chair assignment and student program
         cursor.execute("""
             SELECT p.program_code, st.program
@@ -253,12 +256,12 @@ def save_student_enrollment(
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND status = 'Verified'
+              AND status = 'Program Chair Verified'
         """, (student_record_id, academic_period_id))
         request = cursor.fetchone()
         if request is None:
             return False, (
-                "This student has no verified enrollment request for the selected period."
+                "This student's previous academic history has not yet been verified by the Program Chair."
             )
 
         # Prevent duplicate enrollment
@@ -330,7 +333,7 @@ def save_student_enrollment(
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Subjects Assigned'
-            WHERE request_id = ? AND status = 'Verified'
+            WHERE request_id = ? AND status = 'Program Chair Verified'
         """, (request[0],))
         connection.commit()
 
