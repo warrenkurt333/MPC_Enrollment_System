@@ -71,6 +71,7 @@ def _ensure_request_tables(cursor):
         ("previous_grade", "TEXT"),
         ("grade_encoded_by", "INTEGER REFERENCES users(user_id)"),
         ("grade_encoded_at", "TEXT"),
+        ("previous_grade_released", "INTEGER NOT NULL DEFAULT 0"),
     ):
         if column_name not in existing_columns:
             cursor.execute(
@@ -733,7 +734,8 @@ def get_student_enrollment_history_grades(user_id):
         cursor.execute("""
             SELECT ers.subject_code, ers.subject_title,
                    ers.student_reported_instructor, ers.previous_grade,
-                   ers.grade_encoded_at, er.status
+                   ers.grade_encoded_at, er.status,
+                   COALESCE(ers.previous_grade_released, 0)
             FROM enrollment_requests er
             JOIN enrollment_request_subjects ers ON ers.request_id = er.request_id
             WHERE er.student_record_id = ? AND er.academic_period_id = ?
