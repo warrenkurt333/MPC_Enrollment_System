@@ -26,7 +26,10 @@ from BE_UserManagement import (
     get_management_user_role,
     get_staff_programs,
     get_staff_accounts,
-    create_staff_account
+    get_staff_accounts_by_role,
+    create_staff_account,
+    update_staff_account,
+    delete_staff_account
 )
 
 from tkinter import messagebox
@@ -1082,34 +1085,37 @@ def open_program_chair_password_reset():
     ).pack(pady=20)
 
 
-def show_staff_accounts_page():
-    """Admin-only page with separate Registrar and Program Chair account creation."""
+def show_staff_accounts_page(staff_role):
+    """Admin-only CRUD page dedicated to one staff role."""
     if not IS_ADMIN:
         messagebox.showerror("Access Denied", "Only Admin can manage staff accounts.")
+        return
+    if staff_role not in ("Registrar", "Program Chair"):
         return
 
     for widget in MainContent.winfo_children():
         widget.destroy()
 
+    role_title = f"{staff_role} Account Management"
     customtkinter.CTkLabel(
-        MainContent,
-        text="Staff Account Management",
-        font=("Arial", 27, "bold"),
-        text_color="#402D5A"
+        MainContent, text=role_title,
+        font=("Arial", 27, "bold"), text_color="#402D5A"
     ).pack(anchor="w", padx=30, pady=(28, 8))
 
     customtkinter.CTkLabel(
         MainContent,
-        text="Create Registrar and Program Chair accounts separately.",
-        font=("Arial", 14),
-        text_color="gray"
+        text=f"Create, view, update, and delete {staff_role.lower()} accounts.",
+        font=("Arial", 14), text_color="gray"
     ).pack(anchor="w", padx=30, pady=(0, 18))
 
-    # Separate creation actions, using the same form design as Create Student Account.
-    create_buttons_frame = customtkinter.CTkFrame(
-        MainContent, fg_color="transparent"
+    create_button = create_styled_button(
+        MainContent, text=f"+ Create {staff_role} Account",
+        width=250, height=42, fg_color="#402D5A",
+        hover_color="#352447", text_color="white",
+        font=("Arial", 13, "bold"),
+        command=lambda: open_account_form()
     )
-    create_buttons_frame.pack(fill="x", padx=30, pady=(0, 12))
+    create_button.pack(anchor="e", padx=30, pady=(0, 12))
 
     list_frame = customtkinter.CTkFrame(
         MainContent, fg_color="white", corner_radius=14
@@ -1117,222 +1123,219 @@ def show_staff_accounts_page():
     list_frame.pack(fill="both", expand=True, padx=30, pady=12)
 
     customtkinter.CTkLabel(
-        list_frame,
-        text="EXISTING REGISTRAR AND PROGRAM CHAIR ACCOUNTS",
-        font=("Arial", 18, "bold"),
-        text_color="#402D5A"
+        list_frame, text=f"REGISTERED {staff_role.upper()} ACCOUNTS",
+        font=("Arial", 18, "bold"), text_color="#402D5A"
     ).pack(anchor="w", padx=20, pady=(18, 10))
 
-    account_rows = customtkinter.CTkFrame(
-        list_frame, fg_color="transparent"
-    )
+    account_rows = customtkinter.CTkFrame(list_frame, fg_color="transparent")
     account_rows.pack(fill="both", expand=True, padx=15, pady=(0, 15))
 
-    def refresh_staff_list():
+    def refresh_account_list():
         for child in account_rows.winfo_children():
             child.destroy()
 
-        ok, accounts = get_staff_accounts(MANAGEMENT_USER_ID)
+        ok, accounts = get_staff_accounts_by_role(
+            MANAGEMENT_USER_ID, staff_role
+        )
         if not ok:
             customtkinter.CTkLabel(
                 account_rows, text=accounts, text_color="#C0392B"
             ).pack(anchor="w", padx=10, pady=10)
             return
 
-        headers = ("User ID", "Full Name", "Email", "Role", "Program")
+        headers = ["User ID", "Full Name", "Email"]
+        if staff_role == "Program Chair":
+            headers.append("Assigned Program")
+        headers.append("Actions")
+
         for col, heading in enumerate(headers):
             customtkinter.CTkLabel(
-                account_rows,
-                text=heading,
-                font=("Arial", 12, "bold"),
-                text_color="white",
-                fg_color="#402D5A",
-                corner_radius=5
+                account_rows, text=heading,
+                font=("Arial", 12, "bold"), text_color="white",
+                fg_color="#402D5A", corner_radius=5
             ).grid(row=0, column=col, sticky="ew", padx=3, pady=4)
 
+        if not accounts:
+            customtkinter.CTkLabel(
+                account_rows, text=f"No {staff_role} accounts found.",
+                text_color="gray", font=("Arial", 13)
+            ).grid(row=1, column=0, columnspan=len(headers), pady=20)
+            return
+
         for row_index, account in enumerate(accounts, start=1):
-            values = (
-                account[0], account[1], account[2],
-                account[3], account[4] or "—"
-            )
+            user_id, full_name, email, program_code = account
+            values = [user_id, full_name, email]
+            if staff_role == "Program Chair":
+                values.append(program_code or "—")
+
             for col, value in enumerate(values):
                 customtkinter.CTkLabel(
-                    account_rows,
-                    text=str(value),
-                    font=("Arial", 12),
-                    text_color="#352447",
+                    account_rows, text=str(value),
+                    font=("Arial", 12), text_color="#352447",
                     anchor="w"
-                ).grid(
-                    row=row_index, column=col,
-                    sticky="ew", padx=5, pady=7
-                )
+                ).grid(row=row_index, column=col, sticky="ew", padx=5, pady=7)
 
-        for col in range(5):
+            action_col = len(values)
+            actions = customtkinter.CTkFrame(
+                account_rows, fg_color="transparent"
+            )
+            actions.grid(row=row_index, column=action_col, padx=5, pady=4)
+
+            create_styled_button(
+                actions, text="EDIT", width=70, height=30,
+                fg_color="#402D5A", hover_color="#352447",
+                text_color="white",
+                command=lambda item=account: open_account_form(item)
+            ).pack(side="left", padx=3)
+
+            create_styled_button(
+                actions, text="DELETE", width=80, height=30,
+                fg_color="#C0392B", hover_color="#922B21",
+                text_color="white",
+                command=lambda uid=user_id, name=full_name:
+                    confirm_delete_account(uid, name)
+            ).pack(side="left", padx=3)
+
+        for col in range(len(headers)):
             account_rows.grid_columnconfigure(col, weight=1)
 
-    def open_create_staff_window(staff_role):
-        create_window = customtkinter.CTkToplevel(mainDashboard)
-        create_window.title(f"Create {staff_role} Account")
-        create_window.geometry("500x600")
-        create_window.configure(fg_color="#F6F3F8")
-        create_window.transient(mainDashboard)
-        create_window.grab_set()
+    def open_account_form(account=None):
+        is_edit = account is not None
+        form_title = "Update" if is_edit else "Create"
+        form_window = customtkinter.CTkToplevel(mainDashboard)
+        form_window.title(f"{form_title} {staff_role} Account")
+        form_window.geometry("500x600")
+        form_window.configure(fg_color="#F6F3F8")
+        form_window.transient(mainDashboard)
+        form_window.grab_set()
 
-        create_scroll_frame = customtkinter.CTkScrollableFrame(
-            create_window,
-            fg_color="#F6F3F8"
+        form = customtkinter.CTkScrollableFrame(
+            form_window, fg_color="#F6F3F8"
         )
-        create_scroll_frame.pack(
-            fill="both", expand=True, padx=10, pady=10
-        )
+        form.pack(fill="both", expand=True, padx=10, pady=10)
 
         customtkinter.CTkLabel(
-            create_scroll_frame,
-            text=f"Create {staff_role} Account",
-            font=("Arial", 22, "bold"),
-            text_color="#402D5A"
+            form, text=f"{form_title} {staff_role} Account",
+            font=("Arial", 22, "bold"), text_color="#402D5A"
         ).pack(pady=20)
 
         name_entry = customtkinter.CTkEntry(
-            create_scroll_frame,
-            placeholder_text="Full Name",
-            width=400,
-            height=40
+            form, placeholder_text="Full Name", width=400, height=40
         )
         name_entry.pack(pady=8)
 
         email_entry = customtkinter.CTkEntry(
-            create_scroll_frame,
-            placeholder_text="School Email",
-            width=400,
-            height=40
+            form, placeholder_text="School Email", width=400, height=40
         )
         email_entry.pack(pady=8)
 
-        password_entry = customtkinter.CTkEntry(
-            create_scroll_frame,
-            placeholder_text="Temporary Password (minimum 8 characters)",
-            show="*",
-            width=400,
-            height=40
-        )
-        password_entry.pack(pady=8)
+        if is_edit:
+            name_entry.insert(0, account[1])
+            email_entry.insert(0, account[2])
 
-        selected_program = None
+        password_entry = None
+        if not is_edit:
+            password_entry = customtkinter.CTkEntry(
+                form, placeholder_text="Temporary Password (minimum 8 characters)",
+                show="*", width=400, height=40
+            )
+            password_entry.pack(pady=8)
+
+        program_code = None
+        program_menu = None
+        program_options = {}
         if staff_role == "Program Chair":
             programs_ok, programs = get_staff_programs(MANAGEMENT_USER_ID)
             if not programs_ok:
-                messagebox.showerror(
-                    "Unable to Load Programs", programs,
-                    parent=create_window
-                )
-                create_window.destroy()
+                messagebox.showerror("Unable to Load Programs", programs,
+                                     parent=form_window)
+                form_window.destroy()
                 return
-
             program_options = {
                 f"{code} — {name}": code for code, name in programs
             }
             customtkinter.CTkLabel(
-                create_scroll_frame,
-                text="Assigned Program",
-                font=("Arial", 13, "bold"),
-                text_color="#352447"
+                form, text="Assigned Program",
+                font=("Arial", 13, "bold"), text_color="#352447"
             ).pack(pady=(8, 3))
-
             program_menu = customtkinter.CTkOptionMenu(
-                create_scroll_frame,
-                values=list(program_options.keys()) or ["No programs available"],
-                width=400,
-                height=40
+                form, values=list(program_options.keys()) or ["No programs available"],
+                width=400, height=40
             )
             program_menu.pack(pady=8)
-
             if program_options:
-                program_menu.set(next(iter(program_options)))
+                selected_label = next(
+                    (label for label, code in program_options.items()
+                     if is_edit and code == account[3]),
+                    next(iter(program_options))
+                )
+                program_menu.set(selected_label)
             else:
                 program_menu.set("No programs available")
 
-        def handle_create_account():
-            program_code = None
-            if staff_role == "Program Chair":
-                program_code = program_options.get(program_menu.get())
-                if not program_code:
-                    messagebox.showwarning(
-                        "Program Required",
-                        "Please select an available program.",
-                        parent=create_window
-                    )
-                    return
-
-            if not messagebox.askyesno(
-                "Confirm Account Creation",
-                f"Create this {staff_role} account?\n\n"
-                f"Name: {name_entry.get().strip()}\n"
-                f"Email: {email_entry.get().strip()}\n"
-                f"Program: {program_code or 'Not applicable'}",
-                parent=create_window
-            ):
+        def save_account():
+            selected_program = (
+                program_options.get(program_menu.get())
+                if program_menu is not None else None
+            )
+            if staff_role == "Program Chair" and not selected_program:
+                messagebox.showwarning(
+                    "Program Required", "Please select an available program.",
+                    parent=form_window
+                )
                 return
 
-            ok, result = create_staff_account(
-                MANAGEMENT_USER_ID,
-                name_entry.get(),
-                email_entry.get(),
-                password_entry.get(),
-                staff_role,
-                program_code
-            )
+            if is_edit:
+                confirmed = messagebox.askyesno(
+                    "Confirm Update",
+                    f"Save changes to this {staff_role} account?",
+                    parent=form_window
+                )
+                if not confirmed:
+                    return
+                ok, result = update_staff_account(
+                    MANAGEMENT_USER_ID, account[0], staff_role,
+                    name_entry.get(), email_entry.get(), selected_program
+                )
+            else:
+                ok, result = create_staff_account(
+                    MANAGEMENT_USER_ID, name_entry.get(), email_entry.get(),
+                    password_entry.get(), staff_role, selected_program
+                )
 
             if ok:
-                messagebox.showinfo(
-                    "Account Created", result, parent=create_window
-                )
-                create_window.destroy()
-                refresh_staff_list()
+                messagebox.showinfo("Success", result, parent=form_window)
+                form_window.destroy()
+                refresh_account_list()
             else:
-                messagebox.showerror(
-                    "Unable to Create Account", result,
-                    parent=create_window
-                )
+                messagebox.showerror("Unable to Save", result, parent=form_window)
 
-        create_button = create_styled_button(
-            create_scroll_frame,
-            text="Create Account",
-            width=400,
-            height=40,
-            fg_color="#402D5A",
-            hover_color="#352447",
-            text_color="white",
-            font=("Arial", 14, "bold"),
-            command=handle_create_account
+        create_styled_button(
+            form, text="SAVE CHANGES" if is_edit else "CREATE ACCOUNT",
+            width=400, height=40, fg_color="#402D5A",
+            hover_color="#352447", text_color="white",
+            font=("Arial", 14, "bold"), command=save_account
+        ).pack(pady=25)
+
+    def confirm_delete_account(user_id, full_name):
+        if not messagebox.askyesno(
+            "Confirm Delete",
+            f"Delete this {staff_role} account?\n\n"
+            f"Name: {full_name}\nUser ID: {user_id}\n\n"
+            "This action cannot be undone. Linked records may prevent deletion."
+        ):
+            return
+        ok, result = delete_staff_account(
+            MANAGEMENT_USER_ID, user_id, staff_role
         )
-        create_button.pack(pady=25)
+        if ok:
+            messagebox.showinfo("Deleted", result)
+            refresh_account_list()
+        else:
+            messagebox.showerror("Unable to Delete", result)
 
-    create_styled_button(
-        create_buttons_frame,
-        text="+ Create Registrar Account",
-        width=250,
-        height=42,
-        fg_color="#402D5A",
-        hover_color="#352447",
-        text_color="white",
-        font=("Arial", 13, "bold"),
-        command=lambda: open_create_staff_window("Registrar")
-    ).pack(side="left", padx=(0, 12), pady=5)
+    refresh_account_list()
 
-    create_styled_button(
-        create_buttons_frame,
-        text="+ Create Program Chair Account",
-        width=280,
-        height=42,
-        fg_color="#402D5A",
-        hover_color="#352447",
-        text_color="white",
-        font=("Arial", 13, "bold"),
-        command=lambda: open_create_staff_window("Program Chair")
-    ).pack(side="left", padx=5, pady=5)
-
-    refresh_staff_list()
 
 def show_grade_management_page():
     """Display Grade Management inside the shared management dashboard."""
@@ -1452,18 +1455,31 @@ PasswordResetButton.pack(
     fill="x"
 )
 
-StaffAccountsButton = create_styled_button(
+RegistrarAccountsButton = create_styled_button(
     master=Sidebar,
-    text="Staff Accounts",
+    text="Registrar Accounts",
     font=("Arial", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
     hover_color="#503B65",
     text_color="white",
-    command=show_staff_accounts_page
+    command=lambda: show_staff_accounts_page("Registrar")
 )
-StaffAccountsButton.pack(padx=15, pady=8, fill="x")
+RegistrarAccountsButton.pack(padx=15, pady=8, fill="x")
+
+ProgramChairAccountsButton = create_styled_button(
+    master=Sidebar,
+    text="Program Chair Accounts",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=lambda: show_staff_accounts_page("Program Chair")
+)
+ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
 
 GradeManagementButton = create_styled_button(
     master=Sidebar,
@@ -1512,7 +1528,8 @@ if not IS_ADMIN:
         ProgramsButton,
         ReportsButton,
         PasswordResetButton,
-        StaffAccountsButton
+        RegistrarAccountsButton,
+        ProgramChairAccountsButton
     ):
         admin_only_button.pack_forget()
 
