@@ -1,12 +1,12 @@
 import sys
 import os
-import subprocess
 
 sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 )
 
 from UI_Styles import create_styled_button
+from FE_registrar_dashboard import build_grade_management_page
 
 from BE_AddStudent import add_student
 from BE_Student import (
@@ -46,7 +46,8 @@ except ValueError:
 
 
 mainDashboard.title("MPC Enrollment System")
-mainDashboard.geometry("1000x600")
+mainDashboard.geometry("1600x900")
+mainDashboard.minsize(1450, 780)
 mainDashboard.configure(fg_color="#402D5A")
 
 # Sidebar Frame
@@ -1071,33 +1072,9 @@ def open_program_chair_password_reset():
     ).pack(pady=20)
 
 
-def open_registrar_dashboard():
-    """Open Grade Management using the current Admin session."""
-    dashboard_path = os.path.join(
-        os.path.dirname(__file__),
-        "FE_registrar_dashboard.py"
-    )
-
-    if not os.path.exists(dashboard_path):
-        messagebox.showerror(
-            "Unavailable",
-            "The Grade Management dashboard file could not be found.",
-            parent=mainDashboard
-        )
-        return
-
-    try:
-        subprocess.Popen([
-            sys.executable,
-            dashboard_path,
-            str(ADMIN_USER_ID)
-        ])
-    except Exception as error:
-        messagebox.showerror(
-            "Unable to Open",
-            f"Could not open Grade Management:\n{error}",
-            parent=mainDashboard
-        )
+def show_grade_management_page():
+    """Display Grade Management inside the Admin dashboard content area."""
+    build_grade_management_page(MainContent, ADMIN_USER_ID)
 
 
 # Navigation Buttons
@@ -1222,7 +1199,7 @@ GradeManagementButton = create_styled_button(
     fg_color="transparent",
     hover_color="#503B65",
     text_color="white",
-    command=open_registrar_dashboard
+    command=show_grade_management_page
 )
 
 GradeManagementButton.pack(
