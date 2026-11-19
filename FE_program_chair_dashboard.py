@@ -686,7 +686,7 @@ def open_subject_selection_window():
     if not students:
         messagebox.showinfo(
             "Subject Selection",
-            "No students with Registrar-verified enrollment requests were found for the latest academic period.",
+            "No students with Program Chair-verified academic histories are ready for subject assignment.",
             parent=app
         )
         return
