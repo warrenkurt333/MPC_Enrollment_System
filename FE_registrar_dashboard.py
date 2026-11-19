@@ -20,20 +20,6 @@ from UI_Styles import create_styled_button, create_primary_button, create_second
 ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
 
-if len(sys.argv) < 2:
-    messagebox.showerror("Access Denied", "Admin or Registrar account information is missing.")
-    raise SystemExit(1)
-
-try:
-    registrar_user_id = int(sys.argv[1])
-except (TypeError, ValueError):
-    messagebox.showerror("Access Denied", "Invalid Admin or Registrar account information.")
-    raise SystemExit(1)
-
-if not is_registrar_account(registrar_user_id):
-    messagebox.showerror("Access Denied", "This dashboard is available to Admin and Registrar accounts only.")
-    raise SystemExit(1)
-
 PURPLE = "#402D5A"
 GOLD = "#E5BD20"
 DARK = "#252525"
