@@ -7,6 +7,11 @@ sys.path.append(
 
 from UI_Styles import create_styled_button
 from FE_registrar_dashboard import build_grade_management_page
+from BE_EnrollmentRequests import (
+    get_registrar_enrollment_requests,
+    get_enrollment_request_details,
+    review_enrollment_request,
+)
 
 from BE_AddStudent import add_student
 from BE_Student import (
@@ -1337,6 +1342,193 @@ def show_staff_accounts_page(staff_role):
     refresh_account_list()
 
 
+
+def show_enrollment_requests_page():
+    """Allow Admin/Registrar to review student-submitted enrollment requests."""
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    customtkinter.CTkLabel(
+        MainContent, text="ENROLLMENT REQUESTS",
+        font=("Arial", 27, "bold"), text_color="#402D5A"
+    ).pack(anchor="w", padx=28, pady=(24, 5))
+    customtkinter.CTkLabel(
+        MainContent,
+        text="Review previous subjects and verify the instructor information submitted by students.",
+        font=("Arial", 14), text_color="#777777"
+    ).pack(anchor="w", padx=28, pady=(0, 16))
+
+    controls = customtkinter.CTkFrame(MainContent, fg_color="transparent")
+    controls.pack(fill="x", padx=28, pady=(0, 12))
+    status_filter = customtkinter.CTkOptionMenu(
+        controls,
+        values=[
+            "All", "Pending Verification", "For Correction",
+            "Verified", "Rejected"
+        ],
+        width=240, height=38,
+        fg_color="#402D5A", button_color="#59436F"
+    )
+    status_filter.pack(side="left")
+    status_filter.set("Pending Verification")
+
+    request_list = customtkinter.CTkScrollableFrame(
+        MainContent, fg_color="#FFFFFF", corner_radius=12
+    )
+    request_list.pack(fill="both", expand=True, padx=28, pady=(0, 24))
+
+    def open_request_review(request_id):
+        ok, data = get_enrollment_request_details(
+            MANAGEMENT_USER_ID, request_id
+        )
+        if not ok:
+            messagebox.showerror("Unable to Load Request", str(data))
+            return
+
+        request = data["request"]
+        review_window = customtkinter.CTkToplevel(mainDashboard)
+        review_window.title(f"Review Enrollment Request #{request_id}")
+        review_window.geometry("850x650")
+        review_window.minsize(700, 520)
+        review_window.transient(mainDashboard)
+        review_window.lift()
+        review_window.focus_force()
+
+        customtkinter.CTkLabel(
+            review_window,
+            text=f"{request[2]} ({request[1]})",
+            font=("Arial", 21, "bold"), text_color="#402D5A"
+        ).pack(anchor="w", padx=22, pady=(18, 4))
+        customtkinter.CTkLabel(
+            review_window,
+            text=f"{request[3]} | {request[6]} - {request[7]} | Status: {request[4]}",
+            font=("Arial", 13), text_color="#666666"
+        ).pack(anchor="w", padx=22, pady=(0, 12))
+
+        subject_frame = customtkinter.CTkScrollableFrame(
+            review_window, fg_color="#F6F3F8", height=340
+        )
+        subject_frame.pack(fill="both", expand=True, padx=20, pady=8)
+        if not data["subjects"]:
+            customtkinter.CTkLabel(
+                subject_frame, text="No previous subjects submitted.",
+                font=("Arial", 13), text_color="#777777"
+            ).pack(pady=16)
+        for subject in data["subjects"]:
+            claimed = subject[4] or "Not provided"
+            recorded = subject[5] or "No instructor record"
+            card = customtkinter.CTkFrame(
+                subject_frame, fg_color="#FFFFFF", corner_radius=8
+            )
+            card.pack(fill="x", padx=6, pady=5)
+            customtkinter.CTkLabel(
+                card,
+                text=f"{subject[2]} - {subject[3]}",
+                font=("Arial", 14, "bold"), text_color="#352447",
+                anchor="w"
+            ).pack(anchor="w", padx=12, pady=(9, 4))
+            if request[3] == "Transferee":
+                verification_text = "Manual subject verification required; no previous instructor is stored in this system."
+            else:
+                match = claimed.strip().casefold() == recorded.strip().casefold()
+                verification_text = (
+                    f"Student-reported instructor: {claimed}\n"
+                    f"Recorded previous instructor: {recorded}\n"
+                    f"Name comparison: {'MATCH' if match else 'PLEASE VERIFY'}"
+                )
+            customtkinter.CTkLabel(
+                card, text=verification_text, font=("Arial", 12),
+                text_color="#555555", justify="left", anchor="w"
+            ).pack(anchor="w", padx=12, pady=(0, 9))
+
+        notes_entry = customtkinter.CTkEntry(
+            review_window,
+            placeholder_text="Registrar notes (required for correction or rejection)",
+            height=38
+        )
+        notes_entry.pack(fill="x", padx=22, pady=(8, 10))
+
+        def apply_review(decision):
+            notes = notes_entry.get().strip()
+            if decision in ("For Correction", "Rejected") and not notes:
+                messagebox.showwarning(
+                    "Notes Required",
+                    "Please enter a reason or instructions for the student.",
+                    parent=review_window
+                )
+                return
+            confirm = messagebox.askyesno(
+                "Confirm Review",
+                f"Mark this request as {decision}?",
+                parent=review_window
+            )
+            if not confirm:
+                return
+            success, message = review_enrollment_request(
+                MANAGEMENT_USER_ID, request_id, decision, notes
+            )
+            if not success:
+                messagebox.showerror("Review Failed", str(message), parent=review_window)
+                return
+            messagebox.showinfo("Review Saved", str(message), parent=review_window)
+            review_window.destroy()
+            refresh_requests()
+
+        actions = customtkinter.CTkFrame(review_window, fg_color="transparent")
+        actions.pack(fill="x", padx=20, pady=(0, 16))
+        for decision, color in (
+            ("Verified", "#287A45"),
+            ("For Correction", "#B7791F"),
+            ("Rejected", "#9B3030")
+        ):
+            create_styled_button(
+                actions, text=decision.upper(), height=38,
+                fg_color=color, hover_color=color,
+                command=lambda value=decision: apply_review(value)
+            ).pack(side="left", padx=5)
+
+    def refresh_requests(*_args):
+        for widget in request_list.winfo_children():
+            widget.destroy()
+        ok, rows = get_registrar_enrollment_requests(
+            MANAGEMENT_USER_ID, status_filter.get()
+        )
+        if not ok:
+            customtkinter.CTkLabel(
+                request_list, text=str(rows),
+                font=("Arial", 13), text_color="#B00020"
+            ).pack(pady=18)
+            return
+        if not rows:
+            customtkinter.CTkLabel(
+                request_list, text="No enrollment requests found.",
+                font=("Arial", 14), text_color="#777777"
+            ).pack(pady=24)
+            return
+        for row in rows:
+            card = customtkinter.CTkFrame(
+                request_list, fg_color="#F6F3F8", corner_radius=10
+            )
+            card.pack(fill="x", padx=10, pady=7)
+            details = (
+                f"{row[3]} | {row[2]}\n"
+                f"{row[4]} - {row[5]} | {row[6]}\n"
+                f"{row[7]} - {row[8]} | {row[9]} | Submitted: {row[10]}"
+            )
+            customtkinter.CTkLabel(
+                card, text=details, font=("Arial", 13),
+                text_color="#352447", justify="left", anchor="w"
+            ).pack(side="left", fill="x", expand=True, padx=14, pady=12)
+            create_styled_button(
+                card, text="REVIEW", width=110, height=38,
+                fg_color="#402D5A", hover_color="#59436F",
+                command=lambda rid=row[0]: open_request_review(rid)
+            ).pack(side="right", padx=12, pady=10)
+
+    status_filter.configure(command=refresh_requests)
+    refresh_requests()
+
+
 def show_grade_management_page():
     """Display Grade Management inside the shared management dashboard."""
     build_grade_management_page(MainContent, MANAGEMENT_USER_ID)
@@ -1385,13 +1577,14 @@ StudentsButton.pack(
 
 EnrollmentButton = create_styled_button(
     master=Sidebar,
-    text="Enrollment",
+    text="Enrollment Requests",
     font=("Arial", 14),
     height=40,
     corner_radius=8,
     fg_color="transparent",
     hover_color="#503B65",
-    text_color="white"
+    text_color="white",
+    command=show_enrollment_requests_page
 )
 
 EnrollmentButton.pack(
@@ -1524,7 +1717,6 @@ LogoutButton.pack(
 if not IS_ADMIN:
     for admin_only_button in (
         StudentsButton,
-        EnrollmentButton,
         ProgramsButton,
         ReportsButton,
         PasswordResetButton,
