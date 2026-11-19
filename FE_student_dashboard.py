@@ -10,6 +10,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades
 from UI_Styles import create_styled_button
+from BE_EAF import get_student_released_eaf
+from EAF_Print import open_eaf_print_preview
 
 
 if len(sys.argv) < 2:
@@ -157,6 +159,17 @@ StatusButton.pack(
     padx=15,
     pady=8
 )
+
+EAFButton = create_styled_button(
+    master=Sidebar,
+    text="My Released EAF",
+    height=40,
+    fg_color="transparent",
+    hover_color="#49365F",
+    text_color="#FFFFFF",
+    anchor="w"
+)
+EAFButton.pack(fill="x", padx=15, pady=8)
 
 
 # Curriculum Button
@@ -818,10 +831,13 @@ EnrollmentFrame = customtkinter.CTkFrame(
 EnrollmentStatusFrame = customtkinter.CTkFrame(
     master=MainContent, fg_color="transparent"
 )
+EAFFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
 
 
 def _hide_student_pages():
-    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame):
+    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame, EAFFrame):
         frame.pack_forget()
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
@@ -1073,12 +1089,14 @@ def show_enrollment_status_page():
             corner_radius=10
         )
         history_frame.pack(fill="both", expand=True, pady=(0, 12))
-        for code, title, instructor, grade, encoded_at, request_status in history_rows:
+        for code, title, instructor, grade, encoded_at, request_status, grade_released in history_rows:
             grade_text = grade if grade else "Awaiting Registrar Encoding"
-            grade_state = (
-                "UNRELEASED — for Program Chair verification"
-                if grade else "Not yet encoded"
-            )
+            if not grade:
+                grade_state = "Not yet encoded"
+            elif grade_released:
+                grade_state = "RELEASED"
+            else:
+                grade_state = "UNRELEASED — for Program Chair verification"
             card = customtkinter.CTkFrame(
                 history_frame, fg_color="#F7F5F9", corner_radius=8
             )
@@ -1094,6 +1112,52 @@ def show_enrollment_status_page():
                 font=("Arial", 12), text_color="#555555",
                 justify="left", anchor="w"
             ).pack(anchor="w", padx=12, pady=(0, 8))
+
+
+def show_released_eaf_page():
+    _hide_student_pages()
+    for widget in EAFFrame.winfo_children():
+        widget.destroy()
+    EAFFrame.pack(fill="both", expand=True)
+
+    customtkinter.CTkLabel(
+        EAFFrame, text="My Released EAF / Registration Form",
+        font=("Arial", 25, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(10, 8))
+
+    ok, data = get_student_released_eaf(user_id)
+    if not ok:
+        customtkinter.CTkLabel(
+            EAFFrame, text=str(data), font=("Arial", 14),
+            text_color="#B00020", wraplength=850
+        ).pack(anchor="w", pady=8)
+        return
+    if not data:
+        customtkinter.CTkLabel(
+            EAFFrame,
+            text="Your EAF has not been released yet. It will appear here after the Registrar releases your assessment.",
+            font=("Arial", 14), text_color="#777777",
+            wraplength=850, justify="left"
+        ).pack(anchor="w", pady=8)
+        return
+
+    enrollment = data["enrollment"]
+    summary = (
+        f"EAF Number: {data['eaf_number']}\\n"
+        f"School Year: {enrollment[5]}  |  Semester: {enrollment[6]}\\n"
+        f"Enrollment Status: {enrollment[7]}\\n"
+        f"Total Subjects: {len(data['subjects'])}  |  Fee Items: {len(data['fee_items'])}"
+    )
+    customtkinter.CTkLabel(
+        EAFFrame, text=summary, font=("Arial", 15),
+        text_color="#352447", justify="left", anchor="w"
+    ).pack(anchor="w", pady=10)
+    create_styled_button(
+        EAFFrame, text="OPEN / PRINT EAF",
+        height=42, fg_color="#E5BD20", hover_color="#CDA719",
+        text_color="#111111",
+        command=lambda: open_eaf_print_preview(data)
+    ).pack(anchor="w", pady=12)
 
 
 # Show Dashboard Page
@@ -1184,6 +1248,7 @@ def show_profile_page():
 # Button Commands
 EnrollmentButton.configure(command=show_enrollment_page)
 StatusButton.configure(command=show_enrollment_status_page)
+EAFButton.configure(command=show_released_eaf_page)
 DashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
 CurriculumButton.configure(command=show_curriculum_page)
