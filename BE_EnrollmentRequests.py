@@ -528,20 +528,24 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+        role = cursor.fetchone()
+        if not role:
+            return False, "User account not found."
+
         cursor.execute("""
-            SELECT u.role, st.program
-            FROM users u
-            JOIN students st ON st.user_id = u.user_id
-            JOIN enrollment_requests er
-              ON er.student_record_id = st.student_record_id
-            WHERE u.user_id = ? AND er.request_id = ?
-        """, (user_id, request_id))
-        access = cursor.fetchone()
-        if not access:
+            SELECT st.program
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            WHERE er.request_id = ?
+        """, (request_id,))
+        request = cursor.fetchone()
+        if not request:
             return False, "Enrollment request not found."
-        if access[0] in ("Admin", "Registrar"):
+
+        if role[0] in ("Admin", "Registrar"):
             pass
-        elif access[0] == "Program Chair":
+        elif role[0] == "Program Chair":
             cursor.execute("""
                 SELECT p.program_code
                 FROM program_chairs pc
@@ -549,10 +553,11 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
                 WHERE pc.user_id = ?
             """, (user_id,))
             assigned = cursor.fetchone()
-            if not assigned or assigned[0].strip().upper() != access[1].strip().upper():
+            if not assigned or assigned[0].strip().upper() != request[0].strip().upper():
                 return False, "Access denied. This student is outside your assigned program."
         else:
             return False, "Access denied."
+
         cursor.execute("""
             SELECT request_subject_id, subject_code, subject_title,
                    student_reported_instructor, previous_grade,
@@ -569,7 +574,6 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         return False, f"Database error: {error}"
     finally:
         connection.close()
-
 
 def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
     """Save every previous-subject grade as unreleased in one transaction."""
