@@ -455,7 +455,7 @@ def open_enrollment_records_window():
     render_records()
 
 
-def get_program_students_for_selection(program_code):
+def get_program_students_for_selection(program_code, academic_period_id):
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -468,11 +468,15 @@ def get_program_students_for_selection(program_code):
                 s.year_level
             FROM students s
             JOIN users u ON s.user_id = u.user_id
+            JOIN enrollment_requests er
+                ON er.student_record_id = s.student_record_id
+               AND er.academic_period_id = ?
+               AND er.status = 'Verified'
             WHERE u.role = 'Student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
-        """, (program_code,))
+        """, (academic_period_id, program_code))
         return cursor.fetchall()
     finally:
         connection.close()
@@ -519,21 +523,23 @@ def open_subject_selection_window():
         save_student_enrollment
     )
 
-    students = get_program_students_for_selection(program_code)
     periods = get_academic_periods()
-
-    if not students:
-        messagebox.showinfo(
-            "Subject Selection",
-            "No students found under your assigned program.",
-            parent=app
-        )
-        return
 
     if not periods:
         messagebox.showerror(
             "Subject Selection",
             "No academic period is available. Please set up an academic period first.",
+            parent=app
+        )
+        return
+
+    students = get_program_students_for_selection(
+        program_code, periods[0][0]
+    )
+    if not students:
+        messagebox.showinfo(
+            "Subject Selection",
+            "No students with Registrar-verified enrollment requests were found for the latest academic period.",
             parent=app
         )
         return
