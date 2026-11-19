@@ -247,6 +247,20 @@ def save_student_enrollment(
         if cursor.fetchone() is None:
             return False, "Academic period not found!"
 
+        # Only students with a Registrar-verified request may be assigned subjects.
+        cursor.execute("""
+            SELECT request_id
+            FROM enrollment_requests
+            WHERE student_record_id = ?
+              AND academic_period_id = ?
+              AND status = 'Verified'
+        """, (student_record_id, academic_period_id))
+        request = cursor.fetchone()
+        if request is None:
+            return False, (
+                "This student has no verified enrollment request for the selected period."
+            )
+
         # Prevent duplicate enrollment
         cursor.execute("""
             SELECT enrollment_id
@@ -313,6 +327,11 @@ def save_student_enrollment(
                 "For Assessment"
             ))
 
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Subjects Assigned'
+            WHERE request_id = ? AND status = 'Verified'
+        """, (request[0],))
         connection.commit()
 
         return True, {
