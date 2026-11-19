@@ -8,6 +8,7 @@ import sqlite3
 from decimal import Decimal, InvalidOperation
 
 from DB_login import connect_db
+from BE_EnrollmentRequests import _ensure_request_tables
 
 
 FEE_CATEGORIES = (
@@ -229,7 +230,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
                 SET upon_enrollment = ?, balance_payable = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE assessment_id = ? AND status = 'Draft'
-            """, (float(upon), float(sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))), assessment_id))
+            """, (float(upon), float(max(Decimal("0"), sum((Decimal(str(row[2])) for row in prepared), Decimal("0")) - upon)), assessment_id))
             cursor.execute("""
                 DELETE FROM enrollment_assessment_items
                 WHERE assessment_id = ?
@@ -241,7 +242,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
                 VALUES (?, ?, ?, ?)
             """, (
                 enrollment_id, float(upon),
-                float(sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))),
+                float(max(Decimal("0"), sum((Decimal(str(row[2])) for row in prepared), Decimal("0")) - upon)),
                 user_id
             ))
             assessment_id = cursor.lastrowid
@@ -277,6 +278,7 @@ def release_eaf(user_id, enrollment_id):
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
+        _ensure_request_tables(cursor)
         if not _authorized_registrar(cursor, user_id):
             return False, "Access denied."
         cursor.execute("""
@@ -324,16 +326,6 @@ def release_eaf(user_id, enrollment_id):
               AND status IN ('Subjects Assigned', 'Program Chair Verified',
                              'Previous Grades Encoded')
         """, (student_record_id, period_id))
-        cursor.execute("""
-            UPDATE enrollment_request_subjects
-            SET previous_grade = previous_grade
-            WHERE request_id IN (
-                SELECT request_id FROM enrollment_requests
-                WHERE student_record_id = ? AND academic_period_id = ?
-            )
-              AND previous_grade IS NOT NULL
-        """, (student_record_id, period_id))
-
         connection.commit()
         return True, {
             "status": "Enrolled",
