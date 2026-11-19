@@ -6,7 +6,10 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
-from FE_registrar_dashboard import (\n    build_previous_grade_queue_page,\n    build_eaf_processing_page,\n)
+from FE_registrar_dashboard import (
+    build_previous_grade_queue_page,
+    build_eaf_processing_page,
+)
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
