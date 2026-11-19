@@ -6,10 +6,7 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
-from FE_registrar_dashboard import (
-    build_grade_management_page,
-    build_previous_grade_queue_page,
-)
+from FE_registrar_dashboard import build_previous_grade_queue_page
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
@@ -1539,11 +1536,6 @@ def show_enrollment_requests_page():
     refresh_requests()
 
 
-def show_grade_management_page():
-    """Display Grade Management inside the shared management dashboard."""
-    build_grade_management_page(MainContent, MANAGEMENT_USER_ID)
-
-
 def show_previous_grade_queue_page():
     """Display the previous academic grades queue inside the shared dashboard."""
     build_previous_grade_queue_page(MainContent, MANAGEMENT_USER_ID)
@@ -1689,25 +1681,6 @@ ProgramChairAccountsButton = create_styled_button(
 )
 ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
 
-GradeManagementButton = create_styled_button(
-    master=Sidebar,
-    text="Grade Management",
-    font=("Arial", 13),
-    height=40,
-    corner_radius=8,
-    fg_color="transparent",
-    hover_color="#503B65",
-    text_color="white",
-    command=show_grade_management_page
-)
-
-GradeManagementButton.pack(
-    padx=15,
-    pady=8,
-    fill="x"
-)
-
-
 PreviousGradesQueueButton = create_styled_button(
     master=Sidebar,
     text="Previous Grades Queue",
@@ -1754,9 +1727,6 @@ if not IS_ADMIN:
     ):
         admin_only_button.pack_forget()
 
-GradeManagementButton.configure(
-    command=show_grade_management_page
-)
 
 show_dashboard_page()
 
