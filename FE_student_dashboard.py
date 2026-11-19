@@ -803,6 +803,258 @@ def open_printable_curriculum_window():
     close_button.pack(pady=(5, 15))
 
 
+
+# Enrollment Request Pages
+from BE_EnrollmentRequests import (
+    get_student_enrollment_context,
+    submit_student_enrollment_request,
+    get_student_enrollment_request_status,
+)
+
+EnrollmentFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
+EnrollmentStatusFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
+
+
+def _hide_student_pages():
+    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame):
+        frame.pack_forget()
+    WelcomeLabel.pack_forget()
+    SubtitleLabel.pack_forget()
+    CardsFrame.pack_forget()
+
+
+def show_enrollment_page():
+    _hide_student_pages()
+    for widget in EnrollmentFrame.winfo_children():
+        widget.destroy()
+    EnrollmentFrame.pack(fill="both", expand=True)
+
+    customtkinter.CTkLabel(
+        EnrollmentFrame, text="Apply for Enrollment",
+        font=("Arial", 26, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(10, 5))
+    customtkinter.CTkLabel(
+        EnrollmentFrame,
+        text="Provide your previous-subject information for Registrar verification.",
+        font=("Arial", 14), text_color="#777777"
+    ).pack(anchor="w", pady=(0, 16))
+
+    ok, context = get_student_enrollment_context(user_id)
+    if not ok:
+        customtkinter.CTkLabel(
+            EnrollmentFrame, text=str(context),
+            font=("Arial", 14), text_color="#B00020"
+        ).pack(anchor="w", pady=12)
+        return
+
+    current_period = context["current_period"]
+    previous_period = context["previous_period"]
+    existing = context["existing_request"]
+    customtkinter.CTkLabel(
+        EnrollmentFrame,
+        text=f"Current Academic Period: {current_period[1]} - {current_period[2]}",
+        font=("Arial", 15, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(0, 12))
+
+    if existing and existing[2] != "For Correction":
+        customtkinter.CTkLabel(
+            EnrollmentFrame,
+            text=f"You already submitted a request. Current status: {existing[2]}",
+            font=("Arial", 14, "bold"), text_color="#287A45"
+        ).pack(anchor="w", pady=12)
+        customtkinter.CTkLabel(
+            EnrollmentFrame,
+            text="Please check Enrollment Status for Registrar feedback.",
+            font=("Arial", 13), text_color="#777777"
+        ).pack(anchor="w")
+        return
+
+    customtkinter.CTkLabel(
+        EnrollmentFrame, text="Student Classification",
+        font=("Arial", 14, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(0, 5))
+    type_menu = customtkinter.CTkOptionMenu(
+        EnrollmentFrame,
+        values=["Regular", "Irregular", "Transferee"],
+        width=240, height=38,
+        fg_color="#352447", button_color="#59436F"
+    )
+    type_menu.pack(anchor="w", pady=(0, 12))
+
+    if previous_period:
+        previous_label = (
+            f"Previous Period: {previous_period[1]} - {previous_period[2]}"
+        )
+    else:
+        previous_label = "No previous academic period is recorded."
+    customtkinter.CTkLabel(
+        EnrollmentFrame, text=previous_label,
+        font=("Arial", 13), text_color="#777777"
+    ).pack(anchor="w", pady=(0, 10))
+
+    rows_frame = customtkinter.CTkScrollableFrame(
+        EnrollmentFrame, fg_color="#FFFFFF", height=300, corner_radius=10
+    )
+    rows_frame.pack(fill="both", expand=True, pady=(0, 12))
+    manual_rows = []
+
+    def render_subject_fields(*_args):
+        for child in rows_frame.winfo_children():
+            child.destroy()
+        manual_rows.clear()
+        selected_type = type_menu.get()
+        if selected_type in ("Regular", "Irregular"):
+            prior = context["previous_subjects"]
+            if not prior:
+                customtkinter.CTkLabel(
+                    rows_frame,
+                    text="No previous subject records found. Please contact the Registrar for manual verification.",
+                    font=("Arial", 13), text_color="#B00020",
+                    wraplength=650
+                ).pack(anchor="w", padx=12, pady=15)
+                return
+            for subject in prior:
+                line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
+                line.pack(fill="x", padx=10, pady=7)
+                customtkinter.CTkLabel(
+                    line,
+                    text=f"{subject[1]} - {subject[2]}",
+                    font=("Arial", 13, "bold"), text_color="#352447",
+                    anchor="w", wraplength=360
+                ).pack(side="left", fill="x", expand=True, padx=(0, 10))
+                instructor = customtkinter.CTkEntry(
+                    line, placeholder_text="Previous instructor name",
+                    width=240, height=36
+                )
+                instructor.pack(side="right")
+                manual_rows.append({
+                    "previous_student_subject_id": subject[0],
+                    "instructor_widget": instructor
+                })
+        else:
+            customtkinter.CTkLabel(
+                rows_frame,
+                text="Enter the subjects you previously took. Instructor names are not required for transferees.",
+                font=("Arial", 13), text_color="#6B587D",
+                wraplength=650
+            ).pack(anchor="w", padx=10, pady=(10, 5))
+            add_manual_subject_row()
+
+    def add_manual_subject_row():
+        line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
+        line.pack(fill="x", padx=10, pady=6)
+        code_entry = customtkinter.CTkEntry(
+            line, placeholder_text="Subject code", width=150, height=36
+        )
+        code_entry.pack(side="left", padx=(0, 8))
+        title_entry = customtkinter.CTkEntry(
+            line, placeholder_text="Previous subject title", height=36
+        )
+        title_entry.pack(side="left", fill="x", expand=True)
+        manual_rows.append({
+            "subject_code_widget": code_entry,
+            "subject_title_widget": title_entry
+        })
+
+    type_menu.configure(command=render_subject_fields)
+    render_subject_fields()
+
+    if type_menu.get() == "Transferee":
+        add_subject_button = create_styled_button(
+            EnrollmentFrame, text="Add Previous Subject", height=34,
+            fg_color="#352447", hover_color="#49365F",
+            command=add_manual_subject_row
+        )
+        add_subject_button.pack(anchor="w", pady=(0, 10))
+    else:
+        add_subject_button = None
+
+    def submit_request():
+        selected_type = type_menu.get()
+        entries = []
+        if selected_type in ("Regular", "Irregular"):
+            for row in manual_rows:
+                entries.append({
+                    "previous_student_subject_id": row["previous_student_subject_id"],
+                    "instructor": row["instructor_widget"].get().strip()
+                })
+        else:
+            for row in manual_rows:
+                entries.append({
+                    "subject_code": row["subject_code_widget"].get().strip(),
+                    "subject_title": row["subject_title_widget"].get().strip()
+                })
+        confirmed = messagebox.askyesno(
+            "Confirm Enrollment Request",
+            "Submit your previous-subject details for Registrar verification?",
+            parent=studentDashboard
+        )
+        if not confirmed:
+            return
+        success, result = submit_student_enrollment_request(
+            user_id, selected_type, entries
+        )
+        if not success:
+            messagebox.showerror("Unable to Submit", str(result), parent=studentDashboard)
+            return
+        messagebox.showinfo(
+            "Request Submitted",
+            f"Enrollment request #{result['request_id']} submitted.\nStatus: Pending Verification",
+            parent=studentDashboard
+        )
+        show_enrollment_status_page()
+
+    submit_button = create_styled_button(
+        EnrollmentFrame, text="SUBMIT ENROLLMENT REQUEST",
+        height=42, fg_color="#E5BD20", hover_color="#CDA719",
+        text_color="#111111", command=submit_request
+    )
+    submit_button.pack(anchor="e", pady=(0, 10))
+
+
+def show_enrollment_status_page():
+    _hide_student_pages()
+    for widget in EnrollmentStatusFrame.winfo_children():
+        widget.destroy()
+    EnrollmentStatusFrame.pack(fill="both", expand=True)
+    customtkinter.CTkLabel(
+        EnrollmentStatusFrame, text="Enrollment Status",
+        font=("Arial", 26, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(10, 18))
+
+    status = get_student_enrollment_request_status(user_id)
+    if not status:
+        status_text = "No enrollment request submitted for the current academic period."
+        details = ""
+    else:
+        status_text = f"Status: {status[2]}"
+        details = (
+            f"Classification: {status[1]}\n"
+            f"Academic Period: {status[6]} - {status[7]}\n"
+            f"Submitted: {status[3] or '—'}\n"
+            f"Last Reviewed: {status[4] or '—'}\n"
+            f"Registrar Notes: {status[5] or 'None'}"
+        )
+    status_card = customtkinter.CTkFrame(
+        EnrollmentStatusFrame, fg_color="#FFFFFF",
+        corner_radius=12, border_width=1, border_color="#E5BD20"
+    )
+    status_card.pack(fill="x", pady=8)
+    customtkinter.CTkLabel(
+        status_card, text=status_text,
+        font=("Arial", 19, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=20, pady=(18, 10))
+    customtkinter.CTkLabel(
+        status_card, text=details,
+        font=("Arial", 14), text_color="#555555",
+        justify="left", anchor="w"
+    ).pack(anchor="w", padx=20, pady=(0, 18))
+
+
 # Show Dashboard Page
 def show_dashboard_page():
 
@@ -886,7 +1138,7 @@ def show_profile_page():
 
 
 # Button Commands
-DashboardButton.configure(command=show_dashboard_page)
+EnrollmentButton.configure(command=show_enrollment_page)\nStatusButton.configure(command=show_enrollment_status_page)\nDashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
 CurriculumButton.configure(command=show_curriculum_page)
 
