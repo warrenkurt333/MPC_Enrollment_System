@@ -456,10 +456,13 @@ def open_enrollment_records_window():
 
 
 def get_program_students_for_selection(program_code, academic_period_id):
+    from BE_EnrollmentRequests import _ensure_request_tables
+
     connection = connect_db()
     cursor = connection.cursor()
 
     try:
+        _ensure_request_tables(cursor)
         cursor.execute("""
             SELECT
                 s.student_record_id,
