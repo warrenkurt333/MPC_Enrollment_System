@@ -83,7 +83,7 @@ def build_grade_management_page(parent, registrar_user_id):
     period_row = ctk.CTkFrame(middle_panel, fg_color="transparent")
     period_row.pack(fill="x", padx=14, pady=(0, 8))
     ctk.CTkLabel(period_row, text="Academic Period", font=("Arial", 14, "bold"), text_color=DARK).pack(anchor="w", pady=(0, 4))
-    period_menu = ctk.CTkOptionMenu(period_row, values=["No academic periods"], command=lambda choice: load_subjects(), fg_color=PURPLE, button_color=PURPLE, button_hover_color="#352447", height=38, font=("Arial", 13))
+    period_menu = ctk.CTkOptionMenu(period_row, values=["No academic periods"], command=lambda choice: (selected_student.update({"record": None}), load_subjects(), refresh_students()), fg_color=PURPLE, button_color=PURPLE, button_hover_color="#352447", height=38, font=("Arial", 13))
     period_menu.pack(fill="x")
     subject_search_entry = ctk.CTkEntry(middle_panel, placeholder_text="Search subject code or title", height=40, corner_radius=8, font=("Arial", 13))
     subject_search_entry.pack(fill="x", padx=14, pady=(2, 8))
@@ -149,7 +149,7 @@ def build_grade_management_page(parent, registrar_user_id):
         for widget in student_list_frame.winfo_children():
             widget.destroy()
         student_buttons = []
-        students = get_registrar_students(search_entry.get())
+        students = get_registrar_students(search_entry.get(), current_period_id())
         sort_choice = student_sort_menu.get()
         if sort_choice == "Name A–Z":
             students.sort(key=lambda item: str(item[2]).casefold())
@@ -453,8 +453,8 @@ def build_grade_management_page(parent, registrar_user_id):
     
     search_entry.bind("<KeyRelease>", lambda event: refresh_students())
     subject_search_entry.bind("<KeyRelease>", lambda event: load_subjects())
-    refresh_students()
     load_periods()
+    refresh_students()
     clear_subjects()
     
 
