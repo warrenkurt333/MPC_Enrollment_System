@@ -10,6 +10,13 @@ from BE_EnrollmentRequests import (
     get_enrollment_request_grade_subjects,
     save_previous_subject_grades,
 )
+from BE_EAF import (
+    FEE_CATEGORIES,
+    get_registrar_eaf_queue,
+    get_eaf_details,
+    save_eaf_draft,
+    release_eaf,
+)
 
 ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
@@ -198,3 +205,278 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def build_eaf_processing_page(parent, registrar_user_id):
+    """Render manual EAF assessment and controlled release for Registrar/Admin."""
+    for child in parent.winfo_children():
+        child.destroy()
+
+    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page.pack(fill="both", expand=True)
+    ctk.CTkLabel(
+        page, text="EAF / REGISTRATION FORM PROCESSING",
+        font=("Arial", 25, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=24, pady=(22, 4))
+    ctk.CTkLabel(
+        page,
+        text="Review assigned subjects, enter the school's fees manually, save the assessment, then release the EAF to confirm enrollment.",
+        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+    ).pack(anchor="w", padx=24, pady=(0, 14))
+
+    body = ctk.CTkFrame(page, fg_color="transparent")
+    body.pack(fill="both", expand=True, padx=18, pady=(0, 18))
+    body.grid_columnconfigure(0, weight=2, uniform="eaf")
+    body.grid_columnconfigure(1, weight=5, uniform="eaf")
+    body.grid_rowconfigure(0, weight=1)
+
+    queue_panel = ctk.CTkFrame(body, fg_color=WHITE, corner_radius=12)
+    queue_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+    detail_panel = ctk.CTkFrame(body, fg_color=WHITE, corner_radius=12)
+    detail_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+
+    ctk.CTkLabel(
+        queue_panel, text="FOR EAF ASSESSMENT",
+        font=("Arial", 17, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=14, pady=(16, 8))
+    queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color="#F7F5F9")
+    queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+    detail_scroll = ctk.CTkScrollableFrame(detail_panel, fg_color="transparent")
+    detail_scroll.pack(fill="both", expand=True, padx=12, pady=10)
+    selected = {"enrollment_id": None, "released": False}
+    fee_entries = {}
+    upon_entry = None
+    total_label = None
+    balance_label = None
+    save_button = None
+    release_button = None
+
+    def update_totals(*_):
+        total = 0.0
+        for fields in fee_entries.values():
+            try:
+                total += float(fields["amount"].get().strip() or "0")
+            except ValueError:
+                pass
+        try:
+            upon = float(upon_entry.get().strip() or "0") if upon_entry else 0.0
+        except ValueError:
+            upon = 0.0
+        balance = max(0.0, total - upon)
+        if total_label:
+            total_label.configure(text=f"Total Assessment: ₱{total:,.2f}")
+        if balance_label:
+            balance_label.configure(text=f"Balance Payable: ₱{balance:,.2f}")
+
+    def load_eaf(enrollment_id):
+        nonlocal upon_entry, total_label, balance_label, save_button, release_button
+        selected["enrollment_id"] = enrollment_id
+        selected["released"] = False
+        ok, data = get_eaf_details(registrar_user_id, enrollment_id)
+        if not ok:
+            messagebox.showerror("Unable to Load EAF", str(data))
+            return
+
+        for child in detail_scroll.winfo_children():
+            child.destroy()
+        fee_entries.clear()
+        enrollment = data["enrollment"]
+        eaf_status = enrollment[11] or "Not Started"
+        selected["released"] = eaf_status == "Released"
+
+        ctk.CTkLabel(
+            detail_scroll,
+            text=f"{enrollment[3]}  |  Student ID: {enrollment[2]}",
+            font=("Arial", 19, "bold"), text_color=PURPLE
+        ).pack(anchor="w", pady=(4, 2))
+        ctk.CTkLabel(
+            detail_scroll,
+            text=f"{enrollment[4]} | Year {enrollment[5]} | {enrollment[6]} - {enrollment[7]}",
+            font=("Arial", 13), text_color=MUTED
+        ).pack(anchor="w", pady=(0, 3))
+        ctk.CTkLabel(
+            detail_scroll,
+            text=f"Enrollment #{enrollment_id}  |  EAF: {data['eaf_number']}  |  Status: {eaf_status}",
+            font=("Arial", 12, "bold"), text_color=PURPLE
+        ).pack(anchor="w", pady=(0, 12))
+
+        ctk.CTkLabel(
+            detail_scroll, text="ASSIGNED SUBJECTS",
+            font=("Arial", 15, "bold"), text_color=PURPLE
+        ).pack(anchor="w", pady=(0, 6))
+        subject_frame = ctk.CTkFrame(detail_scroll, fg_color="#F7F5F9", corner_radius=8)
+        subject_frame.pack(fill="x", pady=(0, 14))
+        if data["subjects"]:
+            for subject in data["subjects"]:
+                ctk.CTkLabel(
+                    subject_frame,
+                    text=f"{subject[1]}  |  {subject[2]}  |  {subject[3]} unit(s)  |  {subject[4]}",
+                    font=("Arial", 12), text_color=DARK, anchor="w",
+                    wraplength=720, justify="left"
+                ).pack(fill="x", padx=10, pady=5)
+        else:
+            ctk.CTkLabel(
+                subject_frame, text="No assigned subjects found.",
+                text_color="#A33A3A"
+            ).pack(anchor="w", padx=10, pady=8)
+
+        ctk.CTkLabel(
+            detail_scroll, text="ASSESSMENT OF FEES",
+            font=("Arial", 15, "bold"), text_color=PURPLE
+        ).pack(anchor="w", pady=(0, 6))
+        fee_frame = ctk.CTkFrame(detail_scroll, fg_color="#F7F5F9", corner_radius=8)
+        fee_frame.pack(fill="x", pady=(0, 12))
+        for category in FEE_CATEGORIES:
+            row = ctk.CTkFrame(fee_frame, fg_color="transparent")
+            row.pack(fill="x", padx=8, pady=5)
+            ctk.CTkLabel(
+                row, text=category, width=155, anchor="w",
+                font=("Arial", 12, "bold"), text_color=DARK
+            ).pack(side="left", padx=(4, 8))
+            description = ctk.CTkEntry(
+                row, placeholder_text="Description", width=210, height=34
+            )
+            description.pack(side="left", padx=4, fill="x", expand=True)
+            amount = ctk.CTkEntry(
+                row, placeholder_text="Amount", width=125, height=34
+            )
+            amount.pack(side="left", padx=4)
+            amount.bind("<KeyRelease>", update_totals)
+            fee_entries[category] = {
+                "description": description,
+                "amount": amount,
+            }
+
+        for item in data["fee_items"]:
+            fields = fee_entries.get(item[1])
+            if fields:
+                fields["description"].insert(0, item[2])
+                fields["amount"].insert(0, f"{float(item[3]):.2f}")
+
+        upon_frame = ctk.CTkFrame(detail_scroll, fg_color="transparent")
+        upon_frame.pack(fill="x", pady=(0, 8))
+        ctk.CTkLabel(
+            upon_frame, text="Upon Enrollment (₱)",
+            font=("Arial", 12, "bold"), text_color=DARK
+        ).pack(side="left", padx=(4, 8))
+        upon_entry = ctk.CTkEntry(upon_frame, width=150, height=34)
+        upon_entry.pack(side="left")
+        upon_entry.insert(0, f"{float(enrollment[12] or 0):.2f}")
+        upon_entry.bind("<KeyRelease>", update_totals)
+
+        total_label = ctk.CTkLabel(
+            detail_scroll, text="Total Assessment: ₱0.00",
+            font=("Arial", 16, "bold"), text_color=PURPLE
+        )
+        total_label.pack(anchor="e", pady=(2, 3))
+        balance_label = ctk.CTkLabel(
+            detail_scroll, text="Balance Payable: ₱0.00",
+            font=("Arial", 14, "bold"), text_color=DARK
+        )
+        balance_label.pack(anchor="e", pady=(0, 12))
+        update_totals()
+
+        actions = ctk.CTkFrame(detail_scroll, fg_color="transparent")
+        actions.pack(fill="x", pady=(4, 14))
+        save_button = create_styled_button(
+            actions, text="SAVE AS DRAFT", width=170, height=40,
+            fg_color=GOLD, hover_color="#D4AC18", text_color=DARK,
+            state="disabled" if selected["released"] else "normal"
+        )
+        save_button.pack(side="left", padx=(0, 8))
+        release_button = create_styled_button(
+            actions, text="RELEASE EAF / CONFIRM ENROLLMENT",
+            width=280, height=40, fg_color=PURPLE,
+            hover_color="#59436F", text_color=WHITE,
+            state="disabled" if selected["released"] else "normal"
+        )
+        release_button.pack(side="left")
+
+        def save_draft():
+            items = []
+            for category, fields in fee_entries.items():
+                amount_text = fields["amount"].get().strip()
+                description_text = fields["description"].get().strip()
+                if amount_text or description_text:
+                    items.append({
+                        "category": category,
+                        "description": description_text or category,
+                        "amount": amount_text or "0",
+                    })
+            ok, result = save_eaf_draft(
+                registrar_user_id, enrollment_id, items,
+                upon_entry.get().strip() or "0"
+            )
+            if not ok:
+                messagebox.showerror("Unable to Save EAF", str(result))
+                return
+            messagebox.showinfo(
+                "EAF Draft Saved",
+                f"{result['eaf_number']} saved as Draft.\n"
+                f"Total Assessment: ₱{result['total_assessment']:,.2f}\n"
+                f"Balance Payable: ₱{result['balance_payable']:,.2f}"
+            )
+            refresh_queue()
+            load_eaf(enrollment_id)
+
+        def release_assessment():
+            if not messagebox.askyesno(
+                "Release EAF",
+                "Release this EAF to the student?\n\n"
+                "This will officially mark the student ENROLLED and release "
+                "their verified previous grades. This action cannot be undone "
+                "from this screen."
+            ):
+                return
+            ok, result = release_eaf(registrar_user_id, enrollment_id)
+            if not ok:
+                messagebox.showerror("Unable to Release EAF", str(result))
+                return
+            messagebox.showinfo(
+                "EAF Released",
+                f"{result['eaf_number']} released successfully.\n"
+                "Enrollment status is now ENROLLED."
+            )
+            refresh_queue()
+            load_eaf(enrollment_id)
+
+        save_button.configure(command=save_draft)
+        release_button.configure(command=release_assessment)
+
+    def refresh_queue():
+        for child in queue_list.winfo_children():
+            child.destroy()
+        ok, rows = get_registrar_eaf_queue(registrar_user_id)
+        if not ok:
+            ctk.CTkLabel(
+                queue_list, text=str(rows), text_color="#A33A3A",
+                wraplength=260
+            ).pack(padx=10, pady=10)
+            return
+        if not rows:
+            ctk.CTkLabel(
+                queue_list, text="No enrollments are waiting for EAF assessment.",
+                text_color=MUTED, wraplength=250, justify="left"
+            ).pack(padx=10, pady=14)
+            return
+        for row in rows:
+            card = ctk.CTkFrame(queue_list, fg_color=WHITE, corner_radius=8)
+            card.pack(fill="x", padx=5, pady=5)
+            ctk.CTkLabel(
+                card, text=f"{row[2]}  |  {row[1]}",
+                font=("Arial", 12, "bold"), text_color=PURPLE,
+                wraplength=250, justify="left"
+            ).pack(anchor="w", padx=9, pady=(8, 3))
+            ctk.CTkLabel(
+                card, text=f"{row[3]} | {row[5]} - {row[6]}\n{row[8]} / EAF: {row[9]}",
+                font=("Arial", 11), text_color=MUTED,
+                wraplength=250, justify="left"
+            ).pack(anchor="w", padx=9, pady=(0, 5))
+            create_styled_button(
+                card, text="OPEN EAF", width=110, height=32,
+                fg_color=PURPLE, hover_color="#59436F",
+                command=lambda eid=row[0]: load_eaf(eid)
+            ).pack(anchor="e", padx=8, pady=(0, 8))
+
+    refresh_queue()
