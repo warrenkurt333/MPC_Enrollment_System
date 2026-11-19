@@ -1,0 +1,425 @@
+"""EAF / Registration Form assessment and release workflow.
+
+Fees are entered manually by authorized Registrar/Admin staff. Releasing an
+assessment marks the matching enrollment as Enrolled in the same transaction.
+"""
+
+import sqlite3
+from decimal import Decimal, InvalidOperation
+
+from DB_login import connect_db
+
+
+FEE_CATEGORIES = (
+    "Tuition Fee",
+    "Laboratory Fee",
+    "Miscellaneous Fee",
+    "Others Fee",
+)
+
+
+def _ensure_eaf_tables(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_assessments (
+            assessment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            enrollment_id INTEGER NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'Draft'
+                CHECK (status IN ('Draft', 'Released')),
+            upon_enrollment REAL NOT NULL DEFAULT 0,
+            balance_payable REAL NOT NULL DEFAULT 0,
+            created_by INTEGER NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            released_by INTEGER,
+            released_at TEXT,
+            FOREIGN KEY (enrollment_id) REFERENCES enrollments(enrollment_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (created_by) REFERENCES users(user_id),
+            FOREIGN KEY (released_by) REFERENCES users(user_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_assessment_items (
+            item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id INTEGER NOT NULL,
+            fee_category TEXT NOT NULL,
+            description TEXT NOT NULL,
+            amount REAL NOT NULL CHECK (amount >= 0),
+            display_order INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY (assessment_id)
+                REFERENCES enrollment_assessments(assessment_id)
+                ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_enrollments_status
+        ON enrollments(status, academic_period_id)
+    """)
+
+
+def _authorized_registrar(cursor, user_id):
+    cursor.execute(
+        "SELECT role FROM users WHERE user_id = ?", (user_id,)
+    )
+    row = cursor.fetchone()
+    return bool(row and row[0] in ("Admin", "Registrar"))
+
+
+def _money(value, field_name):
+    try:
+        amount = Decimal(str(value).strip() or "0")
+    except (InvalidOperation, ValueError):
+        raise ValueError(f"{field_name} must be a valid amount.")
+    if not amount.is_finite() or amount < 0:
+        raise ValueError(f"{field_name} cannot be negative.")
+    return amount.quantize(Decimal("0.01"))
+
+
+def get_registrar_eaf_queue(user_id):
+    """Return subject-assigned enrollments awaiting EAF release."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        if not _authorized_registrar(cursor, user_id):
+            return False, "Access denied. Registrar/Admin access is required."
+        cursor.execute("""
+            SELECT e.enrollment_id, st.student_id, u.full_name,
+                   st.program, st.year_level, ap.school_year, ap.semester,
+                   e.status, COALESCE(ea.status, 'Not Started') AS eaf_status
+            FROM enrollments e
+            JOIN students st ON st.student_record_id = e.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = e.academic_period_id
+            LEFT JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE e.status IN ('For Assessment', 'Enrolled')
+            ORDER BY CASE WHEN e.status = 'For Assessment' THEN 0 ELSE 1 END,
+                     e.created_at, e.enrollment_id
+        """)
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_eaf_details(user_id, enrollment_id):
+    """Return student, academic-period, assigned-subject, and fee details."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        if not _authorized_registrar(cursor, user_id):
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT e.enrollment_id, e.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level, ap.school_year,
+                   ap.semester, e.status, p.program_name,
+                   ea.assessment_id, ea.status, ea.upon_enrollment,
+                   ea.balance_payable, ea.released_at
+            FROM enrollments e
+            JOIN students st ON st.student_record_id = e.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = e.academic_period_id
+            LEFT JOIN programs p
+                ON UPPER(REPLACE(p.program_code, ' ', '')) =
+                   UPPER(REPLACE(st.program, ' ', ''))
+            LEFT JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE e.enrollment_id = ?
+        """, (enrollment_id,))
+        enrollment = cursor.fetchone()
+        if not enrollment:
+            return False, "Enrollment record not found."
+
+        cursor.execute("""
+            SELECT ss.student_subject_id, sub.subject_code,
+                   sub.subject_title, sub.units,
+                   COALESCE(ss.instructor_name, 'To be announced')
+            FROM student_subjects ss
+            JOIN curriculum_subjects cs
+                ON cs.curriculum_subject_id = ss.curriculum_subject_id
+            JOIN subjects sub ON sub.subject_id = cs.subject_id
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = (
+                SELECT academic_period_id FROM enrollments
+                WHERE enrollment_id = ?
+            )
+            ORDER BY cs.display_order, sub.subject_code
+        """, (enrollment[1], enrollment_id))
+        subjects = cursor.fetchall()
+
+        items = []
+        if enrollment[10]:
+            cursor.execute("""
+                SELECT item_id, fee_category, description, amount
+                FROM enrollment_assessment_items
+                WHERE assessment_id = ?
+                ORDER BY display_order, item_id
+            """, (enrollment[10],))
+            items = cursor.fetchall()
+
+        total = sum((Decimal(str(item[3])) for item in items), Decimal("0"))
+        connection.commit()
+        return True, {
+            "enrollment": enrollment,
+            "subjects": subjects,
+            "fee_items": items,
+            "total_assessment": total.quantize(Decimal("0.01")),
+            "eaf_number": (
+                f"MPC-EAF-{enrollment[10]:06d}" if enrollment[10] else "Assigned on save"
+            ),
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
+    """Create or update a manual fee assessment while it is still a Draft."""
+    prepared = []
+    try:
+        for index, item in enumerate(fee_items or []):
+            category = str(item.get("category", "")).strip()
+            description = str(item.get("description", "")).strip()
+            if category not in FEE_CATEGORIES:
+                raise ValueError("Choose a valid fee category for every item.")
+            if not description:
+                description = category
+            amount = _money(item.get("amount", 0), "Fee amount")
+            prepared.append((category, description, float(amount), index))
+        upon = _money(upon_enrollment, "Upon Enrollment")
+    except (ValueError, AttributeError) as error:
+        return False, str(error)
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        if not _authorized_registrar(cursor, user_id):
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT status FROM enrollments WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        enrollment = cursor.fetchone()
+        if not enrollment:
+            return False, "Enrollment record not found."
+        if enrollment[0] != "For Assessment":
+            return False, "Only enrollments marked For Assessment can be edited."
+
+        cursor.execute("""
+            SELECT assessment_id, status
+            FROM enrollment_assessments WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        existing = cursor.fetchone()
+        if existing and existing[1] == "Released":
+            return False, "This EAF has already been released and is locked."
+
+        if existing:
+            assessment_id = existing[0]
+            cursor.execute("""
+                UPDATE enrollment_assessments
+                SET upon_enrollment = ?, balance_payable = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE assessment_id = ? AND status = 'Draft'
+            """, (float(upon), float(sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))), assessment_id))
+            cursor.execute("""
+                DELETE FROM enrollment_assessment_items
+                WHERE assessment_id = ?
+            """, (assessment_id,))
+        else:
+            cursor.execute("""
+                INSERT INTO enrollment_assessments
+                    (enrollment_id, upon_enrollment, balance_payable, created_by)
+                VALUES (?, ?, ?, ?)
+            """, (
+                enrollment_id, float(upon),
+                float(sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))),
+                user_id
+            ))
+            assessment_id = cursor.lastrowid
+
+        cursor.executemany("""
+            INSERT INTO enrollment_assessment_items
+                (assessment_id, fee_category, description, amount, display_order)
+            VALUES (?, ?, ?, ?, ?)
+        """, [
+            (assessment_id, category, description, amount, order)
+            for category, description, amount, order in prepared
+        ])
+        connection.commit()
+        total = sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))
+        return True, {
+            "assessment_id": assessment_id,
+            "eaf_number": f"MPC-EAF-{assessment_id:06d}",
+            "total_assessment": total.quantize(Decimal("0.01")),
+            "upon_enrollment": upon,
+            "balance_payable": total.quantize(Decimal("0.01")),
+            "status": "Draft",
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def release_eaf(user_id, enrollment_id):
+    """Release the EAF and mark enrollment/previous grades released atomically."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        if not _authorized_registrar(cursor, user_id):
+            return False, "Access denied."
+        cursor.execute("""
+            SELECT e.student_record_id, e.academic_period_id, e.status,
+                   ea.assessment_id, ea.status
+            FROM enrollments e
+            JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE e.enrollment_id = ?
+        """, (enrollment_id,))
+        row = cursor.fetchone()
+        if not row:
+            return False, "Save the EAF assessment before releasing it."
+        student_record_id, period_id, enrollment_status, assessment_id, eaf_status = row
+        if enrollment_status != "For Assessment" or eaf_status != "Draft":
+            return False, "Only a saved Draft EAF for a For Assessment enrollment can be released."
+
+        cursor.execute("""
+            SELECT COUNT(*) FROM student_subjects
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student_record_id, period_id))
+        if cursor.fetchone()[0] == 0:
+            return False, "No assigned subjects found. Ask the Program Chair to assign subjects first."
+
+        cursor.execute("""
+            UPDATE enrollment_assessments
+            SET status = 'Released', released_by = ?,
+                released_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE assessment_id = ? AND status = 'Draft'
+        """, (user_id, assessment_id))
+        if cursor.rowcount != 1:
+            raise sqlite3.Error("EAF release could not be confirmed.")
+
+        cursor.execute("""
+            UPDATE enrollments SET status = 'Enrolled'
+            WHERE enrollment_id = ? AND status = 'For Assessment'
+        """, (enrollment_id,))
+        if cursor.rowcount != 1:
+            raise sqlite3.Error("Enrollment status could not be updated.")
+
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Grades Released'
+            WHERE student_record_id = ? AND academic_period_id = ?
+              AND status IN ('Subjects Assigned', 'Program Chair Verified',
+                             'Previous Grades Encoded')
+        """, (student_record_id, period_id))
+        cursor.execute("""
+            UPDATE enrollment_request_subjects
+            SET previous_grade = previous_grade
+            WHERE request_id IN (
+                SELECT request_id FROM enrollment_requests
+                WHERE student_record_id = ? AND academic_period_id = ?
+            )
+              AND previous_grade IS NOT NULL
+        """, (student_record_id, period_id))
+
+        connection.commit()
+        return True, {
+            "status": "Enrolled",
+            "eaf_number": f"MPC-EAF-{assessment_id:06d}",
+            "message": "EAF released. Enrollment is now Enrolled.",
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_student_released_eaf(user_id):
+    """Return the student's released EAF and its subjects/fee items, if any."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        cursor.execute("""
+            SELECT st.student_record_id
+            FROM students st JOIN users u ON u.user_id = st.user_id
+            WHERE st.user_id = ? AND u.role = 'Student'
+        """, (user_id,))
+        student = cursor.fetchone()
+        if not student:
+            return False, "Student record not found."
+        cursor.execute("""
+            SELECT e.enrollment_id
+            FROM enrollments e
+            JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE e.student_record_id = ? AND ea.status = 'Released'
+              AND e.status = 'Enrolled'
+            ORDER BY e.enrollment_id DESC LIMIT 1
+        """, (student[0],))
+        enrollment = cursor.fetchone()
+        if not enrollment:
+            connection.commit()
+            return True, None
+        enrollment_id = enrollment[0]
+        cursor.execute("""
+            SELECT e.enrollment_id, st.student_id, u.full_name, st.program,
+                   st.year_level, ap.school_year, ap.semester, e.status,
+                   p.program_name, ea.assessment_id, ea.upon_enrollment,
+                   ea.balance_payable, ea.released_at
+            FROM enrollments e
+            JOIN students st ON st.student_record_id = e.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap ON ap.academic_period_id = e.academic_period_id
+            LEFT JOIN programs p
+                ON UPPER(REPLACE(p.program_code, ' ', '')) =
+                   UPPER(REPLACE(st.program, ' ', ''))
+            JOIN enrollment_assessments ea ON ea.enrollment_id = e.enrollment_id
+            WHERE e.enrollment_id = ?
+        """, (enrollment_id,))
+        enrollment_data = cursor.fetchone()
+        cursor.execute("""
+            SELECT sub.subject_code, sub.subject_title, sub.units,
+                   COALESCE(ss.instructor_name, 'To be announced')
+            FROM student_subjects ss
+            JOIN curriculum_subjects cs ON cs.curriculum_subject_id = ss.curriculum_subject_id
+            JOIN subjects sub ON sub.subject_id = cs.subject_id
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = (
+                SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
+            )
+            ORDER BY cs.display_order, sub.subject_code
+        """, (student[0], enrollment_id))
+        subjects = cursor.fetchall()
+        cursor.execute("""
+            SELECT fee_category, description, amount
+            FROM enrollment_assessment_items
+            WHERE assessment_id = (SELECT assessment_id FROM enrollment_assessments
+                                   WHERE enrollment_id = ?)
+            ORDER BY display_order, item_id
+        """, (enrollment_id,))
+        items = cursor.fetchall()
+        connection.commit()
+        return True, {
+            "enrollment": enrollment_data,
+            "eaf_number": f"MPC-EAF-{enrollment_data[9]:06d}",
+            "subjects": subjects,
+            "fee_items": items,
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
