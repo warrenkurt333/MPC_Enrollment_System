@@ -443,6 +443,24 @@ def _ensure_grade_correction_table(cursor):
     """)
 
 
+
+def _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
+    """Check that a subject belongs to a requested and assigned enrollment."""
+    cursor.execute("""
+        SELECT 1
+        FROM student_subjects ss
+        JOIN enrollment_requests er
+          ON er.student_record_id = ss.student_record_id
+         AND er.academic_period_id = ss.academic_period_id
+        JOIN enrollments e
+          ON e.student_record_id = ss.student_record_id
+         AND e.academic_period_id = ss.academic_period_id
+        WHERE ss.student_subject_id = ?
+          AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+    """, (student_subject_id,))
+    return cursor.fetchone() is not None
+
+
 def save_and_release_student_subject_grade(
     student_subject_id,
     final_grade,
@@ -458,6 +476,8 @@ def save_and_release_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can manage grades."
+        if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
+            return False, "This subject is not part of a verified enrollment request."
 
         cursor.execute("""
             SELECT grade_id, is_released
@@ -639,6 +659,8 @@ def correct_released_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can correct grades."
+        if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
+            return False, "This subject is not part of a verified enrollment request."
 
         _ensure_grade_correction_table(cursor)
         cursor.execute("""
