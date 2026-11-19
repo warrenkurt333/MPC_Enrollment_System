@@ -1476,16 +1476,23 @@ def show_enrollment_requests_page():
 
         actions = customtkinter.CTkFrame(review_window, fg_color="transparent")
         actions.pack(fill="x", padx=20, pady=(0, 16))
-        for decision, color in (
-            ("Verified", "#287A45"),
-            ("For Correction", "#B7791F"),
-            ("Rejected", "#9B3030")
-        ):
-            create_styled_button(
-                actions, text=decision.upper(), height=38,
-                fg_color=color, hover_color=color,
-                command=lambda value=decision: apply_review(value)
-            ).pack(side="left", padx=5)
+        if request[4] in ("Pending Verification", "For Correction"):
+            for decision, color in (
+                ("Verified", "#287A45"),
+                ("For Correction", "#B7791F"),
+                ("Rejected", "#9B3030")
+            ):
+                create_styled_button(
+                    actions, text=decision.upper(), height=38,
+                    fg_color=color, hover_color=color,
+                    command=lambda value=decision: apply_review(value)
+                ).pack(side="left", padx=5)
+        else:
+            customtkinter.CTkLabel(
+                actions,
+                text="This request has already been reviewed and is read-only.",
+                font=("Arial", 13), text_color="#777777"
+            ).pack(anchor="w", padx=5, pady=8)
 
     def refresh_requests(*_args):
         for widget in request_list.winfo_children():
