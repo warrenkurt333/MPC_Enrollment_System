@@ -902,7 +902,17 @@ def show_enrollment_page():
     rows_frame.pack(fill="both", expand=True, pady=(0, 12))
     manual_rows = []
 
+    add_subject_button = create_styled_button(
+        EnrollmentFrame, text="Add Previous Subject", height=34,
+        fg_color="#352447", hover_color="#49365F",
+        command=add_manual_subject_row
+    )
+
     def render_subject_fields(*_args):
+        if type_menu.get() == "Transferee":
+            add_subject_button.pack(anchor="w", pady=(0, 10))
+        else:
+            add_subject_button.pack_forget()
         for child in rows_frame.winfo_children():
             child.destroy()
         manual_rows.clear()
@@ -962,16 +972,6 @@ def show_enrollment_page():
 
     type_menu.configure(command=render_subject_fields)
     render_subject_fields()
-
-    if type_menu.get() == "Transferee":
-        add_subject_button = create_styled_button(
-            EnrollmentFrame, text="Add Previous Subject", height=34,
-            fg_color="#352447", hover_color="#49365F",
-            command=add_manual_subject_row
-        )
-        add_subject_button.pack(anchor="w", pady=(0, 10))
-    else:
-        add_subject_button = None
 
     def submit_request():
         selected_type = type_menu.get()
@@ -1058,8 +1058,7 @@ def show_enrollment_status_page():
 # Show Dashboard Page
 def show_dashboard_page():
 
-    ProfileFrame.pack_forget()
-    CurriculumFrame.pack_forget()
+    _hide_student_pages()
 
     WelcomeLabel.pack(anchor="w", pady=(10, 5))
     SubtitleLabel.pack(anchor="w", pady=(0, 25))
@@ -1087,6 +1086,8 @@ def show_curriculum_page():
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
     ProfileFrame.pack_forget()
+    EnrollmentFrame.pack_forget()
+    EnrollmentStatusFrame.pack_forget()
 
     CurriculumFrame.pack(
         fill="both",
@@ -1118,6 +1119,8 @@ def show_profile_page():
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
     CurriculumFrame.pack_forget()
+    EnrollmentFrame.pack_forget()
+    EnrollmentStatusFrame.pack_forget()
 
     ProfileFrame.pack(fill="both", expand=True)
 
@@ -1138,7 +1141,9 @@ def show_profile_page():
 
 
 # Button Commands
-EnrollmentButton.configure(command=show_enrollment_page)\nStatusButton.configure(command=show_enrollment_status_page)\nDashboardButton.configure(command=show_dashboard_page)
+EnrollmentButton.configure(command=show_enrollment_page)
+StatusButton.configure(command=show_enrollment_status_page)
+DashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
 CurriculumButton.configure(command=show_curriculum_page)
 
