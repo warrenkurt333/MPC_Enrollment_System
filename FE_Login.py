@@ -24,7 +24,7 @@ def handle_login():
     user_data = result
     role = user_data["role"]
 
-    if role == "Admin":
+    if role in ("Admin", "Registrar"):
         dashboard_file = "FE_admin_dashboard.py"
 
     elif role == "Student":
