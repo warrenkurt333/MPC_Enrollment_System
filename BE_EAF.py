@@ -326,6 +326,16 @@ def release_eaf(user_id, enrollment_id):
               AND status IN ('Subjects Assigned', 'Program Chair Verified',
                              'Previous Grades Encoded')
         """, (student_record_id, period_id))
+        cursor.execute("""
+            UPDATE enrollment_request_subjects
+            SET previous_grade_released = 1
+            WHERE request_id IN (
+                SELECT request_id FROM enrollment_requests
+                WHERE student_record_id = ? AND academic_period_id = ?
+                  AND status = 'Grades Released'
+            )
+              AND previous_grade IS NOT NULL
+        """, (student_record_id, period_id))
         connection.commit()
         return True, {
             "status": "Enrolled",
