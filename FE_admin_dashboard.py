@@ -22,7 +22,11 @@ from BE_Dashboard import (
 
 from BE_UserManagement import (
     get_program_chair_accounts,
-    reset_program_chair_password
+    reset_program_chair_password,
+    get_management_user_role,
+    get_staff_programs,
+    get_staff_accounts,
+    create_staff_account
 )
 
 from tkinter import messagebox
@@ -36,16 +40,22 @@ customtkinter.set_default_color_theme("blue")
 mainDashboard = customtkinter.CTk()
 
 if len(sys.argv) < 2:
-    raise SystemExit("Admin login session is required.")
+    raise SystemExit("Management login session is required.")
 
 try:
-    ADMIN_USER_ID = int(sys.argv[1])
+    MANAGEMENT_USER_ID = int(sys.argv[1])
 except ValueError:
-    raise SystemExit("Invalid Admin login session.")
+    raise SystemExit("Invalid management login session.")
+
+role_ok, CURRENT_ROLE = get_management_user_role(MANAGEMENT_USER_ID)
+if not role_ok:
+    raise SystemExit(CURRENT_ROLE)
+
+IS_ADMIN = CURRENT_ROLE == "Admin"
 
 
 
-mainDashboard.title("MPC Enrollment System")
+mainDashboard.title(f"MPC Enrollment System - {CURRENT_ROLE}")
 mainDashboard.geometry("1600x900")
 mainDashboard.minsize(1450, 780)
 mainDashboard.configure(fg_color="#402D5A")
@@ -951,7 +961,7 @@ def show_students_page():
 
 
 def open_program_chair_password_reset():
-    success, chairs = get_program_chair_accounts(ADMIN_USER_ID)
+    success, chairs = get_program_chair_accounts(MANAGEMENT_USER_ID)
 
     if not success:
         messagebox.showerror("Access Denied", chairs)
@@ -1049,7 +1059,7 @@ def open_program_chair_password_reset():
 
         chair_user_id = chair_options[ChairMenu.get()]
         success, message = reset_program_chair_password(
-            ADMIN_USER_ID,
+            MANAGEMENT_USER_ID,
             chair_user_id,
             new_password
         )
@@ -1072,9 +1082,177 @@ def open_program_chair_password_reset():
     ).pack(pady=20)
 
 
+def show_staff_accounts_page():
+    """Admin-only page for creating and reviewing Registrar/Program Chair accounts."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can manage staff accounts.")
+        return
+
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    customtkinter.CTkLabel(
+        MainContent, text="Staff Account Management",
+        font=("Arial", 27, "bold"), text_color="#402D5A"
+    ).pack(anchor="w", padx=30, pady=(28, 8))
+    customtkinter.CTkLabel(
+        MainContent,
+        text="Create Registrar and Program Chair accounts. Program Chairs must be assigned to a program.",
+        font=("Arial", 14), text_color="gray"
+    ).pack(anchor="w", padx=30, pady=(0, 18))
+
+    form = customtkinter.CTkFrame(MainContent, fg_color="white", corner_radius=14)
+    form.pack(fill="x", padx=30, pady=10)
+
+    customtkinter.CTkLabel(
+        form, text="CREATE STAFF ACCOUNT",
+        font=("Arial", 19, "bold"), text_color="#402D5A"
+    ).pack(anchor="w", padx=22, pady=(20, 12))
+
+    name_entry = customtkinter.CTkEntry(
+        form, placeholder_text="Full Name", height=42, font=("Arial", 14)
+    )
+    name_entry.pack(fill="x", padx=22, pady=6)
+
+    email_entry = customtkinter.CTkEntry(
+        form, placeholder_text="School Email", height=42, font=("Arial", 14)
+    )
+    email_entry.pack(fill="x", padx=22, pady=6)
+
+    password_entry = customtkinter.CTkEntry(
+        form, placeholder_text="Temporary Password (minimum 8 characters)",
+        show="*", height=42, font=("Arial", 14)
+    )
+    password_entry.pack(fill="x", padx=22, pady=6)
+
+    role_menu = customtkinter.CTkOptionMenu(
+        form, values=["Registrar", "Program Chair"], height=40,
+        font=("Arial", 14), fg_color="#402D5A", button_color="#352447"
+    )
+    role_menu.pack(anchor="w", padx=22, pady=8)
+    role_menu.set("Registrar")
+
+    programs_ok, programs = get_staff_programs(MANAGEMENT_USER_ID)
+    if not programs_ok:
+        messagebox.showerror("Access Denied", programs)
+        return
+
+    program_options = {
+        f"{code} — {name}": code for code, name in programs
+    }
+    program_label = customtkinter.CTkLabel(
+        form, text="Assigned Program (Program Chair only)",
+        font=("Arial", 13, "bold"), text_color="#352447"
+    )
+    program_menu = customtkinter.CTkOptionMenu(
+        form, values=list(program_options.keys()) or ["No programs available"],
+        height=40, font=("Arial", 13), fg_color="#402D5A",
+        button_color="#352447"
+    )
+    if program_options:
+        program_menu.set(next(iter(program_options)))
+    else:
+        program_menu.set("No programs available")
+
+    def update_program_visibility(selected_role):
+        if selected_role == "Program Chair":
+            program_label.pack(anchor="w", padx=22, pady=(8, 2))
+            program_menu.pack(anchor="w", padx=22, pady=(2, 10))
+        else:
+            program_label.pack_forget()
+            program_menu.pack_forget()
+
+    role_menu.configure(command=update_program_visibility)
+
+    def submit_staff_account():
+        selected_role = role_menu.get()
+        selected_program = (
+            program_options.get(program_menu.get())
+            if selected_role == "Program Chair" else None
+        )
+        if selected_role == "Program Chair" and not selected_program:
+            messagebox.showwarning(
+                "Program Required", "Please select a valid program.",
+                parent=mainDashboard
+            )
+            return
+
+        if not messagebox.askyesno(
+            "Confirm Account Creation",
+            f"Create this account?\n\nName: {name_entry.get().strip()}\n"
+            f"Email: {email_entry.get().strip()}\nRole: {selected_role}\n"
+            f"Program: {selected_program or 'Not applicable'}",
+            parent=mainDashboard
+        ):
+            return
+
+        ok, result = create_staff_account(
+            MANAGEMENT_USER_ID,
+            name_entry.get(),
+            email_entry.get(),
+            password_entry.get(),
+            selected_role,
+            selected_program
+        )
+        if ok:
+            messagebox.showinfo("Account Created", result, parent=mainDashboard)
+            name_entry.delete(0, "end")
+            email_entry.delete(0, "end")
+            password_entry.delete(0, "end")
+            refresh_staff_list()
+        else:
+            messagebox.showerror("Unable to Create Account", result, parent=mainDashboard)
+
+    create_styled_button(
+        form, text="CREATE ACCOUNT", height=42, width=220,
+        fg_color="#E5BD20", hover_color="#CDA719",
+        text_color="#252525", font=("Arial", 14, "bold"),
+        command=submit_staff_account
+    ).pack(anchor="w", padx=22, pady=(10, 22))
+
+    list_frame = customtkinter.CTkFrame(MainContent, fg_color="white", corner_radius=14)
+    list_frame.pack(fill="both", expand=True, padx=30, pady=12)
+
+    customtkinter.CTkLabel(
+        list_frame, text="EXISTING REGISTRAR AND PROGRAM CHAIR ACCOUNTS",
+        font=("Arial", 18, "bold"), text_color="#402D5A"
+    ).pack(anchor="w", padx=20, pady=(18, 10))
+
+    account_rows = customtkinter.CTkFrame(list_frame, fg_color="transparent")
+    account_rows.pack(fill="both", expand=True, padx=15, pady=(0, 15))
+
+    def refresh_staff_list():
+        for child in account_rows.winfo_children():
+            child.destroy()
+        ok, accounts = get_staff_accounts(MANAGEMENT_USER_ID)
+        if not ok:
+            customtkinter.CTkLabel(
+                account_rows, text=accounts, text_color="#C0392B"
+            ).pack(anchor="w", padx=10, pady=10)
+            return
+        headers = ("User ID", "Full Name", "Email", "Role", "Program")
+        for col, heading in enumerate(headers):
+            customtkinter.CTkLabel(
+                account_rows, text=heading, font=("Arial", 12, "bold"),
+                text_color="white", fg_color="#402D5A", corner_radius=5
+            ).grid(row=0, column=col, sticky="ew", padx=3, pady=4)
+        for row_index, account in enumerate(accounts, start=1):
+            values = (account[0], account[1], account[2], account[3], account[4] or "—")
+            for col, value in enumerate(values):
+                customtkinter.CTkLabel(
+                    account_rows, text=str(value), font=("Arial", 12),
+                    text_color="#352447", anchor="w"
+                ).grid(row=row_index, column=col, sticky="ew", padx=5, pady=7)
+        for col in range(5):
+            account_rows.grid_columnconfigure(col, weight=1)
+
+    refresh_staff_list()
+    update_program_visibility(role_menu.get())
+
+
 def show_grade_management_page():
-    """Display Grade Management inside the Admin dashboard content area."""
-    build_grade_management_page(MainContent, ADMIN_USER_ID)
+    """Display Grade Management inside the shared management dashboard."""
+    build_grade_management_page(MainContent, MANAGEMENT_USER_ID)
 
 
 # Navigation Buttons
@@ -1190,6 +1368,19 @@ PasswordResetButton.pack(
     fill="x"
 )
 
+StaffAccountsButton = create_styled_button(
+    master=Sidebar,
+    text="Staff Accounts",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_staff_accounts_page
+)
+StaffAccountsButton.pack(padx=15, pady=8, fill="x")
+
 GradeManagementButton = create_styled_button(
     master=Sidebar,
     text="Grade Management",
@@ -1220,6 +1411,7 @@ LogoutButton = create_styled_button(
     text_color="white"
 )
 
+LogoutButton.configure(command=mainDashboard.destroy)
 LogoutButton.pack(
     side="bottom",
     padx=15,
@@ -1227,7 +1419,22 @@ LogoutButton.pack(
     fill="x"
 )
 
+# Both roles use this same dashboard window and content area.
+# Registrar sees only the pages allowed for the Registrar role.
+if not IS_ADMIN:
+    for admin_only_button in (
+        StudentsButton,
+        EnrollmentButton,
+        ProgramsButton,
+        ReportsButton,
+        PasswordResetButton,
+        StaffAccountsButton
+    ):
+        admin_only_button.pack_forget()
 
+GradeManagementButton.configure(
+    command=show_grade_management_page
+)
 
 show_dashboard_page()
 
