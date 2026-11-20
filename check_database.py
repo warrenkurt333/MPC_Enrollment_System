@@ -36,7 +36,7 @@ def main():
         return
 
     # Open in SQLite read-only mode to prevent accidental changes.
-    connection = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+    from pathlib import Path\n    read_only_uri = Path(DB_PATH).resolve().as_uri() + "?mode=ro"\n    connection = sqlite3.connect(read_only_uri, uri=True)
     cursor = connection.cursor()
 
     try:
