@@ -10,6 +10,7 @@ from BE_EnrollmentRequests import (
     get_enrollment_request_grade_subjects,
     save_previous_subject_grades,
 )
+from EAF_Print import open_eaf_print_preview
 from BE_EAF import (
     FEE_CATEGORIES,
     get_registrar_eaf_queue,
@@ -385,6 +386,14 @@ def build_eaf_processing_page(parent, registrar_user_id):
             state="disabled" if selected["released"] else "normal"
         )
         save_button.pack(side="left", padx=(0, 8))
+        preview_button = create_styled_button(
+            actions, text="PREVIEW / PRINT EAF", width=190, height=40,
+            fg_color=PURPLE, hover_color="#59436F", text_color=WHITE
+        )
+        preview_button.pack(side="left", padx=(0, 8))
+        preview_button.configure(
+            command=lambda preview_data=data: open_eaf_print_preview(preview_data)
+        )
         release_button = create_styled_button(
             actions, text="RELEASE EAF / CONFIRM ENROLLMENT",
             width=280, height=40, fg_color=PURPLE,
