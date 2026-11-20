@@ -13,34 +13,65 @@ def open_eaf_print_preview(data):
     def esc(value):
         return html.escape(str(value if value is not None else ""))
 
-    subject_rows = "".join(
-        "<tr>"
-        f"<td>{esc(row[0])}</td><td>{esc(row[1])}</td>"
-        f"<td></td><td class='center'>{esc(row[2])}</td>"
-        f"<td>{esc(row[3] or 'To be announced')}</td>"
-        "<td></td><td></td>"
-        "</tr>"
-        for row in subjects
-    ) or "<tr><td colspan='7' class='center'>No subject records</td></tr>"
+    # Registrar detail rows include internal IDs and EAF status; student rows do not.
+    registrar_view = len(enrollment) >= 15
+    if registrar_view:
+        student_id, student_name = enrollment[2], enrollment[3]
+        program, year_level = enrollment[4], enrollment[5]
+        school_year, semester = enrollment[6], enrollment[7]
+        program_name = enrollment[9]
+        upon = float(enrollment[12] or 0)
+        balance = float(enrollment[13] or 0)
+        document_date = enrollment[14] or ""
+    else:
+        student_id, student_name = enrollment[1], enrollment[2]
+        program, year_level = enrollment[3], enrollment[4]
+        school_year, semester = enrollment[5], enrollment[6]
+        program_name = enrollment[8]
+        upon = float(enrollment[10] or 0)
+        balance = float(enrollment[11] or 0)
+        document_date = enrollment[12] or ""
+
+    subject_rows_list = []
+    for row in subjects:
+        if len(row) >= 5:  # Registrar: subject-row ID, code, title, units, instructor
+            code, title, units, instructor = row[1], row[2], row[3], row[4]
+        else:  # Student: code, title, units, instructor
+            code, title, units, instructor = row[0], row[1], row[2], row[3]
+        subject_rows_list.append(
+            "<tr>"
+            f"<td>{esc(code)}</td><td>{esc(title)}</td>"
+            f"<td></td><td class='center'>{esc(units)}</td>"
+            f"<td>{esc(instructor or 'To be announced')}</td>"
+            "<td></td><td></td>"
+            "</tr>"
+        )
+    subject_rows = "".join(subject_rows_list) or (
+        "<tr><td colspan='7' class='center'>No subject records</td></tr>"
+    )
 
     categories = {
         "Tuition Fee": [], "Laboratory Fee": [],
         "Miscellaneous Fee": [], "Others Fee": []
     }
+    normalized_items = []
     for item in fee_items:
-        categories.setdefault(item[0], []).append(item)
+        if len(item) >= 4:  # Registrar: item_id, category, description, amount
+            category, description, amount = item[1], item[2], item[3]
+        else:  # Student: category, description, amount
+            category, description, amount = item[0], item[1], item[2]
+        normalized_items.append((category, description, float(amount or 0)))
+        categories.setdefault(category, []).append((description, float(amount or 0)))
 
     fee_rows = []
     for category, items in categories.items():
-        amount = sum(float(item[2] or 0) for item in items)
-        descriptions = ", ".join(item[1] for item in items)
+        amount = sum(item[1] for item in items)
+        descriptions = ", ".join(item[0] for item in items)
         fee_rows.append(
             f"<tr><td>{esc(category)}</td><td>{esc(descriptions)}</td>"
             f"<td class='money'>₱{amount:,.2f}</td></tr>"
         )
-    total = sum(float(item[2] or 0) for item in fee_items)
-    upon = float(enrollment[10] or 0)
-    balance = float(enrollment[11] or 0)
+    total = sum(item[2] for item in normalized_items)
 
     html_doc = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>MPC EAF {esc(data['eaf_number'])}</title>
@@ -74,13 +105,13 @@ th {{ background:#eee; }}
 </div>
 <div class="meta">
 <div><b>EAF Number:</b> {esc(data['eaf_number'])}</div>
-<div><b>Date Released:</b> {esc(enrollment[12])}</div>
-<div><b>School Year:</b> {esc(enrollment[5])}</div>
-<div><b>Semester:</b> {esc(enrollment[6])}</div>
-<div><b>Student ID:</b> {esc(enrollment[1])}</div>
-<div><b>Student Name:</b> {esc(enrollment[2])}</div>
-<div><b>Program:</b> {esc(enrollment[8] or enrollment[3])}</div>
-<div><b>Year / Section:</b> {esc(enrollment[4])} / __________</div>
+<div><b>Date Released:</b> {esc(document_date)}</div>
+<div><b>School Year:</b> {esc(school_year)}</div>
+<div><b>Semester:</b> {esc(semester)}</div>
+<div><b>Student ID:</b> {esc(student_id)}</div>
+<div><b>Student Name:</b> {esc(student_name)}</div>
+<div><b>Program:</b> {esc(program_name or program)}</div>
+<div><b>Year / Section:</b> {esc(year_level)} / __________</div>
 </div>
 <div class="section-title">Subject Assessment</div>
 <table><thead><tr>
