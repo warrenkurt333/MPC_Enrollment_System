@@ -474,7 +474,6 @@ def build_eaf_processing_page(parent, registrar_user_id):
                 fg_color=PURPLE,
                 hover_color="#59436F",
                 anchor="w",
-                justify="left",
                 height=88,
                 corner_radius=8,
                 command=lambda eid=row[0]: load_eaf(eid)
