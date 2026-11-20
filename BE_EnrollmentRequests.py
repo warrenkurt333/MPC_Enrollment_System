@@ -364,7 +364,15 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         cursor.execute("""
             SELECT er.request_id, st.student_id, u.full_name,
                    er.student_type, er.status, er.verification_notes,
-                   ap.school_year, ap.semester
+                   ap.school_year, ap.semester,
+                   (
+                       SELECT e.status
+                       FROM enrollments e
+                       WHERE e.student_record_id = er.student_record_id
+                         AND e.academic_period_id = er.academic_period_id
+                       ORDER BY e.enrollment_id DESC
+                       LIMIT 1
+                   ) AS enrollment_status
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
