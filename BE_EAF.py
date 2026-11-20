@@ -262,7 +262,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             "eaf_number": f"MPC-EAF-{assessment_id:06d}",
             "total_assessment": total.quantize(Decimal("0.01")),
             "upon_enrollment": upon,
-            "balance_payable": total.quantize(Decimal("0.01")),
+            "balance_payable": max(Decimal("0"), total - upon).quantize(Decimal("0.01")),
             "status": "Draft",
         }
     except sqlite3.Error as error:
