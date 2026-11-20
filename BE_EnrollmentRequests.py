@@ -468,7 +468,15 @@ def get_student_enrollment_request_status(user_id):
         cursor.execute("""
             SELECT er.request_id, er.student_type, er.status,
                    er.submitted_at, er.verified_at, er.verification_notes,
-                   ap.school_year, ap.semester
+                   ap.school_year, ap.semester,
+                   (
+                       SELECT e.status
+                       FROM enrollments e
+                       WHERE e.student_record_id = er.student_record_id
+                         AND e.academic_period_id = er.academic_period_id
+                       ORDER BY e.enrollment_id DESC
+                       LIMIT 1
+                   ) AS enrollment_status
             FROM enrollment_requests er
             JOIN academic_periods ap
                 ON ap.academic_period_id = er.academic_period_id
