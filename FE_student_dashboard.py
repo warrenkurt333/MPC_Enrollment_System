@@ -1049,7 +1049,11 @@ def show_enrollment_status_page():
         status_text = "No enrollment request submitted for the current academic period."
         details = ""
     else:
-        status_text = f"Status: {status[2]}"
+        enrollment_status = status[8] or "Not yet created"
+        status_text = (
+            f"Enrollment Status: {enrollment_status}\n"
+            f"Enrollment Request Status: {status[2]}"
+        )
         details = (
             f"Classification: {status[1]}\n"
             f"Academic Period: {status[6]} - {status[7]}\n"
