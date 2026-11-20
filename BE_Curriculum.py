@@ -339,18 +339,33 @@ def get_student_curriculum_grades(user_id, program_code):
                 cs.prerequisite,
                 cs.corequisite,
                 cs.display_order,
-                (
-                    SELECT g.final_grade
-                    FROM student_subjects ss
-                    JOIN grades g
-                        ON g.student_subject_id = ss.student_subject_id
-                    WHERE ss.student_record_id = st.student_record_id
-                      AND ss.curriculum_subject_id = cs.curriculum_subject_id
-                      AND g.is_released = 1
-                    ORDER BY
-                        ss.created_at DESC,
-                        ss.student_subject_id DESC
-                    LIMIT 1
+                COALESCE(
+                    (
+                        SELECT g.final_grade
+                        FROM student_subjects ss
+                        JOIN grades g
+                            ON g.student_subject_id = ss.student_subject_id
+                        WHERE ss.student_record_id = st.student_record_id
+                          AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                          AND g.is_released = 1
+                        ORDER BY
+                            ss.created_at DESC,
+                            ss.student_subject_id DESC
+                        LIMIT 1
+                    ),
+                    (
+                        SELECT ers.previous_grade
+                        FROM enrollment_requests er
+                        JOIN enrollment_request_subjects ers
+                            ON ers.request_id = er.request_id
+                        WHERE er.student_record_id = st.student_record_id
+                          AND er.status = 'Grades Released'
+                          AND COALESCE(ers.previous_grade_released, 0) = 1
+                          AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
+                          AND ers.previous_grade IS NOT NULL
+                        ORDER BY er.request_id DESC, ers.request_subject_id DESC
+                        LIMIT 1
+                    )
                 ) AS released_grade
             FROM students st
             JOIN programs p
