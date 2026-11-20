@@ -461,22 +461,23 @@ def build_eaf_processing_page(parent, registrar_user_id):
             ).pack(padx=10, pady=14)
             return
         for row in rows:
-            card = ctk.CTkFrame(queue_list, fg_color=WHITE, corner_radius=8)
-            card.pack(fill="x", padx=5, pady=5)
-            ctk.CTkLabel(
-                card, text=f"{row[2]}  |  {row[1]}",
-                font=("Arial", 12, "bold"), text_color=PURPLE,
-                wraplength=250, justify="left"
-            ).pack(anchor="w", padx=9, pady=(8, 3))
-            ctk.CTkLabel(
-                card, text=f"{row[3]} | {row[5]} - {row[6]}\n{row[8]} / EAF: {row[9]}",
-                font=("Arial", 11), text_color=MUTED,
-                wraplength=250, justify="left"
-            ).pack(anchor="w", padx=9, pady=(0, 5))
-            create_styled_button(
-                card, text="OPEN EAF", width=110, height=32,
-                fg_color=PURPLE, hover_color="#59436F",
+            ctk.CTkButton(
+                queue_list,
+                text=(
+                    f"{row[2]}  |  {row[1]}\n"
+                    f"{row[3]} | {row[5]} - {row[6]}\n"
+                    f"{row[8]} / EAF: {row[9]}\n"
+                    "OPEN EAF  →"
+                ),
+                font=("Arial", 12, "bold"),
+                text_color=WHITE,
+                fg_color=PURPLE,
+                hover_color="#59436F",
+                anchor="w",
+                justify="left",
+                height=88,
+                corner_radius=8,
                 command=lambda eid=row[0]: load_eaf(eid)
-            ).pack(anchor="e", padx=8, pady=(0, 8))
+            ).pack(fill="x", padx=5, pady=5)
 
     refresh_queue()
