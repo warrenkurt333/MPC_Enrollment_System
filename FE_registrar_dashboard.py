@@ -466,7 +466,7 @@ def build_eaf_processing_page(parent, registrar_user_id):
                 text=(
                     f"{row[2]}  |  {row[1]}\n"
                     f"{row[3]} | {row[5]} - {row[6]}\n"
-                    f"{row[8]} / EAF: {row[9]}\n"
+                    f"{row[7]} / EAF: {row[8]}\\n"
                     "OPEN EAF  →"
                 ),
                 font=("Arial", 12, "bold"),
