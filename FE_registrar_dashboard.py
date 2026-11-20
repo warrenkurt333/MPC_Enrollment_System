@@ -465,8 +465,8 @@ def build_eaf_processing_page(parent, registrar_user_id):
                 queue_list,
                 text=(
                     f"{row[2]}  |  {row[1]}\n"
-                    f"{row[3]} | {row[5]} - {row[6]}\n"
-                    f"{row[7]} / EAF: {row[8]}\\n"
+                    f"{row[3]} | Year {row[4]} | {row[5]} - {row[6]}\n"
+                    f"{row[7]} / EAF: {row[8]}\n"
                     "OPEN EAF  →"
                 ),
                 font=("Arial", 12, "bold"),
