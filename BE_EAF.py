@@ -95,9 +95,8 @@ def get_registrar_eaf_queue(user_id):
                 ON ap.academic_period_id = e.academic_period_id
             LEFT JOIN enrollment_assessments ea
                 ON ea.enrollment_id = e.enrollment_id
-            WHERE e.status IN ('For Assessment', 'Enrolled')
-            ORDER BY CASE WHEN e.status = 'For Assessment' THEN 0 ELSE 1 END,
-                     e.created_at, e.enrollment_id
+            WHERE e.status = 'For Assessment'
+            ORDER BY e.created_at, e.enrollment_id
         """)
         rows = cursor.fetchall()
         connection.commit()
@@ -105,6 +104,38 @@ def get_registrar_eaf_queue(user_id):
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_registrar_recent_released_eafs(user_id, limit=10):
+    """Return the ten most recently released EAFs for Registrar/Admin review."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        if not _authorized_registrar(cursor, user_id):
+            return False, "Access denied. Registrar/Admin access is required."
+        cursor.execute("""
+            SELECT e.enrollment_id, st.student_id, u.full_name,
+                   st.program, st.year_level, ap.school_year, ap.semester,
+                   e.status, ea.status AS eaf_status, ea.released_at
+            FROM enrollment_assessments ea
+            JOIN enrollments e ON e.enrollment_id = ea.enrollment_id
+            JOIN students st ON st.student_record_id = e.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            JOIN academic_periods ap
+                ON ap.academic_period_id = e.academic_period_id
+            WHERE ea.status = 'Released' AND e.status = 'Enrolled'
+            ORDER BY ea.released_at DESC, ea.assessment_id DESC
+            LIMIT ?
+        """, (max(1, min(int(limit), 10)),))
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except (sqlite3.Error, TypeError, ValueError) as error:
+        connection.rollback()
+        return False, f"Unable to load recent released EAFs: {error}"
     finally:
         connection.close()
 
