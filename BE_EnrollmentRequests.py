@@ -100,12 +100,26 @@ def _get_student_and_period(cursor, user_id):
     if not student:
         return None, None, None
 
+    _ensure_enrollment_control_table(cursor)
     cursor.execute("""
-        SELECT academic_period_id, school_year, semester
-        FROM academic_periods
-        ORDER BY academic_period_id DESC
-        LIMIT 1
+        SELECT academic_period_id
+        FROM enrollment_control
+        WHERE control_id = 1
     """)
+    selected_period = cursor.fetchone()
+    if selected_period and selected_period[0]:
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            WHERE academic_period_id = ?
+        """, (selected_period[0],))
+    else:
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            ORDER BY academic_period_id DESC
+            LIMIT 1
+        """)
     current_period = cursor.fetchone()
     if not current_period:
         return student, None, None
@@ -128,13 +142,59 @@ def _ensure_enrollment_control_table(cursor):
             is_open INTEGER NOT NULL DEFAULT 0,
             updated_by INTEGER,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (updated_by) REFERENCES users(user_id)
+            academic_period_id INTEGER,
+            FOREIGN KEY (updated_by) REFERENCES users(user_id),
+            FOREIGN KEY (academic_period_id)
+                REFERENCES academic_periods(academic_period_id)
         )
     """)
+    cursor.execute("PRAGMA table_info(enrollment_control)")
+    columns = {row[1] for row in cursor.fetchall()}
+    if "academic_period_id" not in columns:
+        cursor.execute("""
+            ALTER TABLE enrollment_control
+            ADD COLUMN academic_period_id INTEGER
+                REFERENCES academic_periods(academic_period_id)
+        """)
     cursor.execute("""
         INSERT OR IGNORE INTO enrollment_control (control_id, is_open)
         VALUES (1, 0)
     """)
+
+
+def get_enrollment_control_details():
+    """Return the current control setting and all configured academic periods."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_enrollment_control_table(cursor)
+        cursor.execute("""
+            SELECT is_open, updated_at, academic_period_id
+            FROM enrollment_control WHERE control_id = 1
+        """)
+        control = cursor.fetchone()
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            ORDER BY academic_period_id DESC
+        """)
+        periods = cursor.fetchall()
+        connection.commit()
+        return {
+            "is_open": bool(control and control[0]),
+            "updated_at": control[1] if control else None,
+            "academic_period_id": control[2] if control else None,
+            "periods": periods,
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        print("Error reading enrollment control details:", error)
+        return {
+            "is_open": False, "updated_at": None,
+            "academic_period_id": None, "periods": [],
+        }
+    finally:
+        connection.close()
 
 
 def get_enrollment_control_status():
@@ -155,8 +215,8 @@ def get_enrollment_control_status():
         connection.close()
 
 
-def set_enrollment_control(registrar_user_id, is_open):
-    """Allow only Registrar accounts to manually open or close enrollment."""
+def set_enrollment_control(registrar_user_id, is_open, academic_period_id=None):
+    """Allow Registrar to open/close enrollment for a selected academic period."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -165,11 +225,21 @@ def set_enrollment_control(registrar_user_id, is_open):
         if not role or role[0] != "Registrar":
             return False, "Only the Registrar can open or close enrollment."
         _ensure_enrollment_control_table(cursor)
+        if is_open:
+            if not academic_period_id:
+                return False, "Select a school year and semester before opening enrollment."
+            cursor.execute("""
+                SELECT academic_period_id FROM academic_periods
+                WHERE academic_period_id = ?
+            """, (academic_period_id,))
+            if not cursor.fetchone():
+                return False, "The selected academic period does not exist."
         cursor.execute("""
             UPDATE enrollment_control
-            SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+            SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
+                academic_period_id = COALESCE(?, academic_period_id)
             WHERE control_id = 1
-        """, (1 if is_open else 0, registrar_user_id))
+        """, (1 if is_open else 0, registrar_user_id, academic_period_id))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
@@ -319,11 +389,22 @@ def submit_student_enrollment_request(
                 prepared.append((None, code, title, None))
 
         cursor.execute("""
+            SELECT enrollment_id FROM enrollments
+            WHERE student_record_id = ? AND academic_period_id = ?
+            LIMIT 1
+        """, (student[0], current_period[0]))
+        if cursor.fetchone():
+            return False, (
+                "An enrollment record already exists for this academic period. "
+                "Duplicate enrollment is not allowed."
+            )
+
+        cursor.execute("""
             SELECT request_id, status FROM enrollment_requests
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student[0], current_period[0]))
         existing = cursor.fetchone()
-        if existing and existing[1] not in ("For Correction",):
+        if existing and existing[1] not in ("For Correction", "Rejected"):
             return False, (
                 "An enrollment request already exists for this academic period."
             )
