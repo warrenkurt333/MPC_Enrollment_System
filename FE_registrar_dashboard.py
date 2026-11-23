@@ -512,25 +512,24 @@ def build_enrollment_control_page(parent, registrar_user_id):
 
     panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
     panel.pack(fill="x", padx=24, pady=8)
-    ctk.CTkLabel(
-        panel, text="ACADEMIC PERIOD",
-        font=("Arial", 13, "bold"), text_color=DARK
-    ).pack(anchor="w", padx=22, pady=(20, 6))
-
     period_options = {}
-    period_menu = ctk.CTkOptionMenu(
-        panel, values=["Loading academic periods..."],
-        width=300, height=38
-    )
-    period_menu.pack(anchor="w", padx=22, pady=(0, 10))
 
     add_period_frame = ctk.CTkFrame(panel, fg_color="transparent")
-    add_period_frame.pack(fill="x", padx=22, pady=(0, 16))
-    school_year_entry = ctk.CTkEntry(
-        add_period_frame, placeholder_text="School Year (e.g. 2026-2027)",
-        width=230, height=36
+    add_period_frame.pack(fill="x", padx=22, pady=(20, 16))
+    start_year_entry = ctk.CTkEntry(
+        add_period_frame, placeholder_text="Start Year (e.g. 2026)",
+        width=125, height=36
     )
-    school_year_entry.pack(side="left", padx=(0, 8))
+    start_year_entry.pack(side="left", padx=(0, 8))
+    ctk.CTkLabel(
+        add_period_frame, text="-",
+        font=("Arial", 18, "bold"), text_color=DARK
+    ).pack(side="left", padx=(0, 8))
+    end_year_entry = ctk.CTkEntry(
+        add_period_frame, placeholder_text="End Year (e.g. 2027)",
+        width=125, height=36
+    )
+    end_year_entry.pack(side="left", padx=(0, 8))
     semester_menu = ctk.CTkOptionMenu(
         add_period_frame,
         values=["First Semester", "Second Semester"],
@@ -576,24 +575,21 @@ def build_enrollment_control_page(parent, registrar_user_id):
         selected_id = details["academic_period_id"]
         periods = details["periods"]
         period_options.clear()
-        labels = []
-        for period_id, school_year, semester in periods:
-            label = f"{school_year} | {semester}"
-            period_options[label] = period_id
-            labels.append(label)
+        selected_period = next(
+            (
+                (period_id, school_year, semester)
+                for period_id, school_year, semester in periods
+                if period_id == selected_id
+            ),
+            periods[0] if periods else None
+        )
 
-        if labels:
-            period_menu.configure(values=labels)
-            selected_label = next(
-                (label for label, period_id in period_options.items()
-                 if period_id == selected_id),
-                labels[0]
-            )
-            period_menu.set(selected_label)
+        if selected_period:
+            selected_id, school_year, semester = selected_period
+            period_options["selected"] = selected_id
+            selected_label = f"{school_year} | {semester}"
             period_label.configure(text=f"Selected period: {selected_label}")
         else:
-            period_menu.configure(values=["No academic periods configured"])
-            period_menu.set("No academic periods configured")
             period_label.configure(text="Add an academic period before opening enrollment.")
 
         status_label.configure(
@@ -603,17 +599,31 @@ def build_enrollment_control_page(parent, registrar_user_id):
         updated_label.configure(
             text=f"Last updated: {details['updated_at'] or 'Not recorded'}"
         )
+        has_period = selected_period is not None
         open_button.configure(
-            state=("disabled" if is_open or not labels else "normal")
+            state=("disabled" if is_open or not has_period else "normal")
         )
         close_button.configure(state=("normal" if is_open else "disabled"))
-        period_menu.configure(state=("disabled" if is_open or not labels else "normal"))
-        school_year_entry.configure(state=("disabled" if is_open else "normal"))
+        start_year_entry.configure(state=("disabled" if is_open else "normal"))
+        end_year_entry.configure(state=("disabled" if is_open else "normal"))
         semester_menu.configure(state=("disabled" if is_open else "normal"))
         add_period_button.configure(state=("disabled" if is_open else "normal"))
 
     def add_period():
-        school_year = school_year_entry.get().strip()
+        start_year = start_year_entry.get().strip()
+        end_year = end_year_entry.get().strip()
+        if (
+            len(start_year) != 4 or not start_year.isdigit()
+            or len(end_year) != 4 or not end_year.isdigit()
+            or int(end_year) != int(start_year) + 1
+        ):
+            messagebox.showwarning(
+                "Invalid School Year",
+                "Enter consecutive four-digit years, for example 2026 - 2027.",
+                parent=page
+            )
+            return
+        school_year = f"{start_year}-{end_year}"
         semester = semester_menu.get()
         ok, result = create_academic_period(
             registrar_user_id, school_year, semester
@@ -629,7 +639,8 @@ def build_enrollment_control_page(parent, registrar_user_id):
                 "Period Added, Selection Failed", str(select_result), parent=page
             )
             return
-        school_year_entry.delete(0, "end")
+        start_year_entry.delete(0, "end")
+        end_year_entry.delete(0, "end")
         messagebox.showinfo(
             "Academic Period Ready",
             f"{result['school_year']} - {result['semester']} is ready for enrollment.",
@@ -639,8 +650,7 @@ def build_enrollment_control_page(parent, registrar_user_id):
 
     def change_status(is_open):
         action = "OPEN" if is_open else "CLOSE"
-        selected_label = period_menu.get()
-        selected_period_id = period_options.get(selected_label)
+        selected_period_id = period_options.get("selected")
         if is_open and not selected_period_id:
             messagebox.showwarning(
                 "Select Academic Period",
