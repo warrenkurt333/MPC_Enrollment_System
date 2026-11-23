@@ -1108,12 +1108,7 @@ def show_enrollment_status_page():
                 justify="left", anchor="w"
             ).pack(anchor="w", padx=12, pady=(0, 8))
 
-    # EAF is revealed in the same workflow only after Registrar release.
-    customtkinter.CTkLabel(
-        EnrollmentStatusFrame, text="Registration Form / EAF",
-        font=("Arial", 18, "bold"), text_color="#352447"
-    ).pack(anchor="w", pady=(18, 8))
-
+    # Show the EAF only after it has been released and enrollment is confirmed.
     eaf_ok, eaf_data = get_student_released_eaf(user_id)
     if not eaf_ok:
         customtkinter.CTkLabel(
@@ -1121,19 +1116,16 @@ def show_enrollment_status_page():
             font=("Arial", 13), text_color="#B00020",
             wraplength=850
         ).pack(anchor="w", pady=5)
-    elif not eaf_data:
-        customtkinter.CTkLabel(
-            EnrollmentStatusFrame,
-            text="Your EAF will appear here after the enrollment process is completed and the Registrar releases it.",
-            font=("Arial", 13), text_color="#777777",
-            wraplength=850, justify="left"
-        ).pack(anchor="w", pady=5)
-    else:
+    elif eaf_data and eaf_data["enrollment"][7] == "Enrolled":
         released_enrollment = eaf_data["enrollment"]
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame, text="Registration Form / EAF",
+            font=("Arial", 18, "bold"), text_color="#352447"
+        ).pack(anchor="w", pady=(18, 8))
         eaf_summary = (
-            f"EAF Number: {eaf_data['eaf_number']}\n"
-            f"School Year: {released_enrollment[5]}  |  Semester: {released_enrollment[6]}\n"
-            f"Enrollment Status: {released_enrollment[7]}\n"
+            f"EAF Number: {eaf_data['eaf_number']}\\n"
+            f"School Year: {released_enrollment[5]}  |  Semester: {released_enrollment[6]}\\n"
+            f"Enrollment Status: {released_enrollment[7]}\\n"
             f"Total Subjects: {len(eaf_data['subjects'])}  |  Fee Items: {len(eaf_data['fee_items'])}"
         )
         customtkinter.CTkLabel(
@@ -1147,7 +1139,6 @@ def show_enrollment_status_page():
             text_color="#111111",
             command=lambda: open_eaf_print_preview(eaf_data)
         ).pack(anchor="w", pady=8)
-
 
 def show_released_eaf_page():
     _hide_student_pages()
