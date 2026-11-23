@@ -871,6 +871,20 @@ def show_enrollment_page():
     current_period = context["current_period"]
     previous_period = context["previous_period"]
     existing = context["existing_request"]
+    if not context.get("enrollment_open", False) and (
+        not existing or existing[2] == "For Correction"
+    ):
+        customtkinter.CTkLabel(
+            EnrollmentFrame, text="ENROLLMENT IS CURRENTLY CLOSED",
+            font=("Arial", 20, "bold"), text_color="#B00020"
+        ).pack(anchor="w", pady=(12, 8))
+        customtkinter.CTkLabel(
+            EnrollmentFrame,
+            text="Please wait for the Registrar to open enrollment before submitting your request.",
+            font=("Arial", 14), text_color="#777777",
+            wraplength=700, justify="left"
+        ).pack(anchor="w", pady=(0, 12))
+        return
     customtkinter.CTkLabel(
         EnrollmentFrame,
         text=f"Current Academic Period: {current_period[1]} - {current_period[2]}",
