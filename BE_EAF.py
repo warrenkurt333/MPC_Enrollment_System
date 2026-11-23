@@ -380,8 +380,8 @@ def release_eaf(user_id, enrollment_id):
         connection.close()
 
 
-def get_student_released_eaf(user_id):
-    """Return the student's released EAF and its subjects/fee items, if any."""
+def get_student_recent_released_eafs(user_id, limit=5):
+    """Return a student's latest released EAF summaries, newest first."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -395,14 +395,59 @@ def get_student_released_eaf(user_id):
         if not student:
             return False, "Student record not found."
         cursor.execute("""
-            SELECT e.enrollment_id
+            SELECT e.enrollment_id, ea.assessment_id, ap.school_year,
+                   ap.semester, ea.released_at
             FROM enrollments e
-            JOIN enrollment_assessments ea
-                ON ea.enrollment_id = e.enrollment_id
+            JOIN enrollment_assessments ea ON ea.enrollment_id = e.enrollment_id
+            JOIN academic_periods ap ON ap.academic_period_id = e.academic_period_id
             WHERE e.student_record_id = ? AND ea.status = 'Released'
               AND e.status = 'Enrolled'
-            ORDER BY e.enrollment_id DESC LIMIT 1
-        """, (student[0],))
+            ORDER BY ea.released_at DESC, ea.assessment_id DESC
+            LIMIT ?
+        """, (student[0], max(1, min(int(limit), 10))))
+        rows = cursor.fetchall()
+        connection.commit()
+        return True, rows
+    except (sqlite3.Error, TypeError, ValueError) as error:
+        connection.rollback()
+        return False, f"Unable to load recent released EAFs: {error}"
+    finally:
+        connection.close()
+
+
+def get_student_released_eaf(user_id, enrollment_id=None):
+    """Return one released EAF for this student, optionally by enrollment ID."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_eaf_tables(cursor)
+        cursor.execute("""
+            SELECT st.student_record_id
+            FROM students st JOIN users u ON u.user_id = st.user_id
+            WHERE st.user_id = ? AND u.role = 'Student'
+        """, (user_id,))
+        student = cursor.fetchone()
+        if not student:
+            return False, "Student record not found."
+        if enrollment_id is None:
+            cursor.execute("""
+                SELECT e.enrollment_id
+                FROM enrollments e
+                JOIN enrollment_assessments ea
+                    ON ea.enrollment_id = e.enrollment_id
+                WHERE e.student_record_id = ? AND ea.status = 'Released'
+                  AND e.status = 'Enrolled'
+                ORDER BY ea.released_at DESC, ea.assessment_id DESC LIMIT 1
+            """, (student[0],))
+        else:
+            cursor.execute("""
+                SELECT e.enrollment_id
+                FROM enrollments e
+                JOIN enrollment_assessments ea
+                    ON ea.enrollment_id = e.enrollment_id
+                WHERE e.student_record_id = ? AND e.enrollment_id = ?
+                  AND ea.status = 'Released' AND e.status = 'Enrolled'
+            """, (student[0], enrollment_id))
         enrollment = cursor.fetchone()
         if not enrollment:
             connection.commit()
