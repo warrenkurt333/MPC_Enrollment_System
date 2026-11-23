@@ -9,6 +9,7 @@ from UI_Styles import create_styled_button
 from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
+    build_enrollment_control_page,
 )
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
@@ -1548,6 +1549,11 @@ def show_eaf_processing_page():
     """Display EAF assessment and release in the shared dashboard."""
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
+def show_enrollment_control_page():
+    """Display manual enrollment controls for the Registrar."""
+    build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
+
+
 
 # Navigation Buttons
 
@@ -1714,6 +1720,14 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
+EnrollmentControlButton = create_styled_button(
+    master=Sidebar, text="Enrollment Control", font=("Arial", 13),
+    height=40, corner_radius=8, fg_color="transparent",
+    hover_color="#503B65", text_color="white",
+    command=show_enrollment_control_page
+)
+EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
+
 
 
 LogoutButton = create_styled_button(
@@ -1747,6 +1761,7 @@ if not IS_ADMIN:
         ProgramChairAccountsButton
     ):
         admin_only_button.pack_forget()
+    EnrollmentControlButton.pack_forget()
 
 
 show_dashboard_page()
