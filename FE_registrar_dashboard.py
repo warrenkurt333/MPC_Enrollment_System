@@ -5,6 +5,8 @@ from tkinter import messagebox
 
 from UI_Styles import create_styled_button
 from BE_EnrollmentRequests import (
+    get_enrollment_control_status,
+    set_enrollment_control,
     APPROVED_PREVIOUS_GRADES,
     get_registrar_previous_grade_queue,
     get_enrollment_request_grade_subjects,
@@ -489,3 +491,58 @@ def build_eaf_processing_page(parent, registrar_user_id):
             ).pack(fill="x", padx=5, pady=5)
 
     refresh_queue()
+
+def build_enrollment_control_page(parent, registrar_user_id):
+    """Render Registrar-only manual enrollment opening and closing controls."""
+    for child in parent.winfo_children():
+        child.destroy()
+    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page.pack(fill="both", expand=True)
+    ctk.CTkLabel(page, text="ENROLLMENT PERIOD CONTROL",
+        font=("Arial", 25, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=24, pady=(22, 6))
+    ctk.CTkLabel(page,
+        text="Manually control whether students may submit new enrollment requests.",
+        font=("Arial", 14), text_color=MUTED
+    ).pack(anchor="w", padx=24, pady=(0, 22))
+    panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
+    panel.pack(fill="x", padx=24, pady=8)
+    status_label = ctk.CTkLabel(panel, text="Checking enrollment status...",
+        font=("Arial", 22, "bold"), text_color=PURPLE)
+    status_label.pack(anchor="w", padx=22, pady=(22, 8))
+    updated_label = ctk.CTkLabel(panel, text="", font=("Arial", 12), text_color=MUTED)
+    updated_label.pack(anchor="w", padx=22, pady=(0, 16))
+    actions = ctk.CTkFrame(panel, fg_color="transparent")
+    actions.pack(anchor="w", padx=18, pady=(0, 22))
+
+    def refresh_status():
+        is_open, updated_at = get_enrollment_control_status()
+        status_label.configure(
+            text=("ENROLLMENT IS OPEN" if is_open else "ENROLLMENT IS CLOSED"),
+            text_color=("#287A45" if is_open else "#B00020"))
+        updated_label.configure(text=f"Last updated: {updated_at or 'Not recorded'}")
+        open_button.configure(state=("disabled" if is_open else "normal"))
+        close_button.configure(state=("normal" if is_open else "disabled"))
+
+    def change_status(is_open):
+        action = "OPEN" if is_open else "CLOSE"
+        if not messagebox.askyesno(f"{action} ENROLLMENT",
+            f"Are you sure you want to {action.lower()} student enrollment submissions?",
+            parent=page):
+            return
+        ok, result = set_enrollment_control(registrar_user_id, is_open)
+        if not ok:
+            messagebox.showerror("Unable to Update", str(result), parent=page)
+            return
+        messagebox.showinfo("Enrollment Control", str(result), parent=page)
+        refresh_status()
+
+    open_button = create_styled_button(actions, text="OPEN ENROLLMENT",
+        width=190, height=44, fg_color="#287A45", hover_color="#1F6237",
+        text_color=WHITE, command=lambda: change_status(True))
+    open_button.pack(side="left", padx=6)
+    close_button = create_styled_button(actions, text="CLOSE ENROLLMENT",
+        width=190, height=44, fg_color="#A33A3A", hover_color="#812D2D",
+        text_color=WHITE, command=lambda: change_status(False))
+    close_button.pack(side="left", padx=6)
+    refresh_status()
