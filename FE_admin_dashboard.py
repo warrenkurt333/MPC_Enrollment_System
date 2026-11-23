@@ -1761,6 +1761,7 @@ if not IS_ADMIN:
         ProgramChairAccountsButton
     ):
         admin_only_button.pack_forget()
+else:
     EnrollmentControlButton.pack_forget()
 
 
