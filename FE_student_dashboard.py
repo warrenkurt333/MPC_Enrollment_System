@@ -872,7 +872,7 @@ def show_enrollment_page():
     previous_period = context["previous_period"]
     existing = context["existing_request"]
     if not context.get("enrollment_open", False) and (
-        not existing or existing[2] == "For Correction"
+        not existing or existing[2] in ("For Correction", "Rejected")
     ):
         customtkinter.CTkLabel(
             EnrollmentFrame, text="ENROLLMENT IS CURRENTLY CLOSED",
@@ -891,7 +891,7 @@ def show_enrollment_page():
         font=("Arial", 15, "bold"), text_color="#352447"
     ).pack(anchor="w", pady=(0, 12))
 
-    if existing and existing[2] != "For Correction":
+    if existing and existing[2] not in ("For Correction", "Rejected"):
         customtkinter.CTkLabel(
             EnrollmentFrame,
             text=f"You already submitted a request. Current status: {existing[2]}",
