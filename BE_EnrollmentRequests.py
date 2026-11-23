@@ -121,6 +121,64 @@ def _get_student_and_period(cursor, user_id):
     return student, current_period, previous_period
 
 
+def _ensure_enrollment_control_table(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_control (
+            control_id INTEGER PRIMARY KEY CHECK (control_id = 1),
+            is_open INTEGER NOT NULL DEFAULT 0,
+            updated_by INTEGER,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (updated_by) REFERENCES users(user_id)
+        )
+    """)
+    cursor.execute("""
+        INSERT OR IGNORE INTO enrollment_control (control_id, is_open)
+        VALUES (1, 0)
+    """)
+
+
+def get_enrollment_control_status():
+    """Return whether student enrollment requests are currently open."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_enrollment_control_table(cursor)
+        cursor.execute("SELECT is_open, updated_at FROM enrollment_control WHERE control_id = 1")
+        row = cursor.fetchone()
+        connection.commit()
+        return bool(row and row[0]), (row[1] if row else None)
+    except sqlite3.Error as error:
+        connection.rollback()
+        print("Error reading enrollment control:", error)
+        return False, None
+    finally:
+        connection.close()
+
+
+def set_enrollment_control(registrar_user_id, is_open):
+    """Allow only Registrar accounts to manually open or close enrollment."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        role = cursor.fetchone()
+        if not role or role[0] != "Registrar":
+            return False, "Only the Registrar can open or close enrollment."
+        _ensure_enrollment_control_table(cursor)
+        cursor.execute("""
+            UPDATE enrollment_control
+            SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE control_id = 1
+        """, (1 if is_open else 0, registrar_user_id))
+        connection.commit()
+        return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
 def get_student_enrollment_context(user_id):
     """Return current period, previous period, and student's prior subjects."""
     connection = connect_db()
@@ -167,6 +225,7 @@ def get_student_enrollment_context(user_id):
             "program": student[1],
             "current_period": current_period,
             "previous_period": previous_period,
+            "enrollment_open": get_enrollment_control_status()[0],
             "previous_subjects": previous_subjects,
             "existing_request": existing_request,
         }
@@ -200,6 +259,11 @@ def submit_student_enrollment_request(
             return False, "Student record not found."
         if not current_period:
             return False, "No academic period is configured."
+        _ensure_enrollment_control_table(cursor)
+        cursor.execute("SELECT is_open FROM enrollment_control WHERE control_id = 1")
+        enrollment_control = cursor.fetchone()
+        if not enrollment_control or not enrollment_control[0]:
+            return False, "Enrollment is currently closed. Please wait for the Registrar to open enrollment."
 
         prepared = []
         if student_type in ("Regular", "Irregular"):
