@@ -7,6 +7,7 @@ from UI_Styles import create_styled_button
 from BE_EnrollmentRequests import (
     get_enrollment_control_status,
     get_enrollment_control_details,
+    create_academic_period,
     set_enrollment_control,
     APPROVED_PREVIOUS_GRADES,
     get_registrar_previous_grade_queue,
@@ -521,7 +522,26 @@ def build_enrollment_control_page(parent, registrar_user_id):
         panel, values=["Loading academic periods..."],
         width=300, height=38
     )
-    period_menu.pack(anchor="w", padx=22, pady=(0, 16))
+    period_menu.pack(anchor="w", padx=22, pady=(0, 10))
+
+    add_period_frame = ctk.CTkFrame(panel, fg_color="transparent")
+    add_period_frame.pack(fill="x", padx=22, pady=(0, 16))
+    school_year_entry = ctk.CTkEntry(
+        add_period_frame, placeholder_text="School Year (e.g. 2026-2027)",
+        width=230, height=36
+    )
+    school_year_entry.pack(side="left", padx=(0, 8))
+    semester_menu = ctk.CTkOptionMenu(
+        add_period_frame,
+        values=["First Semester", "Second Semester", "Summer"],
+        width=170, height=36
+    )
+    semester_menu.pack(side="left", padx=(0, 8))
+    add_period_button = create_styled_button(
+        add_period_frame, text="ADD PERIOD", width=130, height=36,
+        fg_color=GOLD, hover_color="#D4AC18", text_color=DARK
+    )
+    add_period_button.pack(side="left")
 
     status_label = ctk.CTkLabel(
         panel, text="Checking enrollment status...",
@@ -588,6 +608,34 @@ def build_enrollment_control_page(parent, registrar_user_id):
         )
         close_button.configure(state=("normal" if is_open else "disabled"))
         period_menu.configure(state=("disabled" if is_open or not labels else "normal"))
+        school_year_entry.configure(state=("disabled" if is_open else "normal"))
+        semester_menu.configure(state=("disabled" if is_open else "normal"))
+        add_period_button.configure(state=("disabled" if is_open else "normal"))
+
+    def add_period():
+        school_year = school_year_entry.get().strip()
+        semester = semester_menu.get()
+        ok, result = create_academic_period(
+            registrar_user_id, school_year, semester
+        )
+        if not ok:
+            messagebox.showerror("Unable to Add Period", str(result), parent=page)
+            return
+        ok, select_result = set_enrollment_control(
+            registrar_user_id, False, result["academic_period_id"]
+        )
+        if not ok:
+            messagebox.showerror(
+                "Period Added, Selection Failed", str(select_result), parent=page
+            )
+            return
+        school_year_entry.delete(0, "end")
+        messagebox.showinfo(
+            "Academic Period Ready",
+            f"{result['school_year']} - {result['semester']} is ready for enrollment.",
+            parent=page
+        )
+        refresh_status()
 
     def change_status(is_open):
         action = "OPEN" if is_open else "CLOSE"
@@ -618,6 +666,7 @@ def build_enrollment_control_page(parent, registrar_user_id):
         messagebox.showinfo("Enrollment Control", str(result), parent=page)
         refresh_status()
 
+    add_period_button.configure(command=add_period)
     open_button.configure(command=lambda: change_status(True))
     close_button.configure(command=lambda: change_status(False))
     refresh_status()
