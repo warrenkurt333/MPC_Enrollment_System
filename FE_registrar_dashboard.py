@@ -18,6 +18,7 @@ from EAF_Print import open_eaf_print_preview
 from BE_EAF import (
     FEE_CATEGORIES,
     get_registrar_eaf_queue,
+    get_registrar_recent_released_eafs,
     get_eaf_details,
     save_eaf_draft,
     release_eaf,
@@ -199,6 +200,40 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 command=lambda item=request: load_request(item)
             ).pack(fill="x", padx=5, pady=5)
 
+        recent_ok, recent_rows = get_registrar_recent_released_eafs(
+            registrar_user_id, 10
+        )
+        if not recent_ok:
+            ctk.CTkLabel(
+                recent_list, text=str(recent_rows),
+                text_color="#A33A3A", wraplength=260
+            ).pack(padx=10, pady=10)
+        elif not recent_rows:
+            ctk.CTkLabel(
+                recent_list, text="No released EAFs yet.",
+                text_color=MUTED, wraplength=250, justify="left"
+            ).pack(padx=10, pady=12)
+        else:
+            for row in recent_rows:
+                released_at = row[9] or "Release date unavailable"
+                ctk.CTkButton(
+                    recent_list,
+                    text=(
+                        f"{row[2]}  |  {row[1]}\\n"
+                        f"{row[3]} | Year {row[4]} | {row[5]} - {row[6]}\\n"
+                        f"Released: {released_at}\\n"
+                        "VIEW / PRINT EAF  →"
+                    ),
+                    font=("Arial", 11, "bold"),
+                    text_color=WHITE,
+                    fg_color="#67547A",
+                    hover_color="#59436F",
+                    anchor="w",
+                    height=82,
+                    corner_radius=8,
+                    command=lambda eid=row[0]: load_eaf(eid)
+                ).pack(fill="x", padx=5, pady=5)
+
     refresh_queue()
 
 
@@ -241,11 +276,22 @@ def build_eaf_processing_page(parent, registrar_user_id):
     detail_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
     ctk.CTkLabel(
-        queue_panel, text="FOR EAF ASSESSMENT",
+        queue_panel, text="CURRENT",
         font=("Arial", 17, "bold"), text_color=PURPLE
-    ).pack(anchor="w", padx=14, pady=(16, 8))
-    queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color="#F7F5F9")
+    ).pack(anchor="w", padx=14, pady=(16, 6))
+    queue_list = ctk.CTkScrollableFrame(
+        queue_panel, fg_color="#F7F5F9", height=330
+    )
     queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+    ctk.CTkLabel(
+        queue_panel, text="RECENT — LAST 10 RELEASED",
+        font=("Arial", 15, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=14, pady=(4, 6))
+    recent_list = ctk.CTkScrollableFrame(
+        queue_panel, fg_color="#F7F5F9", height=220
+    )
+    recent_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
     detail_scroll = ctk.CTkScrollableFrame(detail_panel, fg_color="transparent")
     detail_scroll.pack(fill="both", expand=True, padx=12, pady=10)
@@ -459,6 +505,8 @@ def build_eaf_processing_page(parent, registrar_user_id):
 
     def refresh_queue():
         for child in queue_list.winfo_children():
+            child.destroy()
+        for child in recent_list.winfo_children():
             child.destroy()
         ok, rows = get_registrar_eaf_queue(registrar_user_id)
         if not ok:
