@@ -6,6 +6,7 @@ from tkinter import messagebox
 from UI_Styles import create_styled_button
 from BE_EnrollmentRequests import (
     get_enrollment_control_status,
+    get_enrollment_control_details,
     set_enrollment_control,
     APPROVED_PREVIOUS_GRADES,
     get_registrar_previous_grade_queue,
@@ -493,56 +494,130 @@ def build_eaf_processing_page(parent, registrar_user_id):
     refresh_queue()
 
 def build_enrollment_control_page(parent, registrar_user_id):
-    """Render Registrar-only manual enrollment opening and closing controls."""
+    """Render Registrar controls for a selected academic enrollment period."""
     for child in parent.winfo_children():
         child.destroy()
     page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
     page.pack(fill="both", expand=True)
-    ctk.CTkLabel(page, text="ENROLLMENT PERIOD CONTROL",
+    ctk.CTkLabel(
+        page, text="ENROLLMENT PERIOD CONTROL",
         font=("Arial", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 6))
-    ctk.CTkLabel(page,
-        text="Manually control whether students may submit new enrollment requests.",
+    ctk.CTkLabel(
+        page,
+        text="Choose the school year and semester before opening student enrollment.",
         font=("Arial", 14), text_color=MUTED
     ).pack(anchor="w", padx=24, pady=(0, 22))
+
     panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
     panel.pack(fill="x", padx=24, pady=8)
-    status_label = ctk.CTkLabel(panel, text="Checking enrollment status...",
-        font=("Arial", 22, "bold"), text_color=PURPLE)
-    status_label.pack(anchor="w", padx=22, pady=(22, 8))
-    updated_label = ctk.CTkLabel(panel, text="", font=("Arial", 12), text_color=MUTED)
+    ctk.CTkLabel(
+        panel, text="ACADEMIC PERIOD",
+        font=("Arial", 13, "bold"), text_color=DARK
+    ).pack(anchor="w", padx=22, pady=(20, 6))
+
+    period_options = {}
+    period_menu = ctk.CTkOptionMenu(
+        panel, values=["Loading academic periods..."],
+        width=300, height=38
+    )
+    period_menu.pack(anchor="w", padx=22, pady=(0, 16))
+
+    status_label = ctk.CTkLabel(
+        panel, text="Checking enrollment status...",
+        font=("Arial", 22, "bold"), text_color=PURPLE
+    )
+    status_label.pack(anchor="w", padx=22, pady=(4, 8))
+    period_label = ctk.CTkLabel(
+        panel, text="", font=("Arial", 14, "bold"), text_color=DARK
+    )
+    period_label.pack(anchor="w", padx=22, pady=(0, 4))
+    updated_label = ctk.CTkLabel(
+        panel, text="", font=("Arial", 12), text_color=MUTED
+    )
     updated_label.pack(anchor="w", padx=22, pady=(0, 16))
     actions = ctk.CTkFrame(panel, fg_color="transparent")
     actions.pack(anchor="w", padx=18, pady=(0, 22))
 
+    open_button = create_styled_button(
+        actions, text="OPEN ENROLLMENT", width=190, height=44,
+        fg_color="#287A45", hover_color="#1F6237", text_color=WHITE
+    )
+    open_button.pack(side="left", padx=6)
+    close_button = create_styled_button(
+        actions, text="CLOSE ENROLLMENT", width=190, height=44,
+        fg_color="#A33A3A", hover_color="#812D2D", text_color=WHITE
+    )
+    close_button.pack(side="left", padx=6)
+
     def refresh_status():
-        is_open, updated_at = get_enrollment_control_status()
+        details = get_enrollment_control_details()
+        is_open = details["is_open"]
+        selected_id = details["academic_period_id"]
+        periods = details["periods"]
+        period_options.clear()
+        labels = []
+        for period_id, school_year, semester in periods:
+            label = f"{school_year} | {semester}"
+            period_options[label] = period_id
+            labels.append(label)
+
+        if labels:
+            period_menu.configure(values=labels)
+            selected_label = next(
+                (label for label, period_id in period_options.items()
+                 if period_id == selected_id),
+                labels[0]
+            )
+            period_menu.set(selected_label)
+            period_label.configure(text=f"Selected period: {selected_label}")
+        else:
+            period_menu.configure(values=["No academic periods configured"])
+            period_menu.set("No academic periods configured")
+            period_label.configure(text="Add an academic period before opening enrollment.")
+
         status_label.configure(
             text=("ENROLLMENT IS OPEN" if is_open else "ENROLLMENT IS CLOSED"),
-            text_color=("#287A45" if is_open else "#B00020"))
-        updated_label.configure(text=f"Last updated: {updated_at or 'Not recorded'}")
-        open_button.configure(state=("disabled" if is_open else "normal"))
+            text_color=("#287A45" if is_open else "#B00020")
+        )
+        updated_label.configure(
+            text=f"Last updated: {details['updated_at'] or 'Not recorded'}"
+        )
+        open_button.configure(
+            state=("disabled" if is_open or not labels else "normal")
+        )
         close_button.configure(state=("normal" if is_open else "disabled"))
+        period_menu.configure(state=("disabled" if is_open or not labels else "normal"))
 
     def change_status(is_open):
         action = "OPEN" if is_open else "CLOSE"
-        if not messagebox.askyesno(f"{action} ENROLLMENT",
-            f"Are you sure you want to {action.lower()} student enrollment submissions?",
-            parent=page):
+        selected_label = period_menu.get()
+        selected_period_id = period_options.get(selected_label)
+        if is_open and not selected_period_id:
+            messagebox.showwarning(
+                "Select Academic Period",
+                "Please select a school year and semester first.",
+                parent=page
+            )
             return
-        ok, result = set_enrollment_control(registrar_user_id, is_open)
+        period_text = selected_label if is_open else period_label.cget("text")
+        if not messagebox.askyesno(
+            f"{action} ENROLLMENT",
+            f"Are you sure you want to {action.lower()} student enrollment "
+            f"for {period_text}?",
+            parent=page
+        ):
+            return
+        ok, result = set_enrollment_control(
+            registrar_user_id, is_open,
+            selected_period_id if is_open else None
+        )
         if not ok:
             messagebox.showerror("Unable to Update", str(result), parent=page)
             return
         messagebox.showinfo("Enrollment Control", str(result), parent=page)
         refresh_status()
 
-    open_button = create_styled_button(actions, text="OPEN ENROLLMENT",
-        width=190, height=44, fg_color="#287A45", hover_color="#1F6237",
-        text_color=WHITE, command=lambda: change_status(True))
-    open_button.pack(side="left", padx=6)
-    close_button = create_styled_button(actions, text="CLOSE ENROLLMENT",
-        width=190, height=44, fg_color="#A33A3A", hover_color="#812D2D",
-        text_color=WHITE, command=lambda: change_status(False))
-    close_button.pack(side="left", padx=6)
+    open_button.configure(command=lambda: change_status(True))
+    close_button.configure(command=lambda: change_status(False))
     refresh_status()
