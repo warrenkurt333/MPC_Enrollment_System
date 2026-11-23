@@ -10,7 +10,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades
 from UI_Styles import create_styled_button
-from BE_EAF import get_student_released_eaf
+from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview
 
 
@@ -1108,7 +1108,7 @@ def show_enrollment_status_page():
                 justify="left", anchor="w"
             ).pack(anchor="w", padx=12, pady=(0, 8))
 
-    # Show the EAF only after it has been released and enrollment is confirmed.
+    # Current EAF: show only when its academic period matches the current request.
     eaf_ok, eaf_data = get_student_released_eaf(user_id)
     if not eaf_ok:
         customtkinter.CTkLabel(
@@ -1116,16 +1116,20 @@ def show_enrollment_status_page():
             font=("Arial", 13), text_color="#B00020",
             wraplength=850
         ).pack(anchor="w", pady=5)
-    elif eaf_data and eaf_data["enrollment"][7] == "Enrolled":
+    elif (
+        status and eaf_data
+        and eaf_data["enrollment"][5] == status[6]
+        and eaf_data["enrollment"][6] == status[7]
+    ):
         released_enrollment = eaf_data["enrollment"]
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame, text="Registration Form / EAF",
+            EnrollmentStatusFrame, text="Current Registration Form / EAF",
             font=("Arial", 18, "bold"), text_color="#352447"
         ).pack(anchor="w", pady=(18, 8))
         eaf_summary = (
-            f"EAF Number: {eaf_data['eaf_number']}\\n"
-            f"School Year: {released_enrollment[5]}  |  Semester: {released_enrollment[6]}\\n"
-            f"Enrollment Status: {released_enrollment[7]}\\n"
+            f"EAF Number: {eaf_data['eaf_number']}\n"
+            f"School Year: {released_enrollment[5]}  |  Semester: {released_enrollment[6]}\n"
+            f"Enrollment Status: {released_enrollment[7]}\n"
             f"Total Subjects: {len(eaf_data['subjects'])}  |  Fee Items: {len(eaf_data['fee_items'])}"
         )
         customtkinter.CTkLabel(
@@ -1134,11 +1138,79 @@ def show_enrollment_status_page():
             justify="left", anchor="w"
         ).pack(anchor="w", pady=8)
         create_styled_button(
-            EnrollmentStatusFrame, text="OPEN / PRINT EAF",
+            EnrollmentStatusFrame, text="OPEN / PRINT CURRENT EAF",
             height=42, fg_color="#E5BD20", hover_color="#CDA719",
             text_color="#111111",
             command=lambda: open_eaf_print_preview(eaf_data)
         ).pack(anchor="w", pady=8)
+
+    # Historical EAFs are listed separately and never determine current status.
+    customtkinter.CTkLabel(
+        EnrollmentStatusFrame, text="Recent EAF",
+        font=("Arial", 18, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(22, 8))
+    recent_ok, recent_rows = get_student_recent_released_eafs(user_id, limit=5)
+    if not recent_ok:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame, text=str(recent_rows),
+            font=("Arial", 13), text_color="#B00020",
+            wraplength=850
+        ).pack(anchor="w", pady=5)
+    elif not recent_rows:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame,
+            text="No previously released EAF records.",
+            font=("Arial", 13), text_color="#777777"
+        ).pack(anchor="w", pady=5)
+    else:
+        recent_frame = customtkinter.CTkScrollableFrame(
+            EnrollmentStatusFrame, fg_color="#FFFFFF",
+            height=190, corner_radius=10
+        )
+        recent_frame.pack(fill="x", pady=(0, 12))
+        for enrollment_id, assessment_id, school_year, semester, released_at in recent_rows:
+            recent_card = customtkinter.CTkFrame(
+                recent_frame, fg_color="#F7F5F9", corner_radius=8
+            )
+            recent_card.pack(fill="x", padx=7, pady=5)
+            eaf_number = f"MPC-EAF-{assessment_id:06d}"
+            customtkinter.CTkLabel(
+                recent_card,
+                text=f"{eaf_number}  |  {school_year} - {semester}",
+                font=("Arial", 14, "bold"), text_color="#352447",
+                anchor="w"
+            ).pack(anchor="w", padx=12, pady=(8, 2))
+            customtkinter.CTkLabel(
+                recent_card, text=f"Released: {released_at or '—'}",
+                font=("Arial", 12), text_color="#666666",
+                anchor="w"
+            ).pack(anchor="w", padx=12, pady=(0, 5))
+
+            def open_recent_eaf(target_enrollment_id=enrollment_id):
+                detail_ok, detail_data = get_student_released_eaf(
+                    user_id, target_enrollment_id
+                )
+                if not detail_ok:
+                    messagebox.showerror(
+                        "Unable to Open EAF", str(detail_data),
+                        parent=studentDashboard
+                    )
+                    return
+                if not detail_data:
+                    messagebox.showinfo(
+                        "EAF Not Available",
+                        "This released EAF could not be found.",
+                        parent=studentDashboard
+                    )
+                    return
+                open_eaf_print_preview(detail_data)
+
+            create_styled_button(
+                recent_card, text="VIEW / PRINT",
+                height=32, fg_color="#352447",
+                hover_color="#49365F", text_color="#FFFFFF",
+                command=open_recent_eaf
+            ).pack(anchor="e", padx=12, pady=(0, 8))
 
 def show_released_eaf_page():
     _hide_student_pages()
