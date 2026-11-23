@@ -816,32 +816,11 @@ def _hide_student_pages():
     CardsFrame.pack_forget()
 
 
-def add_enrollment_navigation(parent, active):
-    nav = customtkinter.CTkFrame(parent, fg_color="transparent")
-    nav.pack(fill="x", pady=(0, 14))
-
-    sections = [
-        ("ENROLLMENT REQUEST", "request", show_enrollment_page),
-        ("ENROLLMENT STATUS", "status", show_enrollment_status_page),
-        ("MY RELEASED EAF", "eaf", show_released_eaf_page),
-    ]
-    for label, key, command in sections:
-        button = create_styled_button(
-            nav, text=label, height=36,
-            fg_color="#E5BD20" if key == active else "#352447",
-            hover_color="#CDA719" if key == active else "#49365F",
-            text_color="#252525" if key == active else "#FFFFFF",
-            command=command
-        )
-        button.pack(side="left", padx=(0, 8), pady=3)
-
-
 def show_enrollment_page():
     _hide_student_pages()
     for widget in EnrollmentFrame.winfo_children():
         widget.destroy()
     EnrollmentFrame.pack(fill="both", expand=True)
-    add_enrollment_navigation(EnrollmentFrame, "request")
 
     customtkinter.CTkLabel(
         EnrollmentFrame, text="Apply for Enrollment",
@@ -864,6 +843,11 @@ def show_enrollment_page():
     current_period = context["current_period"]
     previous_period = context["previous_period"]
     existing = context["existing_request"]
+
+    # Once a request exists, the single Enrollment page becomes its status tracker.
+    if existing and existing[2] not in ("For Correction", "Rejected"):
+        show_enrollment_status_page()
+        return
     if not context.get("enrollment_open", False) and (
         not existing or existing[2] in ("For Correction", "Rejected")
     ):
@@ -1031,7 +1015,7 @@ def show_enrollment_page():
             f"Enrollment request #{result['request_id']} submitted.\nStatus: Pending Verification",
             parent=studentDashboard
         )
-        show_enrollment_status_page()
+        show_enrollment_page()
 
     submit_button = create_styled_button(
         EnrollmentFrame, text="SUBMIT ENROLLMENT REQUEST",
@@ -1046,7 +1030,6 @@ def show_enrollment_status_page():
     for widget in EnrollmentStatusFrame.winfo_children():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
-    add_enrollment_navigation(EnrollmentStatusFrame, "status")
     customtkinter.CTkLabel(
         EnrollmentStatusFrame, text="Enrollment Status",
         font=("Arial", 26, "bold"), text_color="#352447"
@@ -1125,13 +1108,52 @@ def show_enrollment_status_page():
                 justify="left", anchor="w"
             ).pack(anchor="w", padx=12, pady=(0, 8))
 
+    # EAF is revealed in the same workflow only after Registrar release.
+    customtkinter.CTkLabel(
+        EnrollmentStatusFrame, text="Registration Form / EAF",
+        font=("Arial", 18, "bold"), text_color="#352447"
+    ).pack(anchor="w", pady=(18, 8))
+
+    eaf_ok, eaf_data = get_student_released_eaf(user_id)
+    if not eaf_ok:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame, text=str(eaf_data),
+            font=("Arial", 13), text_color="#B00020",
+            wraplength=850
+        ).pack(anchor="w", pady=5)
+    elif not eaf_data:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame,
+            text="Your EAF will appear here after the enrollment process is completed and the Registrar releases it.",
+            font=("Arial", 13), text_color="#777777",
+            wraplength=850, justify="left"
+        ).pack(anchor="w", pady=5)
+    else:
+        released_enrollment = eaf_data["enrollment"]
+        eaf_summary = (
+            f"EAF Number: {eaf_data['eaf_number']}\n"
+            f"School Year: {released_enrollment[5]}  |  Semester: {released_enrollment[6]}\n"
+            f"Enrollment Status: {released_enrollment[7]}\n"
+            f"Total Subjects: {len(eaf_data['subjects'])}  |  Fee Items: {len(eaf_data['fee_items'])}"
+        )
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame, text=eaf_summary,
+            font=("Arial", 14), text_color="#352447",
+            justify="left", anchor="w"
+        ).pack(anchor="w", pady=8)
+        create_styled_button(
+            EnrollmentStatusFrame, text="OPEN / PRINT EAF",
+            height=42, fg_color="#E5BD20", hover_color="#CDA719",
+            text_color="#111111",
+            command=lambda: open_eaf_print_preview(eaf_data)
+        ).pack(anchor="w", pady=8)
+
 
 def show_released_eaf_page():
     _hide_student_pages()
     for widget in EAFFrame.winfo_children():
         widget.destroy()
     EAFFrame.pack(fill="both", expand=True)
-    add_enrollment_navigation(EAFFrame, "eaf")
 
     customtkinter.CTkLabel(
         EAFFrame, text="My Released EAF / Registration Form",
