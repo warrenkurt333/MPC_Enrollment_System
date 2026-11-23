@@ -162,6 +162,47 @@ def _ensure_enrollment_control_table(cursor):
     """)
 
 
+def create_academic_period(registrar_user_id, school_year, semester):
+    """Create an academic period for Registrar-managed enrollment."""
+    school_year = str(school_year or "").strip()
+    semester = str(semester or "").strip()
+    allowed_semesters = ("First Semester", "Second Semester", "Summer")
+    if not school_year:
+        return False, "Enter a school year (example: 2026-2027)."
+    if semester not in allowed_semesters:
+        return False, "Select First Semester, Second Semester, or Summer."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?", (registrar_user_id,)
+        )
+        role = cursor.fetchone()
+        if not role or role[0] != "Registrar":
+            return False, "Only the Registrar can add an academic period."
+        cursor.execute("""
+            INSERT OR IGNORE INTO academic_periods (school_year, semester)
+            VALUES (?, ?)
+        """, (school_year, semester))
+        cursor.execute("""
+            SELECT academic_period_id FROM academic_periods
+            WHERE school_year = ? AND semester = ?
+        """, (school_year, semester))
+        period = cursor.fetchone()
+        connection.commit()
+        return True, {
+            "academic_period_id": period[0],
+            "school_year": school_year,
+            "semester": semester,
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
 def get_enrollment_control_details():
     """Return the current control setting and all configured academic periods."""
     connection = connect_db()
