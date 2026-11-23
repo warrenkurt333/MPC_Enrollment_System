@@ -706,7 +706,7 @@ def build_enrollment_control_page(parent, registrar_user_id):
                 parent=page
             )
             return
-        period_text = selected_label if is_open else period_label.cget("text")
+        period_text = period_label.cget("text").replace("Selected period: ", "", 1)
         if not messagebox.askyesno(
             f"{action} ENROLLMENT",
             f"Are you sure you want to {action.lower()} student enrollment "
