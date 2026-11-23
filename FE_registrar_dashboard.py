@@ -533,7 +533,7 @@ def build_enrollment_control_page(parent, registrar_user_id):
     school_year_entry.pack(side="left", padx=(0, 8))
     semester_menu = ctk.CTkOptionMenu(
         add_period_frame,
-        values=["First Semester", "Second Semester", "Summer"],
+        values=["First Semester", "Second Semester"],
         width=170, height=36
     )
     semester_menu.pack(side="left", padx=(0, 8))
