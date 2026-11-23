@@ -144,34 +144,6 @@ EnrollmentButton.pack(
     pady=8
 )
 
-StatusButton = create_styled_button(
-    master=Sidebar,
-    text="Enrollment Status",
-    height=40,
-    fg_color="transparent",
-    hover_color="#49365F",
-    text_color="#FFFFFF",
-    anchor="w"
-)
-
-StatusButton.pack(
-    fill="x",
-    padx=15,
-    pady=8
-)
-
-EAFButton = create_styled_button(
-    master=Sidebar,
-    text="My Released EAF",
-    height=40,
-    fg_color="transparent",
-    hover_color="#49365F",
-    text_color="#FFFFFF",
-    anchor="w"
-)
-EAFButton.pack(fill="x", padx=15, pady=8)
-
-
 # Curriculum Button
 CurriculumButton = create_styled_button(
     master=Sidebar,
@@ -844,11 +816,32 @@ def _hide_student_pages():
     CardsFrame.pack_forget()
 
 
+def add_enrollment_navigation(parent, active):
+    nav = customtkinter.CTkFrame(parent, fg_color="transparent")
+    nav.pack(fill="x", pady=(0, 14))
+
+    sections = [
+        ("ENROLLMENT REQUEST", "request", show_enrollment_page),
+        ("ENROLLMENT STATUS", "status", show_enrollment_status_page),
+        ("MY RELEASED EAF", "eaf", show_released_eaf_page),
+    ]
+    for label, key, command in sections:
+        button = create_styled_button(
+            nav, text=label, height=36,
+            fg_color="#E5BD20" if key == active else "#352447",
+            hover_color="#CDA719" if key == active else "#49365F",
+            text_color="#252525" if key == active else "#FFFFFF",
+            command=command
+        )
+        button.pack(side="left", padx=(0, 8), pady=3)
+
+
 def show_enrollment_page():
     _hide_student_pages()
     for widget in EnrollmentFrame.winfo_children():
         widget.destroy()
     EnrollmentFrame.pack(fill="both", expand=True)
+    add_enrollment_navigation(EnrollmentFrame, "request")
 
     customtkinter.CTkLabel(
         EnrollmentFrame, text="Apply for Enrollment",
@@ -1053,6 +1046,7 @@ def show_enrollment_status_page():
     for widget in EnrollmentStatusFrame.winfo_children():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
+    add_enrollment_navigation(EnrollmentStatusFrame, "status")
     customtkinter.CTkLabel(
         EnrollmentStatusFrame, text="Enrollment Status",
         font=("Arial", 26, "bold"), text_color="#352447"
@@ -1137,6 +1131,7 @@ def show_released_eaf_page():
     for widget in EAFFrame.winfo_children():
         widget.destroy()
     EAFFrame.pack(fill="both", expand=True)
+    add_enrollment_navigation(EAFFrame, "eaf")
 
     customtkinter.CTkLabel(
         EAFFrame, text="My Released EAF / Registration Form",
@@ -1267,8 +1262,6 @@ def show_profile_page():
 
 # Button Commands
 EnrollmentButton.configure(command=show_enrollment_page)
-StatusButton.configure(command=show_enrollment_status_page)
-EAFButton.configure(command=show_released_eaf_page)
 DashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
 CurriculumButton.configure(command=show_curriculum_page)
