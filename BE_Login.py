@@ -131,7 +131,7 @@ def login_user(email, password):
         connection.close()
 
 
-def complete_student_first_login(user_id, new_password, question, answer):
+def complete_first_login(user_id, new_password, question, answer):
     if not all([
         str(user_id).strip(),
         new_password,
@@ -160,7 +160,7 @@ def complete_student_first_login(user_id, new_password, question, answer):
                 security_answer_hash = ?,
                 must_change_password = 0
             WHERE user_id = ?
-              AND role = 'Student'
+              AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
               AND must_change_password = 1
         """, (
             password_hash,
@@ -204,7 +204,7 @@ def verify_security_answer(answer, stored_hash):
         return False
 
 
-def get_student_security_question(email):
+def get_account_security_question(email):
     if not email or not email.strip():
         return False, "Please enter your school email."
 
@@ -215,12 +215,12 @@ def get_student_security_question(email):
         cursor.execute("""
             SELECT security_question
             FROM users
-            WHERE email = ? AND role = 'Student'
+            WHERE email = ? AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
         """, (email.strip().lower(),))
         row = cursor.fetchone()
 
         if row is None:
-            return False, "Student account not found."
+            return False, "Account not found."
 
         if not row[0]:
             return False, (
@@ -234,7 +234,7 @@ def get_student_security_question(email):
         connection.close()
 
 
-def reset_student_password(email, answer, new_password):
+def reset_account_password(email, answer, new_password):
     if not all([
         email and email.strip(),
         answer and answer.strip(),
@@ -252,12 +252,12 @@ def reset_student_password(email, answer, new_password):
         cursor.execute("""
             SELECT user_id, security_answer_hash
             FROM users
-            WHERE email = ? AND role = 'Student'
+            WHERE email = ? AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
         """, (email.strip().lower(),))
         row = cursor.fetchone()
 
         if row is None:
-            return False, "Student account not found."
+            return False, "Account not found."
 
         user_id, stored_answer_hash = row
 
@@ -270,7 +270,7 @@ def reset_student_password(email, answer, new_password):
         cursor.execute("""
             UPDATE users
             SET password = ?, must_change_password = 0
-            WHERE user_id = ? AND role = 'Student'
+            WHERE user_id = ? AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
         """, (password_hash, user_id))
 
         if cursor.rowcount != 1:
@@ -286,3 +286,9 @@ def reset_student_password(email, answer, new_password):
 
     finally:
         connection.close()
+
+
+# Backward-compatible aliases for older imports.
+complete_student_first_login = complete_first_login
+get_student_security_question = get_account_security_question
+reset_student_password = reset_account_password
