@@ -478,66 +478,138 @@ def handle_login():
 
 login = customtkinter.CTk()
 login.title("MPC Enrollment System")
-login.geometry("1000x500")
-login.configure(fg_color="#402D5A")
+login.geometry("1100x650")
+login.minsize(1000, 600)
+login.configure(fg_color="#F3F0F7")
 
+# Left branding panel
+BrandPanel = customtkinter.CTkFrame(
+    master=login,
+    corner_radius=24,
+    fg_color="#402D5A",
+    border_width=1,
+    border_color="#5B4772"
+)
+BrandPanel.place(
+    relx=0.045, rely=0.08, relwidth=0.405, relheight=0.84
+)
+
+customtkinter.CTkLabel(
+    master=BrandPanel,
+    text="MPC",
+    font=("Arial", 54, "bold"),
+    text_color="#E5BD20"
+).place(relx=0.5, rely=0.27, anchor=tkinter.CENTER)
+
+customtkinter.CTkFrame(
+    master=BrandPanel,
+    fg_color="#E5BD20",
+    corner_radius=4,
+    width=82,
+    height=4
+).place(relx=0.5, rely=0.39, anchor=tkinter.CENTER)
+
+customtkinter.CTkLabel(
+    master=BrandPanel,
+    text="ENROLLMENT SYSTEM",
+    font=("Arial", 20, "bold"),
+    text_color="#FFFFFF"
+).place(relx=0.5, rely=0.49, anchor=tkinter.CENTER)
+
+customtkinter.CTkLabel(
+    master=BrandPanel,
+    text="Your academic journey starts here.",
+    font=("Arial", 14),
+    text_color="#E5DDEC"
+).place(relx=0.5, rely=0.56, anchor=tkinter.CENTER)
+
+customtkinter.CTkLabel(
+    master=BrandPanel,
+    text="MPC  •  STUDENT AND STAFF PORTAL",
+    font=("Arial", 10, "bold"),
+    text_color="#D7C9E3"
+).place(relx=0.5, rely=0.88, anchor=tkinter.CENTER)
+
+# Login card
 LoginFrame = customtkinter.CTkFrame(
     master=login,
-    width=400,
-    height=400,
-    corner_radius=20,
+    corner_radius=24,
     fg_color="#FFFFFF",
-    border_width=2,
-    border_color="#E5C12E"
+    border_width=1,
+    border_color="#E6DFEC"
 )
 LoginFrame.place(
-    relx=0.5,
-    rely=0.5,
-    relwidth=0.4,
-    relheight=0.8,
-    anchor=tkinter.CENTER
+    relx=0.505, rely=0.08, relwidth=0.45, relheight=0.84
 )
 
 welcomeText = customtkinter.CTkLabel(
     master=LoginFrame,
     text="Welcome MPCian!",
-    font=("Arial", 30, "bold"),
-    text_color="#252525"
+    font=("Arial", 29, "bold"),
+    text_color="#352447"
 )
-welcomeText.place(relx=0.5, rely=0.18, anchor=tkinter.CENTER)
+welcomeText.place(relx=0.5, rely=0.17, anchor=tkinter.CENTER)
+
+customtkinter.CTkLabel(
+    master=LoginFrame,
+    text="Sign in to continue to your account",
+    font=("Arial", 12),
+    text_color="#77717E"
+).place(relx=0.5, rely=0.235, anchor=tkinter.CENTER)
+
+customtkinter.CTkLabel(
+    master=LoginFrame,
+    text="SCHOOL EMAIL",
+    font=("Arial", 11, "bold"),
+    text_color="#49365F"
+).place(relx=0.12, rely=0.315, anchor="w")
 
 schoolMail = customtkinter.CTkEntry(
     master=LoginFrame,
     placeholder_text="Enter your school email",
     font=("Arial", 14),
-    height=45,
-    corner_radius=8,
-    border_color="#D6B52B"
+    height=46,
+    corner_radius=10,
+    border_width=1,
+    border_color="#D6C9E2",
+    fg_color="#FBFAFC",
+    text_color="#25212A"
 )
 schoolMail.place(
-    relx=0.5, rely=0.38, relwidth=0.75,
-    relheight=0.12, anchor=tkinter.CENTER
+    relx=0.5, rely=0.385, relwidth=0.76,
+    relheight=0.085, anchor=tkinter.CENTER
 )
+
+customtkinter.CTkLabel(
+    master=LoginFrame,
+    text="PASSWORD",
+    font=("Arial", 11, "bold"),
+    text_color="#49365F"
+).place(relx=0.12, rely=0.485, anchor="w")
 
 passwordInput = customtkinter.CTkEntry(
     master=LoginFrame,
     placeholder_text="Enter your password",
     font=("Arial", 14),
-    height=45,
-    corner_radius=8,
+    height=46,
+    corner_radius=10,
     show="*",
-    border_color="#D6B52B"
+    border_width=1,
+    border_color="#D6C9E2",
+    fg_color="#FBFAFC",
+    text_color="#25212A"
 )
 passwordInput.place(
-    relx=0.42, rely=0.55, relwidth=0.57,
-    relheight=0.12, anchor=tkinter.CENTER
+    relx=0.435, rely=0.555, relwidth=0.63,
+    relheight=0.085, anchor=tkinter.CENTER
 )
 
 password_visibility_button = customtkinter.CTkButton(
     master=LoginFrame,
     text="SHOW",
-    width=68,
+    width=62,
     height=34,
+    corner_radius=8,
     font=("Arial", 10, "bold"),
     fg_color="#EEEAF2",
     hover_color="#DDD5E6",
@@ -545,7 +617,7 @@ password_visibility_button = customtkinter.CTkButton(
     command=toggle_login_password
 )
 password_visibility_button.place(
-    relx=0.85, rely=0.55, anchor=tkinter.CENTER
+    relx=0.865, rely=0.555, anchor=tkinter.CENTER
 )
 
 login_status = customtkinter.CTkLabel(
@@ -553,60 +625,59 @@ login_status = customtkinter.CTkLabel(
     text="",
     font=("Arial", 11),
     text_color="#C0392B",
-    wraplength=330,
+    wraplength=360,
     justify="center"
 )
 login_status.place(
-    relx=0.5, rely=0.67, relwidth=0.82,
+    relx=0.5, rely=0.675, relwidth=0.82,
     anchor=tkinter.CENTER
 )
 
 SignInButton = create_styled_button(
     master=LoginFrame,
     text="SIGN IN",
-    font=("Arial", 15, "bold"),
-    height=45,
-    corner_radius=8,
+    font=("Arial", 14, "bold"),
+    height=46,
+    corner_radius=10,
     fg_color="#E5BD20",
     hover_color="#CDA719",
     text_color="#252525",
     command=handle_login
 )
 SignInButton.place(
-    relx=0.30, rely=0.79, relwidth=0.39,
-    relheight=0.12, anchor=tkinter.CENTER
+    relx=0.30, rely=0.785, relwidth=0.37,
+    relheight=0.095, anchor=tkinter.CENTER
 )
 
 ClearButton = customtkinter.CTkButton(
     master=LoginFrame,
     text="CLEAR",
-    font=("Arial", 13, "bold"),
-    height=45,
-    corner_radius=8,
+    font=("Arial", 12, "bold"),
+    height=46,
+    corner_radius=10,
     fg_color="#EEEAF2",
     hover_color="#DDD5E6",
     text_color="#352447",
     command=clear_login_fields
 )
 ClearButton.place(
-    relx=0.70, rely=0.79, relwidth=0.39,
-    relheight=0.12, anchor=tkinter.CENTER
+    relx=0.70, rely=0.785, relwidth=0.37,
+    relheight=0.095, anchor=tkinter.CENTER
 )
-
 
 ForgotPasswordButton = customtkinter.CTkButton(
     master=LoginFrame,
     text="Forgot Password?",
     font=("Arial", 12, "underline"),
     fg_color="transparent",
-    hover_color="#EEEAF2",
-    text_color="#352447",
-    height=28,
+    hover_color="#F4F0F7",
+    text_color="#59436F",
+    height=30,
     command=open_forgot_password
 )
 ForgotPasswordButton.place(
-    relx=0.5, rely=0.90, relwidth=0.75,
-    relheight=0.07, anchor=tkinter.CENTER
+    relx=0.5, rely=0.91, relwidth=0.75,
+    relheight=0.06, anchor=tkinter.CENTER
 )
 
 login.bind("<Return>", lambda _event: handle_login())
