@@ -529,14 +529,14 @@ passwordInput = customtkinter.CTkEntry(
     border_color="#D6B52B"
 )
 passwordInput.place(
-    relx=0.44, rely=0.55, relwidth=0.63,
+    relx=0.42, rely=0.55, relwidth=0.57,
     relheight=0.12, anchor=tkinter.CENTER
 )
 
 password_visibility_button = customtkinter.CTkButton(
     master=LoginFrame,
     text="SHOW",
-    width=72,
+    width=68,
     height=34,
     font=("Arial", 10, "bold"),
     fg_color="#EEEAF2",
@@ -545,7 +545,7 @@ password_visibility_button = customtkinter.CTkButton(
     command=toggle_login_password
 )
 password_visibility_button.place(
-    relx=0.84, rely=0.55, anchor=tkinter.CENTER
+    relx=0.85, rely=0.55, anchor=tkinter.CENTER
 )
 
 login_status = customtkinter.CTkLabel(
