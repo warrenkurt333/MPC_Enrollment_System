@@ -1,27 +1,54 @@
-
 import hashlib
+import hmac
+import os
 
 from DB_login import connect_db
 
-def verify_password(password, stored_hash):
 
-    salt_hex, hash_hex = stored_hash.split("$")
+PASSWORD_ITERATIONS = 300000
+SECURITY_ANSWER_ITERATIONS = 300000
 
-    salt = bytes.fromhex(salt_hex)
 
-    new_hash = hashlib.pbkdf2_hmac(
+def hash_password(password):
+    salt = os.urandom(16)
+    hashed = hashlib.pbkdf2_hmac(
         "sha256",
-        password.encode(),
+        password.encode("utf-8"),
         salt,
-        300000
+        PASSWORD_ITERATIONS
     )
+    return salt.hex() + "$" + hashed.hex()
 
-    return new_hash.hex() == hash_hex
 
+def verify_password(password, stored_hash):
+    try:
+        salt_hex, hash_hex = stored_hash.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+        expected_hash = bytes.fromhex(hash_hex)
+        new_hash = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt,
+            PASSWORD_ITERATIONS
+        )
+        return hmac.compare_digest(new_hash, expected_hash)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def hash_security_answer(answer):
+    normalized_answer = answer.strip().casefold()
+    salt = os.urandom(16)
+    hashed = hashlib.pbkdf2_hmac(
+        "sha256",
+        normalized_answer.encode("utf-8"),
+        salt,
+        SECURITY_ANSWER_ITERATIONS
+    )
+    return salt.hex() + "$" + hashed.hex()
 
 
 def login_user(email, password):
-
     if not email or not password:
         return False, "Please fill in all fields!"
 
@@ -30,17 +57,24 @@ def login_user(email, password):
 
     try:
         cursor.execute("""
-            SELECT user_id, full_name, password, role, email
+            SELECT
+                user_id, full_name, password, role, email,
+                must_change_password, security_question,
+                security_answer_hash
             FROM users
             WHERE email = ?
         """, (email.strip().lower(),))
-        
+
         user = cursor.fetchone()
 
         if user is None:
             return False, "Account not found!"
 
-        user_id, full_name, stored_hash, role, user_email = user
+        (
+            user_id, full_name, stored_hash, role, user_email,
+            must_change_password, security_question,
+            security_answer_hash
+        ) = user
 
         if not verify_password(password, stored_hash):
             return False, "Incorrect password!"
@@ -51,9 +85,13 @@ def login_user(email, password):
             "email": user_email,
             "role": role,
             "program_id": None,
-            "program_code": None
+            "program_code": None,
+            "must_change_password": bool(must_change_password),
+            "recovery_setup_complete": bool(
+                security_question and security_answer_hash
+            )
         }
-                
+
         if role == "Student":
             cursor.execute("""
                 SELECT student_id, program, year_level
@@ -68,9 +106,7 @@ def login_user(email, password):
 
             user_data["student_id"] = student[0]
             user_data["program"] = student[1]
-            user_data["year_level"] = student[2]        
-
-
+            user_data["year_level"] = student[2]
 
         if role == "Program Chair":
             cursor.execute("""
@@ -90,6 +126,62 @@ def login_user(email, password):
             user_data["program_code"] = program[1]
 
         return True, user_data
+
+    finally:
+        connection.close()
+
+
+def complete_student_first_login(user_id, new_password, question, answer):
+    if not all([
+        str(user_id).strip(),
+        new_password,
+        question and question.strip(),
+        answer and answer.strip()
+    ]):
+        return False, "Please complete all first-login setup fields."
+
+    if len(new_password) < 8:
+        return False, "Your new password must be at least 8 characters long."
+
+    if len(answer.strip()) < 2:
+        return False, "Your security answer must contain at least 2 characters."
+
+    password_hash = hash_password(new_password)
+    answer_hash = hash_security_answer(answer)
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE users
+            SET password = ?,
+                security_question = ?,
+                security_answer_hash = ?,
+                must_change_password = 0
+            WHERE user_id = ?
+              AND role = 'Student'
+              AND must_change_password = 1
+        """, (
+            password_hash,
+            question.strip(),
+            answer_hash,
+            user_id
+        ))
+
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "First-login setup is not pending for this account. "
+                "Please sign in again."
+            )
+
+        connection.commit()
+        return True, "Password and account recovery setup completed."
+
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to complete account setup: {error}"
 
     finally:
         connection.close()
