@@ -2,6 +2,7 @@ import sys
 import os
 import subprocess
 import re
+from PIL import Image, ImageDraw
 
 sys.path.append(os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
@@ -27,6 +28,35 @@ SECURITY_QUESTIONS = [
     "What is the name of your childhood best friend?",
     "What was your favorite subject in school?"
 ]
+
+def make_login_icon(kind, color="#352447"):
+    """Create small, crisp button icons without external image files."""
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+
+    if kind in ("eye", "eye_off"):
+        draw.ellipse((6, 17, 58, 47), outline=color, width=5)
+        draw.ellipse((25, 25, 39, 39), fill=color)
+        if kind == "eye_off":
+            draw.line((10, 54, 54, 10), fill=color, width=6)
+    elif kind == "clear":
+        draw.arc((9, 9, 55, 55), start=40, end=325, fill=color, width=6)
+        draw.polygon([(48, 8), (58, 25), (39, 24)], fill=color)
+    elif kind == "login":
+        draw.line((7, 32, 48, 32), fill=color, width=6)
+        draw.line((34, 17, 49, 32, 34, 47), fill=color, width=6)
+        draw.line((12, 13, 12, 51), fill=color, width=5)
+    return customtkinter.CTkImage(
+        light_image=image,
+        dark_image=image,
+        size=(18, 18)
+    )
+
+
+login_eye_icon = make_login_icon("eye")
+login_eye_off_icon = make_login_icon("eye_off")
+login_clear_icon = make_login_icon("clear")
+login_submit_icon = make_login_icon("login")
 
 
 def open_dashboard(user_data):
@@ -432,7 +462,8 @@ def toggle_login_password():
     is_hidden = passwordInput.cget("show") == "*"
     passwordInput.configure(show="" if is_hidden else "*")
     password_visibility_button.configure(
-        text="HIDE" if is_hidden else "SHOW"
+        text="HIDE" if is_hidden else "SHOW",
+        image=login_eye_off_icon if is_hidden else login_eye_icon
     )
 
 
@@ -534,7 +565,9 @@ passwordInput.place(
 password_visibility_button = customtkinter.CTkButton(
     master=LoginFrame,
     text="SHOW",
-    width=58,
+    image=login_eye_icon,
+    compound="left",
+    width=72,
     height=34,
     font=("Arial", 10, "bold"),
     fg_color="#EEEAF2",
@@ -561,7 +594,9 @@ login_status.place(
 
 SignInButton = create_styled_button(
     master=LoginFrame,
-    text="SIGN IN  →",
+    text="SIGN IN",
+    image=login_submit_icon,
+    compound="left",
     font=("Arial", 15, "bold"),
     height=45,
     corner_radius=8,
@@ -577,7 +612,9 @@ SignInButton.place(
 
 ClearButton = customtkinter.CTkButton(
     master=LoginFrame,
-    text="↺  CLEAR",
+    text="CLEAR",
+    image=login_clear_icon,
+    compound="left",
     font=("Arial", 13, "bold"),
     height=45,
     corner_radius=8,
