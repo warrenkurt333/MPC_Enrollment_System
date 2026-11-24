@@ -79,7 +79,10 @@ def reset_program_chair_password(
         password_hash = hash_password(new_password)
         cursor.execute("""
             UPDATE users
-            SET password = ?
+            SET password = ?,
+                must_change_password = 1,
+                security_question = NULL,
+                security_answer_hash = NULL
             WHERE user_id = ?
               AND role = 'Program Chair'
         """, (password_hash, program_chair_user_id))
@@ -207,8 +210,10 @@ def create_staff_account(
             program_id = program[0]
 
         cursor.execute("""
-            INSERT INTO users (full_name, email, password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO users (
+                full_name, email, password, role, must_change_password
+            )
+            VALUES (?, ?, ?, ?, 1)
         """, (full_name, email, hash_password(password), role))
         new_user_id = cursor.lastrowid
 
