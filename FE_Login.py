@@ -447,7 +447,7 @@ def handle_login():
         schoolMail.focus_set()
         return
 
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         show_login_error("Please enter a valid school email address.")
         schoolMail.focus_set()
         return
