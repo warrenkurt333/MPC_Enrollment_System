@@ -38,8 +38,10 @@ def add_student(student_id, full_name, email, program, year_level, password):
         hashed_password = hash_password(password)
 
         cursor.execute("""
-            INSERT INTO users (full_name, email, password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO users (
+                full_name, email, password, role, must_change_password
+            )
+            VALUES (?, ?, ?, ?, 1)
         """, (
             full_name.strip(),
             email.strip(),
