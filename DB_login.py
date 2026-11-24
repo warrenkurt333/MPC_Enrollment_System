@@ -80,6 +80,23 @@ def create_tables():
             (migration_id,)
         )
 
+    # Extend first-login security to existing staff and Admin accounts.
+    staff_migration_id = "2026_11_staff_first_login_security_setup"
+    cursor.execute(
+        "SELECT migration_id FROM schema_migrations WHERE migration_id = ?",
+        (staff_migration_id,)
+    )
+    if cursor.fetchone() is None:
+        cursor.execute("""
+            UPDATE users
+            SET must_change_password = 1
+            WHERE role IN ('Registrar', 'Program Chair', 'Admin')
+        """)
+        cursor.execute(
+            "INSERT INTO schema_migrations (migration_id) VALUES (?)",
+            (staff_migration_id,)
+        )
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS students (
             student_record_id INTEGER PRIMARY KEY AUTOINCREMENT,
