@@ -477,7 +477,7 @@ def handle_login():
 
 
 login = customtkinter.CTk()
-login.title("MPC Enrollment System")
+login.title("MPES - Marikina Polytechnic Enrollment System")
 login.geometry("1100x650")
 login.minsize(1000, 600)
 login.configure(fg_color="#F3F0F7")
@@ -496,7 +496,7 @@ BrandPanel.place(
 
 customtkinter.CTkLabel(
     master=BrandPanel,
-    text="MPC",
+    text="MPES",
     font=("Arial", 54, "bold"),
     text_color="#E5BD20"
 ).place(relx=0.5, rely=0.27, anchor=tkinter.CENTER)
@@ -511,21 +511,21 @@ customtkinter.CTkFrame(
 
 customtkinter.CTkLabel(
     master=BrandPanel,
-    text="ENROLLMENT SYSTEM",
-    font=("Arial", 20, "bold"),
+    text="MARIKINA POLYTECHNIC",
+    font=("Arial", 17, "bold"),
     text_color="#FFFFFF"
 ).place(relx=0.5, rely=0.49, anchor=tkinter.CENTER)
 
 customtkinter.CTkLabel(
     master=BrandPanel,
-    text="Your academic journey starts here.",
+    text="ENROLLMENT SYSTEM",
     font=("Arial", 14),
     text_color="#E5DDEC"
 ).place(relx=0.5, rely=0.56, anchor=tkinter.CENTER)
 
 customtkinter.CTkLabel(
     master=BrandPanel,
-    text="MPC  •  STUDENT AND STAFF PORTAL",
+    text="STUDENT AND STAFF PORTAL",
     font=("Arial", 10, "bold"),
     text_color="#D7C9E3"
 ).place(relx=0.5, rely=0.88, anchor=tkinter.CENTER)
