@@ -8,8 +8,8 @@ sys.path.append(os.path.abspath(
 
 from UI_Styles import create_styled_button
 from BE_Login import (
-    login_user, complete_student_first_login,
-    get_student_security_question, reset_student_password
+    login_user, complete_first_login,
+    get_account_security_question, reset_account_password
 )
 
 import customtkinter
@@ -84,7 +84,7 @@ def open_first_login_setup(user_data):
     login.withdraw()
 
     setup_window = customtkinter.CTkToplevel(login)
-    setup_window.title("Complete Your Student Account Setup")
+    setup_window.title("Complete Your Account Setup")
     setup_window.geometry("560x650")
     setup_window.resizable(False, False)
     setup_window.configure(fg_color="#402D5A")
@@ -220,7 +220,7 @@ def open_first_login_setup(user_data):
             confirm_password.focus_set()
             return
 
-        success, result = complete_student_first_login(
+        success, result = complete_first_login(
             user_data["user_id"],
             password,
             question,
@@ -265,7 +265,7 @@ def open_first_login_setup(user_data):
 
 def open_forgot_password():
     recovery = customtkinter.CTkToplevel(login)
-    recovery.title("Student Password Recovery")
+    recovery.title("Account Password Recovery")
     recovery.geometry("540x570")
     recovery.resizable(False, False)
     recovery.configure(fg_color="#402D5A")
@@ -284,7 +284,7 @@ def open_forgot_password():
     ).pack(pady=(20, 8))
 
     customtkinter.CTkLabel(
-        card, text="Enter your Student school email to retrieve your security question.",
+        card, text="Enter your school email to retrieve your security question.",
         font=("Arial", 12), text_color="#666666", wraplength=430
     ).pack(padx=24, pady=(0, 14))
 
@@ -327,7 +327,7 @@ def open_forgot_password():
 
     def load_question():
         email = email_entry.get().strip()
-        success, result = get_student_security_question(email)
+        success, result = get_account_security_question(email)
         if not success:
             recovery_state["question_loaded"] = False
             question_label.configure(text="Security question unavailable.")
@@ -379,7 +379,7 @@ def open_forgot_password():
             confirm_entry.focus_set()
             return
 
-        success, result = reset_student_password(
+        success, result = reset_account_password(
             email_entry.get().strip(),
             answer_entry.get(),
             password
@@ -443,8 +443,7 @@ def handle_login():
     user_data = result
 
     if (
-        user_data["role"] == "Student"
-        and user_data.get("must_change_password")
+        user_data.get("must_change_password")
     ):
         open_first_login_setup(user_data)
         return
