@@ -110,7 +110,7 @@ def open_first_login_setup(user_data):
     customtkinter.CTkLabel(
         card,
         text=(
-            "Before opening your Student Dashboard, you must set a new "
+            "Before opening your dashboard, you must set a new "
             "password and choose a security question for account recovery."
         ),
         font=("Arial", 13),
@@ -289,7 +289,7 @@ def open_forgot_password():
     ).pack(padx=24, pady=(0, 14))
 
     email_entry = customtkinter.CTkEntry(
-        card, placeholder_text="Student school email", height=40
+        card, placeholder_text="School email", height=40
     )
     email_entry.pack(fill="x", padx=32)
     email_entry.insert(0, schoolMail.get().strip())
