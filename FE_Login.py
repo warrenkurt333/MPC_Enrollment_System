@@ -7,7 +7,10 @@ sys.path.append(os.path.abspath(
 ))
 
 from UI_Styles import create_styled_button
-from BE_Login import (\n    login_user, complete_student_first_login,\n    get_student_security_question, reset_student_password\n)
+from BE_Login import (
+    login_user, complete_student_first_login,
+    get_student_security_question, reset_student_password
+)
 
 import customtkinter
 import tkinter
