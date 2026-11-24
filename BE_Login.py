@@ -185,3 +185,104 @@ def complete_student_first_login(user_id, new_password, question, answer):
 
     finally:
         connection.close()
+
+
+def verify_security_answer(answer, stored_hash):
+    try:
+        salt_hex, hash_hex = stored_hash.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+        expected_hash = bytes.fromhex(hash_hex)
+        normalized_answer = answer.strip().casefold()
+        new_hash = hashlib.pbkdf2_hmac(
+            "sha256",
+            normalized_answer.encode("utf-8"),
+            salt,
+            SECURITY_ANSWER_ITERATIONS
+        )
+        return hmac.compare_digest(new_hash, expected_hash)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def get_student_security_question(email):
+    if not email or not email.strip():
+        return False, "Please enter your school email."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT security_question
+            FROM users
+            WHERE email = ? AND role = 'Student'
+        """, (email.strip().lower(),))
+        row = cursor.fetchone()
+
+        if row is None:
+            return False, "Student account not found."
+
+        if not row[0]:
+            return False, (
+                "Security question is not configured for this account. "
+                "Please contact the Registrar for assistance."
+            )
+
+        return True, row[0]
+
+    finally:
+        connection.close()
+
+
+def reset_student_password(email, answer, new_password):
+    if not all([
+        email and email.strip(),
+        answer and answer.strip(),
+        new_password
+    ]):
+        return False, "Please complete all fields."
+
+    if len(new_password) < 8:
+        return False, "Your new password must be at least 8 characters long."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT user_id, security_answer_hash
+            FROM users
+            WHERE email = ? AND role = 'Student'
+        """, (email.strip().lower(),))
+        row = cursor.fetchone()
+
+        if row is None:
+            return False, "Student account not found."
+
+        user_id, stored_answer_hash = row
+
+        if not stored_answer_hash or not verify_security_answer(
+            answer, stored_answer_hash
+        ):
+            return False, "Incorrect security answer."
+
+        password_hash = hash_password(new_password)
+        cursor.execute("""
+            UPDATE users
+            SET password = ?, must_change_password = 0
+            WHERE user_id = ? AND role = 'Student'
+        """, (password_hash, user_id))
+
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Unable to update the password. Please try again."
+
+        connection.commit()
+        return True, "Password reset successfully. You may now sign in."
+
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to reset password: {error}"
+
+    finally:
+        connection.close()
