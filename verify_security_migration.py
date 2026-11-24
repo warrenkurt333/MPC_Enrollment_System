@@ -33,32 +33,34 @@ try:
         print("MISSING COLUMNS:", sorted(missing))
         raise SystemExit(1)
 
-    student_count = connection.execute(
-        "SELECT COUNT(*) FROM users WHERE role = ?",
-        ("Student",),
-    ).fetchone()[0]
+    for role in ("Student", "Registrar", "Program Chair", "Admin"):
+        total = connection.execute(
+            "SELECT COUNT(*) FROM users WHERE role = ?",
+            (role,),
+        ).fetchone()[0]
 
-    students_requiring_setup = connection.execute(
-        "SELECT COUNT(*) FROM users "
-        "WHERE role = ? AND must_change_password = 1",
-        ("Student",),
-    ).fetchone()[0]
+        requiring_setup = connection.execute(
+            "SELECT COUNT(*) FROM users "
+            "WHERE role = ? AND must_change_password = 1",
+            (role,),
+        ).fetchone()[0]
 
-    staff_requiring_setup = connection.execute(
-        "SELECT COUNT(*) FROM users "
-        "WHERE role != ? AND must_change_password = 1",
-        ("Student",),
-    ).fetchone()[0]
+        print(f"{role} accounts: {total}")
+        print(f"{role} requiring setup: {requiring_setup}")
 
-    migration_exists = connection.execute(
-        "SELECT COUNT(*) FROM schema_migrations "
-        "WHERE migration_id = ?",
-        ("2026_11_student_first_login_security_setup",),
-    ).fetchone()[0]
+    expected_migrations = (
+        "2026_11_student_first_login_security_setup",
+        "2026_11_staff_first_login_security_setup",
+    )
+    for migration_id in expected_migrations:
+        migration_exists = connection.execute(
+            "SELECT COUNT(*) FROM schema_migrations "
+            "WHERE migration_id = ?",
+            (migration_id,),
+        ).fetchone()[0]
+        print(f"Migration {migration_id} recorded:", bool(migration_exists))
+        if not migration_exists:
+            raise SystemExit(f"Missing migration: {migration_id}")
 
-    print("Student accounts:", student_count)
-    print("Students requiring setup:", students_requiring_setup)
-    print("Staff requiring setup:", staff_requiring_setup)
-    print("Migration recorded:", bool(migration_exists))
 finally:
     connection.close()
