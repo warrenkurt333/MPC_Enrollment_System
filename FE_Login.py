@@ -1,6 +1,7 @@
 import sys
 import os
 import subprocess
+import re
 
 sys.path.append(os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
@@ -416,35 +417,57 @@ def open_forgot_password():
 
 
 
+def show_login_error(message, color="#C0392B"):
+    login_status.configure(text=message, text_color=color)
+
+
+def clear_login_fields():
+    schoolMail.delete(0, "end")
+    passwordInput.delete(0, "end")
+    show_login_error("")
+    schoolMail.focus_set()
+
+
+def toggle_login_password():
+    is_hidden = passwordInput.cget("show") == "*"
+    passwordInput.configure(show="" if is_hidden else "*")
+    password_visibility_button.configure(
+        text="HIDE" if is_hidden else "SHOW"
+    )
+
+
 def handle_login():
     email = schoolMail.get().strip()
     password = passwordInput.get()
 
-    if not email or not password:
-        messagebox.showerror(
-            "Login Failed",
-            "Please enter your school email and password.",
-            parent=login
-        )
-        schoolMail.focus_set() if not email else passwordInput.focus_set()
+    show_login_error("")
+
+    if not email:
+        show_login_error("Please enter your school email.")
+        schoolMail.focus_set()
+        return
+
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+        show_login_error("Please enter a valid school email address.")
+        schoolMail.focus_set()
+        return
+
+    if not password:
+        show_login_error("Please enter your password.")
+        passwordInput.focus_set()
         return
 
     success, result = login_user(email, password)
 
     if not success:
-        messagebox.showerror(
-            "Login Failed",
-            result,
-            parent=login
-        )
+        show_login_error(str(result))
+        passwordInput.delete(0, "end")
         passwordInput.focus_set()
         return
 
     user_data = result
 
-    if (
-        user_data.get("must_change_password")
-    ):
+    if user_data.get("must_change_password"):
         open_first_login_setup(user_data)
         return
 
@@ -504,13 +527,41 @@ passwordInput = customtkinter.CTkEntry(
     border_color="#D6B52B"
 )
 passwordInput.place(
-    relx=0.5, rely=0.55, relwidth=0.75,
+    relx=0.44, rely=0.55, relwidth=0.63,
     relheight=0.12, anchor=tkinter.CENTER
+)
+
+password_visibility_button = customtkinter.CTkButton(
+    master=LoginFrame,
+    text="SHOW",
+    width=58,
+    height=34,
+    font=("Arial", 10, "bold"),
+    fg_color="#EEEAF2",
+    hover_color="#DDD5E6",
+    text_color="#352447",
+    command=toggle_login_password
+)
+password_visibility_button.place(
+    relx=0.84, rely=0.55, anchor=tkinter.CENTER
+)
+
+login_status = customtkinter.CTkLabel(
+    master=LoginFrame,
+    text="",
+    font=("Arial", 11),
+    text_color="#C0392B",
+    wraplength=330,
+    justify="center"
+)
+login_status.place(
+    relx=0.5, rely=0.67, relwidth=0.82,
+    anchor=tkinter.CENTER
 )
 
 SignInButton = create_styled_button(
     master=LoginFrame,
-    text="SIGN IN",
+    text="SIGN IN  →",
     font=("Arial", 15, "bold"),
     height=45,
     corner_radius=8,
@@ -520,7 +571,23 @@ SignInButton = create_styled_button(
     command=handle_login
 )
 SignInButton.place(
-    relx=0.5, rely=0.75, relwidth=0.75,
+    relx=0.30, rely=0.79, relwidth=0.39,
+    relheight=0.12, anchor=tkinter.CENTER
+)
+
+ClearButton = customtkinter.CTkButton(
+    master=LoginFrame,
+    text="↺  CLEAR",
+    font=("Arial", 13, "bold"),
+    height=45,
+    corner_radius=8,
+    fg_color="#EEEAF2",
+    hover_color="#DDD5E6",
+    text_color="#352447",
+    command=clear_login_fields
+)
+ClearButton.place(
+    relx=0.70, rely=0.79, relwidth=0.39,
     relheight=0.12, anchor=tkinter.CENTER
 )
 
