@@ -225,7 +225,7 @@ def get_account_security_question(email):
         if not row[0]:
             return False, (
                 "Security question is not configured for this account. "
-                "Please contact the Registrar for assistance."
+                "Please contact your system administrator for assistance."
             )
 
         return True, row[0]
