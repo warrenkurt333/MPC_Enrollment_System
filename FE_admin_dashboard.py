@@ -534,7 +534,7 @@ def show_students_page():
             if not all([student_id, full_name, email, password]):
                 error_label.configure(text="Please complete all required fields.")
                 return
-            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
                 error_label.configure(text="Please enter a valid school email address.")
                 EmailEntry.focus_set()
                 return
@@ -1310,7 +1310,7 @@ def show_staff_accounts_page(staff_role):
             if not full_name or not email or (not is_edit and not password):
                 error_label.configure(text="Please complete all required fields.")
                 return
-            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
                 error_label.configure(text="Please enter a valid school email address.")
                 email_entry.focus_set()
                 return
