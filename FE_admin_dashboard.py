@@ -1,5 +1,6 @@
 import sys
 import os
+import re
 
 sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -442,131 +443,125 @@ def show_students_page():
     def open_create_student_window():
 
         CreateWindow = customtkinter.CTkToplevel(mainDashboard)
-
         CreateWindow.title("Create Student Account")
-        CreateWindow.geometry("500x600")
+        CreateWindow.geometry("520x720")
+        CreateWindow.minsize(500, 650)
         CreateWindow.configure(fg_color="#F6F3F8")
-
         CreateWindow.transient(mainDashboard)
+        CreateWindow.grab_set()
 
         CreateScrollFrame = customtkinter.CTkScrollableFrame(
-            CreateWindow,
-            fg_color="#F6F3F8"
+            CreateWindow, fg_color="#F6F3F8"
         )
-
-        CreateScrollFrame.pack(
-            fill="both",
-            expand=True,
-            padx=10,
-            pady=10
-        )
+        CreateScrollFrame.pack(fill="both", expand=True, padx=12, pady=12)
 
         customtkinter.CTkLabel(
+            CreateScrollFrame, text="Create Student Account",
+            font=("Arial", 23, "bold"), text_color="#402D5A"
+        ).pack(pady=(18, 4))
+        customtkinter.CTkLabel(
             CreateScrollFrame,
-            text="Create Student Account",
-            font=("Arial", 22, "bold"),
-            text_color="#402D5A"
-        ).pack(pady=20)
+            text="Enter the student's information and temporary login credentials.",
+            font=("Arial", 12), text_color="#777777",
+            wraplength=430
+        ).pack(pady=(0, 16))
 
+        def add_field_label(text):
+            customtkinter.CTkLabel(
+                CreateScrollFrame, text=text,
+                font=("Arial", 12, "bold"), text_color="#352447"
+            ).pack(anchor="w", padx=45, pady=(8, 3))
+
+        add_field_label("STUDENT ID")
         StudentIDEntry = customtkinter.CTkEntry(
-            CreateScrollFrame,
-            placeholder_text="Student ID",
-            width=400,
-            height=40
+            CreateScrollFrame, placeholder_text="Enter student ID",
+            width=410, height=40
         )
-        StudentIDEntry.pack(pady=8)
+        StudentIDEntry.pack(pady=(0, 3))
 
+        add_field_label("FULL NAME")
         FullNameEntry = customtkinter.CTkEntry(
-            CreateScrollFrame,
-            placeholder_text="Full Name",
-            width=400,
-            height=40
+            CreateScrollFrame, placeholder_text="Enter full name",
+            width=410, height=40
         )
-        FullNameEntry.pack(pady=8)
+        FullNameEntry.pack(pady=(0, 3))
 
+        add_field_label("SCHOOL EMAIL")
         EmailEntry = customtkinter.CTkEntry(
-            CreateScrollFrame,
-            placeholder_text="School Email",
-            width=400,
-            height=40
+            CreateScrollFrame, placeholder_text="name@example.com",
+            width=410, height=40
         )
-        EmailEntry.pack(pady=8)
+        EmailEntry.pack(pady=(0, 3))
 
+        add_field_label("PROGRAM")
         ProgramMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=[
-                "BSIT",
-                "BSCS",
-                "BSHM",
-                "BSED",
-                "BEED"
-            ],
-            width=400,
-            height=40
+            values=["BSIT", "BSCS", "BSHM", "BSED", "BEED"],
+            width=410, height=40
         )
-
-        ProgramMenu.pack(pady=8)
+        ProgramMenu.pack(pady=(0, 3))
         ProgramMenu.set("BSIT")
-        
+
+        add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=[
-                "1st Year",
-                "2nd Year",
-                "3rd Year",
-                "4th Year",
-                "Irregular"
-            ],
-            width=400,
-            height=40
+            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
+            width=410, height=40
         )
-        YearLevelMenu.pack(pady=8)
-
-        PasswordEntry = customtkinter.CTkEntry(
-            CreateScrollFrame,
-            placeholder_text="Temporary Password",
-            show="*",
-            width=400,
-            height=40
-        )
-        PasswordEntry.pack(pady=8)
-
+        YearLevelMenu.pack(pady=(0, 3))
         YearLevelMenu.set("1st Year")
 
+        add_field_label("TEMPORARY PASSWORD")
+        PasswordEntry = customtkinter.CTkEntry(
+            CreateScrollFrame,
+            placeholder_text="At least 8 characters",
+            show="*", width=410, height=40
+        )
+        PasswordEntry.pack(pady=(0, 3))
+
+        error_label = customtkinter.CTkLabel(
+            CreateScrollFrame, text="", font=("Arial", 11),
+            text_color="#C0392B", wraplength=420
+        )
+        error_label.pack(pady=(8, 0))
+
         def handle_add_student():
+            student_id = StudentIDEntry.get().strip()
+            full_name = FullNameEntry.get().strip()
+            email = EmailEntry.get().strip()
+            password = PasswordEntry.get()
+
+            if not all([student_id, full_name, email, password]):
+                error_label.configure(text="Please complete all required fields.")
+                return
+            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+                error_label.configure(text="Please enter a valid school email address.")
+                EmailEntry.focus_set()
+                return
+            if len(password) < 8:
+                error_label.configure(text="Temporary password must be at least 8 characters.")
+                PasswordEntry.focus_set()
+                return
 
             success, message = add_student(
-                StudentIDEntry.get(),
-                FullNameEntry.get(),
-                EmailEntry.get(),
-                ProgramMenu.get(),
-                YearLevelMenu.get(),
-                PasswordEntry.get()
+                student_id, full_name, email, ProgramMenu.get(),
+                YearLevelMenu.get(), password
             )
-
             if success:
-
-                messagebox.showinfo("Success", message)
-
+                messagebox.showinfo("Success", message, parent=CreateWindow)
                 CreateWindow.destroy()
                 display_student_list()
-
             else:
-                messagebox.showerror("Error", message)
+                error_label.configure(text=message)
 
         AddStudentButton = create_styled_button(
-            CreateScrollFrame,
-            text="Create Account",
-            width=400,
-            height=40,
-            fg_color="#402D5A",
-            hover_color="#352447",
-            text_color="white",
-            font=("Arial", 14, "bold"),
-            command=handle_add_student
+            CreateScrollFrame, text="CREATE STUDENT ACCOUNT",
+            width=410, height=44, fg_color="#402D5A",
+            hover_color="#352447", text_color="white",
+            font=("Arial", 14, "bold"), command=handle_add_student
         )
-
-        AddStudentButton.pack(pady=25)
+        AddStudentButton.pack(pady=(14, 20))
+        CreateWindow.after(120, StudentIDEntry.focus_set)
 
     CreateStudentButton = create_styled_button(
         MainContent,
@@ -1213,7 +1208,8 @@ def show_staff_accounts_page(staff_role):
         form_title = "Update" if is_edit else "Create"
         form_window = customtkinter.CTkToplevel(mainDashboard)
         form_window.title(f"{form_title} {staff_role} Account")
-        form_window.geometry("500x600")
+        form_window.geometry("520x650")
+        form_window.minsize(500, 560)
         form_window.configure(fg_color="#F6F3F8")
         form_window.transient(mainDashboard)
         form_window.grab_set()
@@ -1221,22 +1217,37 @@ def show_staff_accounts_page(staff_role):
         form = customtkinter.CTkScrollableFrame(
             form_window, fg_color="#F6F3F8"
         )
-        form.pack(fill="both", expand=True, padx=10, pady=10)
+        form.pack(fill="both", expand=True, padx=12, pady=12)
 
         customtkinter.CTkLabel(
             form, text=f"{form_title} {staff_role} Account",
-            font=("Arial", 22, "bold"), text_color="#402D5A"
-        ).pack(pady=20)
+            font=("Arial", 23, "bold"), text_color="#402D5A"
+        ).pack(pady=(18, 4))
+        customtkinter.CTkLabel(
+            form,
+            text=("Update staff information." if is_edit else
+                  "Enter staff information and temporary login credentials."),
+            font=("Arial", 12), text_color="#777777",
+            wraplength=430
+        ).pack(pady=(0, 16))
 
+        def add_staff_label(text):
+            customtkinter.CTkLabel(
+                form, text=text, font=("Arial", 12, "bold"),
+                text_color="#352447"
+            ).pack(anchor="w", padx=45, pady=(8, 3))
+
+        add_staff_label("FULL NAME")
         name_entry = customtkinter.CTkEntry(
-            form, placeholder_text="Full Name", width=400, height=40
+            form, placeholder_text="Enter full name", width=410, height=40
         )
-        name_entry.pack(pady=8)
+        name_entry.pack(pady=(0, 3))
 
+        add_staff_label("SCHOOL EMAIL")
         email_entry = customtkinter.CTkEntry(
-            form, placeholder_text="School Email", width=400, height=40
+            form, placeholder_text="name@example.com", width=410, height=40
         )
-        email_entry.pack(pady=8)
+        email_entry.pack(pady=(0, 3))
 
         if is_edit:
             name_entry.insert(0, account[1])
@@ -1244,34 +1255,33 @@ def show_staff_accounts_page(staff_role):
 
         password_entry = None
         if not is_edit:
+            add_staff_label("TEMPORARY PASSWORD")
             password_entry = customtkinter.CTkEntry(
-                form, placeholder_text="Temporary Password (minimum 8 characters)",
-                show="*", width=400, height=40
+                form, placeholder_text="At least 8 characters",
+                show="*", width=410, height=40
             )
-            password_entry.pack(pady=8)
+            password_entry.pack(pady=(0, 3))
 
-        program_code = None
         program_menu = None
         program_options = {}
         if staff_role == "Program Chair":
             programs_ok, programs = get_staff_programs(MANAGEMENT_USER_ID)
             if not programs_ok:
-                messagebox.showerror("Unable to Load Programs", programs,
-                                     parent=form_window)
+                messagebox.showerror(
+                    "Unable to Load Programs", programs, parent=form_window
+                )
                 form_window.destroy()
                 return
             program_options = {
                 f"{code} — {name}": code for code, name in programs
             }
-            customtkinter.CTkLabel(
-                form, text="Assigned Program",
-                font=("Arial", 13, "bold"), text_color="#352447"
-            ).pack(pady=(8, 3))
+            add_staff_label("ASSIGNED PROGRAM")
             program_menu = customtkinter.CTkOptionMenu(
-                form, values=list(program_options.keys()) or ["No programs available"],
-                width=400, height=40
+                form,
+                values=list(program_options.keys()) or ["No programs available"],
+                width=410, height=40
             )
-            program_menu.pack(pady=8)
+            program_menu.pack(pady=(0, 3))
             if program_options:
                 selected_label = next(
                     (label for label, code in program_options.items()
@@ -1282,16 +1292,34 @@ def show_staff_accounts_page(staff_role):
             else:
                 program_menu.set("No programs available")
 
+        error_label = customtkinter.CTkLabel(
+            form, text="", font=("Arial", 11),
+            text_color="#C0392B", wraplength=420
+        )
+        error_label.pack(pady=(8, 0))
+
         def save_account():
+            full_name = name_entry.get().strip()
+            email = email_entry.get().strip()
+            password = password_entry.get() if password_entry is not None else None
             selected_program = (
                 program_options.get(program_menu.get())
                 if program_menu is not None else None
             )
+
+            if not full_name or not email or (not is_edit and not password):
+                error_label.configure(text="Please complete all required fields.")
+                return
+            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+                error_label.configure(text="Please enter a valid school email address.")
+                email_entry.focus_set()
+                return
+            if not is_edit and len(password) < 8:
+                error_label.configure(text="Temporary password must be at least 8 characters.")
+                password_entry.focus_set()
+                return
             if staff_role == "Program Chair" and not selected_program:
-                messagebox.showwarning(
-                    "Program Required", "Please select an available program.",
-                    parent=form_window
-                )
+                error_label.configure(text="Please select an available program.")
                 return
 
             if is_edit:
@@ -1304,12 +1332,12 @@ def show_staff_accounts_page(staff_role):
                     return
                 ok, result = update_staff_account(
                     MANAGEMENT_USER_ID, account[0], staff_role,
-                    name_entry.get(), email_entry.get(), selected_program
+                    full_name, email, selected_program
                 )
             else:
                 ok, result = create_staff_account(
-                    MANAGEMENT_USER_ID, name_entry.get(), email_entry.get(),
-                    password_entry.get(), staff_role, selected_program
+                    MANAGEMENT_USER_ID, full_name, email,
+                    password, staff_role, selected_program
                 )
 
             if ok:
@@ -1317,14 +1345,16 @@ def show_staff_accounts_page(staff_role):
                 form_window.destroy()
                 refresh_account_list()
             else:
-                messagebox.showerror("Unable to Save", result, parent=form_window)
+                error_label.configure(text=result)
 
         create_styled_button(
-            form, text="SAVE CHANGES" if is_edit else "CREATE ACCOUNT",
-            width=400, height=40, fg_color="#402D5A",
+            form, text="SAVE CHANGES" if is_edit else f"CREATE {staff_role.upper()} ACCOUNT",
+            width=410, height=44, fg_color="#402D5A",
             hover_color="#352447", text_color="white",
-            font=("Arial", 14, "bold"), command=save_account
-        ).pack(pady=25)
+            font=("Arial", 13, "bold"), command=save_account
+        ).pack(pady=(14, 20))
+
+        form_window.after(120, name_entry.focus_set)
 
     def confirm_delete_account(user_id, full_name):
         if not messagebox.askyesno(
