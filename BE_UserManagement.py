@@ -470,35 +470,3 @@ def delete_staff_account(admin_user_id, staff_user_id, staff_role):
         return False, f"Unable to delete account: {error}"
     finally:
         connection.close()
-
-
-def delete_staff_account(admin_user_id, staff_user_id, staff_role):
-    """Delete only the selected staff role; linked records may prevent deletion."""
-    if staff_role not in ("Registrar", "Program Chair"):
-        return False, "Invalid staff role."
-    connection = connect_db()
-    cursor = connection.cursor()
-    try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
-        admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
-            return False, "Admin authorization required."
-        cursor.execute("SELECT user_id FROM users WHERE user_id = ? AND role = ?",
-                       (staff_user_id, staff_role))
-        if cursor.fetchone() is None:
-            return False, f"{staff_role} account not found."
-        cursor.execute("DELETE FROM users WHERE user_id = ? AND role = ?",
-                       (staff_user_id, staff_role))
-        connection.commit()
-        return True, f"{staff_role} account deleted successfully."
-    except sqlite3.IntegrityError:
-        connection.rollback()
-        return False, (
-            "This account is linked to existing system records and cannot be deleted. "
-            "Keep the account to preserve enrollment or grade history."
-        )
-    except Exception as error:
-        connection.rollback()
-        return False, f"Unable to delete account: {error}"
-    finally:
-        connection.close()
