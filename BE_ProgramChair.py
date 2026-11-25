@@ -1,6 +1,7 @@
 import sqlite3
 
 from DB_login import connect_db
+from BE_RegistrarAssignments import normalize_program_code
 from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
 from BE_Curriculum import get_full_curriculum
