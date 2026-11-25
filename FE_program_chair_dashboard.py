@@ -239,6 +239,7 @@ def open_student_list_window():
             "2nd year": "2nd Year",
             "3rd year": "3rd Year",
             "4th year": "4th Year",
+            "irregular": "Irregular",
         }
         return aliases.get(compact, str(value or "").strip())
 
