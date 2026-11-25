@@ -228,8 +228,8 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
             JOIN programs p
                 ON p.program_id = cs.program_id
             WHERE st.student_record_id = ?
-              AND UPPER(TRIM(st.program)) =
-                  UPPER(TRIM(p.program_code))
+              AND UPPER(REPLACE(TRIM(st.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
         """, (curriculum_subject_id, student_record_id))
 
         student_data = cursor.fetchone()
