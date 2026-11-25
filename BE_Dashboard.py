@@ -2,7 +2,7 @@
 
 from DB_login import connect_db
 from BE_RegistrarAssignments import (
-    get_assignment_for_user,
+    get_registrar_assignment,
     normalize_program_code,
 )
 
@@ -18,7 +18,7 @@ def _get_dashboard_scope(cursor, user_id):
         return "Admin", None
     if user[0] != "Registrar":
         return None, None
-    assignment = get_assignment_for_user(cursor, user_id)
+    assignment = get_registrar_assignment(cursor, user_id)
     if not assignment:
         return "Registrar", None
     cursor.execute("""
