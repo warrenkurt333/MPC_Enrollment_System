@@ -1212,7 +1212,10 @@ def show_staff_accounts_page(staff_role):
             ).pack(side="left", padx=3)
 
             create_styled_button(
-                actions, text="DELETE", width=80, height=30,
+                actions,
+                text="DEACTIVATE" if staff_role == "Registrar" else "DELETE",
+                width=95 if staff_role == "Registrar" else 80,
+                height=30,
                 fg_color="#C0392B", hover_color="#922B21",
                 text_color="white",
                 command=lambda uid=user_id, name=full_name:
@@ -1409,18 +1412,31 @@ def show_staff_accounts_page(staff_role):
         form_window.after(120, name_entry.focus_set)
 
     def confirm_delete_account(user_id, full_name):
-        if not messagebox.askyesno(
-            "Confirm Delete",
-            f"Delete this {staff_role} account?\n\n"
-            f"Name: {full_name}\nUser ID: {user_id}\n\n"
-            "This action cannot be undone. Linked records may prevent deletion."
-        ):
+        if staff_role == "Registrar":
+            dialog_title = "Confirm Deactivation"
+            dialog_message = (
+                "Deactivate this Registrar account? This will free its program slot "
+                "while preserving historical enrollment and grade records. "
+                "The account will no longer be able to sign in.\n\n"
+                f"Name: {full_name}\nUser ID: {user_id}"
+            )
+            success_title = "Deactivated"
+        else:
+            dialog_title = "Confirm Delete"
+            dialog_message = (
+                f"Delete this {staff_role} account?\n\n"
+                f"Name: {full_name}\nUser ID: {user_id}\n\n"
+                "Linked records may prevent deletion."
+            )
+            success_title = "Deleted"
+
+        if not messagebox.askyesno(dialog_title, dialog_message):
             return
         ok, result = delete_staff_account(
             MANAGEMENT_USER_ID, user_id, staff_role
         )
         if ok:
-            messagebox.showinfo("Deleted", result)
+            messagebox.showinfo(success_title, result)
             refresh_account_list()
         else:
             messagebox.showerror("Unable to Delete", result)
