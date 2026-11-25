@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
+from BE_RegistrarAssignments import registrar_can_access_student
 
 
 def get_student_subjects(student_record_id, academic_period_id=None):
@@ -476,6 +477,19 @@ def save_and_release_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can manage grades."
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject_scope = cursor.fetchone()
+        if not subject_scope:
+            return False, "Student subject record not found."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, subject_scope[0],
+            academic_period_id=subject_scope[1]
+        )
+        if not permitted:
+            return False, reason
         if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
             return False, "This subject is not part of a verified enrollment request."
 
@@ -524,6 +538,12 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can save grades."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT 1 FROM enrollment_requests er
             JOIN enrollments e
@@ -593,6 +613,12 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can release grades."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT 1 FROM enrollment_requests er
             JOIN enrollments e
@@ -659,6 +685,19 @@ def correct_released_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can correct grades."
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject_scope = cursor.fetchone()
+        if not subject_scope:
+            return False, "Student subject record not found."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, subject_scope[0],
+            academic_period_id=subject_scope[1]
+        )
+        if not permitted:
+            return False, reason
         if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
             return False, "This subject is not part of a verified enrollment request."
 
