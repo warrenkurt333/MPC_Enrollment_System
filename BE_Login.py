@@ -63,6 +63,7 @@ def login_user(email, password):
                 security_answer_hash
             FROM users
             WHERE email = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
         """, (email.strip().lower(),))
 
         user = cursor.fetchone()
