@@ -1792,7 +1792,22 @@ if not IS_ADMIN:
     ):
         admin_only_button.pack_forget()
 else:
-    EnrollmentControlButton.pack_forget()
+    # Admin dashboard is focused on account management and reports.
+    # Enrollment operations remain available to the Registrar role.
+    for registrar_workflow_button in (
+        EnrollmentButton,
+        PreviousGradesQueueButton,
+        EAFProcessingButton,
+        EnrollmentControlButton
+    ):
+        registrar_workflow_button.pack_forget()
+
+    # These Admin navigation items were requested to be removed.
+    for removed_admin_button in (
+        ProgramsButton,
+        PasswordResetButton
+    ):
+        removed_admin_button.pack_forget()
 
 
 show_dashboard_page()
