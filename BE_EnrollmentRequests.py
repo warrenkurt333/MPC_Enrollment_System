@@ -5,6 +5,10 @@ subjects, and grades remain intact during the workflow migration.
 """
 import sqlite3
 from DB_login import connect_db
+from BE_RegistrarAssignments import (
+    registrar_can_access_student,
+    normalize_program_code,
+)
 
 
 STUDENT_TYPES = ("Regular", "Irregular", "Transferee")
@@ -514,15 +518,12 @@ def submit_student_enrollment_request(
 
 
 def get_registrar_enrollment_requests(registrar_user_id, status="All"):
-    """Return enrollment requests for Admin/Registrar review."""
+    """Return only requests routed to this Registrar's assigned program and slot."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
@@ -544,8 +545,15 @@ def get_registrar_enrollment_requests(registrar_user_id, status="All"):
         query += " ORDER BY er.submitted_at DESC, er.request_id DESC"
         cursor.execute(query, params)
         rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            allowed, _reason = registrar_can_access_student(
+                cursor, registrar_user_id, row[1], request_id=row[0]
+            )
+            if allowed:
+                visible.append(row)
         connection.commit()
-        return True, rows
+        return True, visible
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -554,15 +562,12 @@ def get_registrar_enrollment_requests(registrar_user_id, status="All"):
 
 
 def get_enrollment_request_details(registrar_user_id, request_id):
-    """Return a request and its claimed/recorded previous-subject details."""
+    """Return request details only when the caller owns its assigned route."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
@@ -577,7 +582,8 @@ def get_enrollment_request_details(registrar_user_id, request_id):
                          AND e.academic_period_id = er.academic_period_id
                        ORDER BY e.enrollment_id DESC
                        LIMIT 1
-                   ) AS enrollment_status
+                   ) AS enrollment_status,
+                   er.student_record_id
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -588,6 +594,11 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         request = cursor.fetchone()
         if not request:
             return False, "Enrollment request not found."
+        allowed, reason = registrar_can_access_student(
+            cursor, registrar_user_id, request[9], request_id=request_id
+        )
+        if not allowed:
+            return False, reason
         cursor.execute("""
             SELECT ers.request_subject_id, ers.previous_student_subject_id,
                    ers.subject_code, ers.subject_title,
@@ -613,7 +624,7 @@ def get_enrollment_request_details(registrar_user_id, request_id):
 def review_enrollment_request(
     registrar_user_id, request_id, decision, notes=""
 ):
-    """Registrar explicitly verifies, requests correction, or rejects a request."""
+    """Review a request only if it belongs to the Registrar's exact assignment."""
     decision = str(decision or "").strip()
     notes = str(notes or "").strip()
     allowed = {
@@ -630,19 +641,22 @@ def review_enrollment_request(
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Only Admin or Registrar can review requests."
         cursor.execute("""
-            SELECT status FROM enrollment_requests WHERE request_id = ?
+            SELECT student_record_id, status
+            FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         current = cursor.fetchone()
-        if not current or current[0] not in allowed[decision]:
+        if not current or current[1] not in allowed[decision]:
             return False, "This request is not awaiting Registrar review."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, current[0], request_id=request_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = ?, verified_by = ?, verified_at = CURRENT_TIMESTAMP,
@@ -707,7 +721,7 @@ APPROVED_PREVIOUS_GRADES = (
 
 
 def get_registrar_previous_grade_queue(registrar_user_id):
-    """List Registrar-verified requests awaiting previous-grade encoding."""
+    """List only previous-grade requests routed to this Registrar's assignment."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -735,8 +749,15 @@ def get_registrar_previous_grade_queue(registrar_user_id):
             ORDER BY er.submitted_at, er.request_id
         """)
         rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            allowed, _reason = registrar_can_access_student(
+                cursor, registrar_user_id, row[1], request_id=row[0]
+            )
+            if allowed:
+                visible.append(row)
         connection.commit()
-        return True, rows
+        return True, visible
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -756,7 +777,7 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
             return False, "User account not found."
 
         cursor.execute("""
-            SELECT st.program
+            SELECT st.program, st.student_record_id
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             WHERE er.request_id = ?
@@ -765,8 +786,14 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         if not request:
             return False, "Enrollment request not found."
 
-        if role[0] in ("Admin", "Registrar"):
+        if role[0] == "Admin":
             pass
+        elif role[0] == "Registrar":
+            permitted, reason = registrar_can_access_student(
+                cursor, user_id, request[1], request_id=request_id
+            )
+            if not permitted:
+                return False, reason
         elif role[0] == "Program Chair":
             cursor.execute("""
                 SELECT p.program_code
@@ -775,7 +802,11 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
                 WHERE pc.user_id = ?
             """, (user_id,))
             assigned = cursor.fetchone()
-            if not assigned or assigned[0].strip().upper() != request[0].strip().upper():
+            if (
+                not assigned
+                or normalize_program_code(assigned[0])
+                != normalize_program_code(request[0])
+            ):
                 return False, "Access denied. This student is outside your assigned program."
         else:
             return False, "Access denied."
