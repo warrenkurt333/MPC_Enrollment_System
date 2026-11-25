@@ -170,6 +170,12 @@ class RegistrarAssignmentTests(unittest.TestCase):
         self.assertFalse(any("request #100" in item for item in irregular_blockers))
         self.assertTrue(any("request #100" in item for item in chair_blockers))
 
+    def test_rejected_request_blocks_because_student_can_resubmit(self):
+        blockers = get_assignment_reassignment_blockers(
+            self.cursor, 1, "2nd Year"
+        )
+        self.assertTrue(any("request #100" in item for item in blockers))
+
     def test_completed_enrolled_transaction_does_not_block(self):
         self.cursor.execute("""
             UPDATE enrollment_requests
