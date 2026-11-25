@@ -843,11 +843,17 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Only Registrar or Admin can encode previous grades."
         cursor.execute("""
-            SELECT status FROM enrollment_requests WHERE request_id = ?
+            SELECT student_record_id, status
+            FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[0] not in ("Verified", "Previous Grades Encoded"):
+        if not request or request[1] not in ("Verified", "Previous Grades Encoded"):
             return False, "This request is not ready for previous-grade encoding."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, request[0], request_id=request_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT request_subject_id, previous_grade
             FROM enrollment_request_subjects WHERE request_id = ?
