@@ -266,6 +266,7 @@ def get_staff_accounts_by_role(admin_user_id, staff_role):
         if admin is None or admin[0] != "Admin":
             return False, "Admin authorization required."
         ensure_registrar_assignment_table(cursor)
+        connection.commit()
         cursor.execute("""
             SELECT u.user_id, u.full_name, u.email,
                    COALESCE(pc_program.program_code, ra_program.program_code, ''),
