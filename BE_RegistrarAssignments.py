@@ -199,22 +199,38 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
     target_program = normalize_program_code(program[0])
     blockers = []
 
-    cursor.execute("""
-        SELECT er.request_id, er.student_type, er.status,
-               st.program, st.year_level
-        FROM enrollment_requests er
-        JOIN students st ON st.student_record_id = er.student_record_id
-        WHERE er.status IN ({})
-    """.format(",".join("?" for _ in OPEN_REQUEST_STATUSES)), OPEN_REQUEST_STATUSES)
-    for request_id, student_type, status, student_program, year_level in cursor.fetchall():
-        if normalize_program_code(student_program) != target_program:
-            continue
-        routed_slot = normalize_student_slot(student_type, year_level)
-        if slot is None or routed_slot == slot or routed_slot is None:
-            blockers.append(
-                f"Enrollment request #{request_id} ({status})"
-            )
+    cursor.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        ("enrollment_requests",),
+    )
+    has_requests = cursor.fetchone() is not None
+    if has_requests:
+        cursor.execute("""
+            SELECT er.request_id, er.student_type, er.status,
+                   st.program, st.year_level
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            WHERE er.status IN ({})
+        """.format(",".join("?" for _ in OPEN_REQUEST_STATUSES)), OPEN_REQUEST_STATUSES)
+        for request_id, student_type, status, student_program, year_level in cursor.fetchall():
+            if normalize_program_code(student_program) != target_program:
+                continue
+            routed_slot = normalize_student_slot(student_type, year_level)
+            if slot is None or routed_slot == slot or routed_slot is None:
+                blockers.append(
+                    f"Enrollment request #{request_id} ({status})"
+                )
 
+    cursor.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        ("enrollment_assessments",),
+    )
+    has_eaf_table = cursor.fetchone() is not None
+    eaf_join = (
+        "LEFT JOIN enrollment_assessments ea ON ea.enrollment_id = e.enrollment_id"
+        if has_eaf_table else
+        "LEFT JOIN (SELECT NULL AS enrollment_id, NULL AS status) ea ON 1 = 0"
+    )
     cursor.execute("""
         SELECT e.enrollment_id, e.status, st.program, st.year_level,
                er.student_type, ea.status
@@ -223,11 +239,10 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
         LEFT JOIN enrollment_requests er
           ON er.student_record_id = e.student_record_id
          AND er.academic_period_id = e.academic_period_id
-        LEFT JOIN enrollment_assessments ea
-          ON ea.enrollment_id = e.enrollment_id
+        """ + eaf_join + """
         WHERE e.status IN ({}) OR ea.status = 'Draft'
     """.format(",".join("?" for _ in OPEN_ENROLLMENT_STATUSES)),
-        (*OPEN_ENROLLMENT_STATUSES,))
+        OPEN_ENROLLMENT_STATUSES)
     for enrollment_id, enrollment_status, student_program, year_level, student_type, eaf_status in cursor.fetchall():
         if normalize_program_code(student_program) != target_program:
             continue
