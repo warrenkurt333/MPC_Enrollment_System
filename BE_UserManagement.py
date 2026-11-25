@@ -188,7 +188,7 @@ def create_staff_account(
 
     if not full_name or not email or not password:
         return False, "Please complete all required fields."
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return False, "Please enter a valid school email address."
     if len(password) < 8:
         return False, "Password must be at least 8 characters."
@@ -299,7 +299,7 @@ def update_staff_account(
         return False, "Invalid staff role."
     if not full_name or not email:
         return False, "Full name and email are required."
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return False, "Please enter a valid school email address."
     if staff_role == "Program Chair" and not program_code:
         return False, "Select an assigned program."
