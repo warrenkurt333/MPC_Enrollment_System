@@ -173,7 +173,7 @@ def open_student_list_window():
 
     year_filter = ctk.CTkOptionMenu(
         controls,
-        values=["All Year Levels", "1st Year", "2nd Year", "3rd Year", "4th Year"],
+        values=["All Year Levels", "1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
         height=36,
         fg_color="#6B587D",
         button_color="#806D91",
