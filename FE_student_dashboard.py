@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 import customtkinter
 import tkinter
 from tkinter import messagebox
@@ -162,6 +163,40 @@ CurriculumButton.pack(
 )
 
 
+def logout_user():
+    global user_id, full_name, email, student_id, program, year_level
+
+    confirm = messagebox.askyesno(
+        "Confirm Logout",
+        "Are you sure you want to log out?",
+        parent=studentDashboard
+    )
+    if not confirm:
+        return
+
+    user_id = None
+    full_name = None
+    email = None
+    student_id = None
+    program = None
+    year_level = None
+
+    login_path = os.path.join(os.path.dirname(__file__), "FE_Login.py")
+    studentDashboard.destroy()
+    subprocess.Popen([sys.executable, login_path])
+
+
+LogoutButton = create_styled_button(
+    master=Sidebar,
+    text="Logout",
+    height=40,
+    fg_color="#8B3030",
+    hover_color="#702424",
+    text_color="#FFFFFF",
+    anchor="w",
+    command=logout_user
+)
+LogoutButton.pack(side="bottom", fill="x", padx=15, pady=20)
 
 
 # Main Content
