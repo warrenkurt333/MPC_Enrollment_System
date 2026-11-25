@@ -73,7 +73,12 @@ def _money(value, field_name):
         raise ValueError(f"{field_name} must be a valid amount.")
     if not amount.is_finite() or amount < 0:
         raise ValueError(f"{field_name} cannot be negative.")
-    return amount.quantize(Decimal("0.01"))
+    try:
+        return amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        raise ValueError(
+            f"{field_name} is too large to process. Enter a smaller amount."
+        )
 
 
 def get_registrar_eaf_queue(user_id):
