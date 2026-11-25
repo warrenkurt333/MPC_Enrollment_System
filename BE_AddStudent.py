@@ -1,6 +1,7 @@
 
 import hashlib
 import os
+import re
 import sqlite3
 
 from DB_login import connect_db
@@ -30,6 +31,10 @@ def add_student(student_id, full_name, email, program, year_level, password):
         password
     ]):
         return False, "Please complete all fields."
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email.strip()):
+        return False, "Please enter a valid school email address."
+    if len(password) < 8:
+        return False, "Password must be at least 8 characters."
 
     connection = connect_db()
     cursor = connection.cursor()
