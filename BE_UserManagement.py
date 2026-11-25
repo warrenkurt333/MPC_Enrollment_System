@@ -4,6 +4,11 @@ import secrets
 import sqlite3
 
 from DB_login import connect_db
+from BE_RegistrarAssignments import (
+    REGISTRAR_SLOTS,
+    ensure_registrar_assignment_table,
+    get_assignment_reassignment_blockers,
+)
 
 
 def hash_password(password):
@@ -171,17 +176,19 @@ def create_staff_account(
     email,
     password,
     role,
-    program_code=None
+    program_code=None,
+    registrar_slot=None
 ):
-    """Create only Registrar or Program Chair accounts; Admin-only."""
+    """Create Registrar or Program Chair accounts; Admin-only."""
     full_name = (full_name or "").strip()
     email = (email or "").strip().lower()
     role = (role or "").strip()
     program_code = (program_code or "").strip()
+    registrar_slot = (registrar_slot or "").strip()
 
     if not full_name or not email or not password:
         return False, "Please complete all required fields."
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
         return False, "Please enter a valid school email address."
     if len(password) < 8:
         return False, "Password must be at least 8 characters."
@@ -189,20 +196,19 @@ def create_staff_account(
         return False, "Only Registrar and Program Chair accounts can be created here."
     if role == "Program Chair" and not program_code:
         return False, "Select a program for the Program Chair."
+    if role == "Registrar" and (not program_code or registrar_slot not in REGISTRAR_SLOTS):
+        return False, "Select one program and exactly one valid Registrar slot."
 
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (admin_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
         admin = cursor.fetchone()
         if admin is None or admin[0] != "Admin":
             return False, "Admin authorization required."
 
         program_id = None
-        if role == "Program Chair":
+        if role in ("Registrar", "Program Chair"):
             cursor.execute(
                 "SELECT program_id FROM programs WHERE program_code = ?",
                 (program_code,)
@@ -211,6 +217,9 @@ def create_staff_account(
             if program is None:
                 return False, "Selected program does not exist."
             program_id = program[0]
+
+        if role == "Registrar":
+            ensure_registrar_assignment_table(cursor)
 
         cursor.execute("""
             INSERT INTO users (
@@ -225,6 +234,11 @@ def create_staff_account(
                 INSERT INTO program_chairs (user_id, program_id)
                 VALUES (?, ?)
             """, (new_user_id, program_id))
+        else:
+            cursor.execute("""
+                INSERT INTO registrar_assignments (user_id, program_id, slot)
+                VALUES (?, ?, ?)
+            """, (new_user_id, program_id, registrar_slot))
 
         connection.commit()
         return True, f"{role} account created successfully."
@@ -232,7 +246,7 @@ def create_staff_account(
         connection.rollback()
         if role == "Program Chair":
             return False, "Email already exists or this program already has an assigned Program Chair."
-        return False, "Email already exists."
+        return False, "Email already exists or this Registrar slot is already assigned."
     except Exception as error:
         connection.rollback()
         return False, f"Unable to create account: {error}"
@@ -240,9 +254,8 @@ def create_staff_account(
         connection.close()
 
 
-
 def get_staff_accounts_by_role(admin_user_id, staff_role):
-    """List only the requested staff role; Admin-only."""
+    """List the requested staff role with its program/slot assignment; Admin-only."""
     if staff_role not in ("Registrar", "Program Chair"):
         return False, "Invalid staff role."
     connection = connect_db()
@@ -252,12 +265,16 @@ def get_staff_accounts_by_role(admin_user_id, staff_role):
         admin = cursor.fetchone()
         if admin is None or admin[0] != "Admin":
             return False, "Admin authorization required."
+        ensure_registrar_assignment_table(cursor)
         cursor.execute("""
             SELECT u.user_id, u.full_name, u.email,
-                   COALESCE(p.program_code, '')
+                   COALESCE(pc_program.program_code, ra_program.program_code, ''),
+                   COALESCE(ra.slot, '')
             FROM users u
             LEFT JOIN program_chairs pc ON pc.user_id = u.user_id
-            LEFT JOIN programs p ON p.program_id = pc.program_id
+            LEFT JOIN programs pc_program ON pc_program.program_id = pc.program_id
+            LEFT JOIN registrar_assignments ra ON ra.user_id = u.user_id
+            LEFT JOIN programs ra_program ON ra_program.program_id = ra.program_id
             WHERE u.role = ?
             ORDER BY u.full_name
         """, (staff_role,))
@@ -268,19 +285,29 @@ def get_staff_accounts_by_role(admin_user_id, staff_role):
         connection.close()
 
 
-def update_staff_account(admin_user_id, staff_user_id, staff_role,
-                         full_name, email, program_code=None):
-    """Update profile and, for Program Chairs, assigned program."""
+def update_staff_account(
+    admin_user_id, staff_user_id, staff_role, full_name, email,
+    program_code=None, registrar_slot=None
+):
+    """Update staff profile and assignment, protecting unfinished transactions."""
     full_name = (full_name or "").strip()
     email = (email or "").strip().lower()
+    program_code = (program_code or "").strip()
+    registrar_slot = (registrar_slot or "").strip()
+
     if staff_role not in ("Registrar", "Program Chair"):
         return False, "Invalid staff role."
     if not full_name or not email:
         return False, "Full name and email are required."
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
         return False, "Please enter a valid school email address."
-    if staff_role == "Program Chair" and not (program_code or "").strip():
+    if staff_role == "Program Chair" and not program_code:
         return False, "Select an assigned program."
+    if staff_role == "Registrar" and (
+        not program_code or registrar_slot not in REGISTRAR_SLOTS
+    ):
+        return False, "Select one program and exactly one valid Registrar slot."
+
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -288,33 +315,159 @@ def update_staff_account(admin_user_id, staff_user_id, staff_role,
         admin = cursor.fetchone()
         if admin is None or admin[0] != "Admin":
             return False, "Admin authorization required."
-        cursor.execute("SELECT user_id FROM users WHERE user_id = ? AND role = ?",
-                       (staff_user_id, staff_role))
+
+        cursor.execute(
+            "SELECT user_id FROM users WHERE user_id = ? AND role = ?",
+            (staff_user_id, staff_role)
+        )
         if cursor.fetchone() is None:
             return False, f"{staff_role} account not found."
+
+        cursor.execute("SELECT program_id FROM programs WHERE program_code = ?", (program_code,))
+        program = cursor.fetchone()
+        if program is None:
+            return False, "Selected program does not exist."
+        new_program_id = program[0]
+
+        ensure_registrar_assignment_table(cursor)
+        old_assignment = None
+        if staff_role == "Registrar":
+            cursor.execute("""
+                SELECT program_id, slot FROM registrar_assignments
+                WHERE user_id = ?
+            """, (staff_user_id,))
+            old_assignment = cursor.fetchone()
+        else:
+            cursor.execute("""
+                SELECT program_id FROM program_chairs WHERE user_id = ?
+            """, (staff_user_id,))
+            old_assignment = cursor.fetchone()
+
+        assignment_changed = (
+            old_assignment is not None and (
+                old_assignment[0] != new_program_id
+                or (staff_role == "Registrar" and old_assignment[1] != registrar_slot)
+            )
+        )
+        if assignment_changed:
+            blockers = get_assignment_reassignment_blockers(
+                cursor,
+                old_assignment[0],
+                old_assignment[1] if staff_role == "Registrar" else None
+            )
+            if blockers:
+                preview = "; ".join(blockers[:3])
+                extra = f" (+{len(blockers) - 3} more)" if len(blockers) > 3 else ""
+                return False, (
+                    "Reassignment is blocked while transactions are unfinished: "
+                    + preview + extra
+                )
+
         cursor.execute("""
             UPDATE users SET full_name = ?, email = ?
             WHERE user_id = ? AND role = ?
         """, (full_name, email, staff_user_id, staff_role))
+
         if staff_role == "Program Chair":
-            cursor.execute("SELECT program_id FROM programs WHERE program_code = ?",
-                           (program_code.strip(),))
-            program = cursor.fetchone()
-            if program is None:
-                connection.rollback()
-                return False, "Selected program does not exist."
-            cursor.execute("""
-                UPDATE program_chairs SET program_id = ?
-                WHERE user_id = ?
-            """, (program[0], staff_user_id))
+            if old_assignment is None:
+                cursor.execute("""
+                    INSERT INTO program_chairs (user_id, program_id)
+                    VALUES (?, ?)
+                """, (staff_user_id, new_program_id))
+            else:
+                cursor.execute("""
+                    UPDATE program_chairs SET program_id = ?
+                    WHERE user_id = ?
+                """, (new_program_id, staff_user_id))
+        else:
+            if old_assignment is None:
+                cursor.execute("""
+                    INSERT INTO registrar_assignments (user_id, program_id, slot)
+                    VALUES (?, ?, ?)
+                """, (staff_user_id, new_program_id, registrar_slot))
+            else:
+                cursor.execute("""
+                    UPDATE registrar_assignments
+                    SET program_id = ?, slot = ?, assigned_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                """, (new_program_id, registrar_slot, staff_user_id))
+
         connection.commit()
         return True, f"{staff_role} account updated successfully."
     except sqlite3.IntegrityError:
         connection.rollback()
-        return False, "Email already exists or the selected program already has a Program Chair."
+        return False, (
+            "Email already exists, the selected program/slot is occupied, "
+            "or the Program Chair slot is already assigned."
+        )
     except Exception as error:
         connection.rollback()
         return False, f"Unable to update account: {error}"
+    finally:
+        connection.close()
+
+
+def delete_staff_account(admin_user_id, staff_user_id, staff_role):
+    """Delete staff only when no unfinished transaction depends on the assignment."""
+    if staff_role not in ("Registrar", "Program Chair"):
+        return False, "Invalid staff role."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+        cursor.execute(
+            "SELECT user_id FROM users WHERE user_id = ? AND role = ?",
+            (staff_user_id, staff_role)
+        )
+        if cursor.fetchone() is None:
+            return False, f"{staff_role} account not found."
+
+        ensure_registrar_assignment_table(cursor)
+        if staff_role == "Registrar":
+            cursor.execute(
+                "SELECT program_id, slot FROM registrar_assignments WHERE user_id = ?",
+                (staff_user_id,)
+            )
+            assignment = cursor.fetchone()
+            scope_slot = assignment[1] if assignment else None
+        else:
+            cursor.execute(
+                "SELECT program_id FROM program_chairs WHERE user_id = ?",
+                (staff_user_id,)
+            )
+            assignment = cursor.fetchone()
+            scope_slot = None
+
+        if assignment:
+            blockers = get_assignment_reassignment_blockers(
+                cursor, assignment[0], scope_slot
+            )
+            if blockers:
+                preview = "; ".join(blockers[:3])
+                extra = f" (+{len(blockers) - 3} more)" if len(blockers) > 3 else ""
+                return False, (
+                    "Deletion is blocked while transactions are unfinished: "
+                    + preview + extra
+                )
+
+        cursor.execute(
+            "DELETE FROM users WHERE user_id = ? AND role = ?",
+            (staff_user_id, staff_role)
+        )
+        connection.commit()
+        return True, f"{staff_role} account deleted successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, (
+            "This account is linked to existing system records and cannot be deleted. "
+            "Keep the account to preserve enrollment or grade history."
+        )
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to delete account: {error}"
     finally:
         connection.close()
 
