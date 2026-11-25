@@ -409,7 +409,7 @@ def update_staff_account(
 
 
 def delete_staff_account(admin_user_id, staff_user_id, staff_role):
-    """Delete staff only when no unfinished transaction depends on the assignment."""
+    """Deactivate staff after scope checks while preserving historical user references."""
     if staff_role not in ("Registrar", "Program Chair"):
         return False, "Invalid staff role."
     connection = connect_db()
@@ -450,44 +450,39 @@ def delete_staff_account(admin_user_id, staff_user_id, staff_role):
                 preview = "; ".join(blockers[:3])
                 extra = f" (+{len(blockers) - 3} more)" if len(blockers) > 3 else ""
                 return False, (
-                    "Deletion is blocked while transactions are unfinished: "
+                    "Deactivation is blocked while transactions are unfinished: "
                     + preview + extra
                 )
 
         if staff_role == "Registrar":
-            # Preserve user identity for historical grade/enrollment audit fields.
             cursor.execute(
                 "DELETE FROM registrar_assignments WHERE user_id = ?",
                 (staff_user_id,)
             )
-            cursor.execute("""
-                UPDATE users
-                SET role = 'Former Registrar'
-                WHERE user_id = ? AND role = 'Registrar'
-            """, (staff_user_id,))
-            if cursor.rowcount != 1:
-                connection.rollback()
-                return False, "Registrar account could not be deactivated."
-            connection.commit()
-            return True, (
-                "Registrar account deactivated. Its slot is now available, "
-                "and historical records remain linked to the former account."
+            former_role = "Former Registrar"
+        else:
+            cursor.execute(
+                "DELETE FROM program_chairs WHERE user_id = ?",
+                (staff_user_id,)
             )
+            former_role = "Former Program Chair"
 
-        cursor.execute(
-            "DELETE FROM users WHERE user_id = ? AND role = ?",
-            (staff_user_id, staff_role)
-        )
+        cursor.execute("""
+            UPDATE users
+            SET role = ?
+            WHERE user_id = ? AND role = ?
+        """, (former_role, staff_user_id, staff_role))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, f"{staff_role} account could not be deactivated."
+
         connection.commit()
-        return True, f"{staff_role} account deleted successfully."
-    except sqlite3.IntegrityError:
-        connection.rollback()
-        return False, (
-            "This account is linked to existing system records and cannot be deleted. "
-            "Keep the account to preserve enrollment or grade history."
+        return True, (
+            f"{staff_role} account deactivated. Its assignment is now available, "
+            "and historical records remain linked to the former account."
         )
     except Exception as error:
         connection.rollback()
-        return False, f"Unable to delete account: {error}"
+        return False, f"Unable to deactivate account: {error}"
     finally:
         connection.close()
