@@ -171,6 +171,9 @@ class RegistrarAssignmentTests(unittest.TestCase):
         self.assertTrue(any("request #100" in item for item in chair_blockers))
 
     def test_rejected_request_blocks_because_student_can_resubmit(self):
+        self.cursor.execute(
+            "UPDATE enrollment_requests SET status = 'Rejected' WHERE request_id = 100"
+        )
         blockers = get_assignment_reassignment_blockers(
             self.cursor, 1, "2nd Year"
         )
