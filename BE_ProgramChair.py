@@ -238,7 +238,7 @@ def save_student_enrollment(
         if assignment is None:
             return False, "Program Chair or student not found!"
 
-        if assignment[0].strip().upper() != assignment[1].strip().upper():
+        if normalize_program_code(assignment[0]) != normalize_program_code(assignment[1]):
             return False, "Student does not belong to your assigned program!"
 
         # Verify academic period
