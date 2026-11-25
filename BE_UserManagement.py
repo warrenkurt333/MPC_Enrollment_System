@@ -454,6 +454,26 @@ def delete_staff_account(admin_user_id, staff_user_id, staff_role):
                     + preview + extra
                 )
 
+        if staff_role == "Registrar":
+            # Preserve user identity for historical grade/enrollment audit fields.
+            cursor.execute(
+                "DELETE FROM registrar_assignments WHERE user_id = ?",
+                (staff_user_id,)
+            )
+            cursor.execute("""
+                UPDATE users
+                SET role = 'Former Registrar'
+                WHERE user_id = ? AND role = 'Registrar'
+            """, (staff_user_id,))
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return False, "Registrar account could not be deactivated."
+            connection.commit()
+            return True, (
+                "Registrar account deactivated. Its slot is now available, "
+                "and historical records remain linked to the former account."
+            )
+
         cursor.execute(
             "DELETE FROM users WHERE user_id = ? AND role = ?",
             (staff_user_id, staff_role)
