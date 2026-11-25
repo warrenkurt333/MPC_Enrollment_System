@@ -1,4 +1,6 @@
 import sys
+import os
+import subprocess
 
 if len(sys.argv) < 2:
     print("Error: Program Chair User ID is missing.")
@@ -1486,5 +1488,39 @@ for button_text in navigation_buttons:
         padx=15,
         pady=5
     )
+
+
+def logout_user():
+    global user_id, chair_name, program_code
+
+    confirm = messagebox.askyesno(
+        "Confirm Logout",
+        "Are you sure you want to log out?",
+        parent=app
+    )
+    if not confirm:
+        return
+
+    user_id = None
+    chair_name = None
+    program_code = None
+
+    login_path = os.path.join(os.path.dirname(__file__), "FE_Login.py")
+    app.destroy()
+    subprocess.Popen([sys.executable, login_path])
+
+
+logoutButton = create_styled_button(
+    sidebar,
+    text="Logout",
+    font=("Arial", 14, "bold"),
+    height=40,
+    corner_radius=8,
+    fg_color="#8B3030",
+    hover_color="#702424",
+    text_color="#FFFFFF",
+    command=logout_user
+)
+logoutButton.pack(side="bottom", fill="x", padx=15, pady=20)
 
 app.mainloop()
