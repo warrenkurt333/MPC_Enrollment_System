@@ -189,6 +189,28 @@ def create_tables():
         )
     """)
     
+    # Registrar Assignments Table
+    # Each Registrar may own exactly one program and one workflow slot.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS registrar_assignments (
+            assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL UNIQUE,
+            program_id INTEGER NOT NULL,
+            slot TEXT NOT NULL CHECK (
+                slot IN (
+                    '1st Year', '2nd Year', '3rd Year', '4th Year',
+                    'Irregular', 'Transferee'
+                )
+            ),
+            assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(program_id, slot),
+            FOREIGN KEY (user_id)
+                REFERENCES users(user_id) ON DELETE CASCADE,
+            FOREIGN KEY (program_id)
+                REFERENCES programs(program_id) ON DELETE CASCADE
+        )
+    """)
+
     # Subjects Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS subjects (
