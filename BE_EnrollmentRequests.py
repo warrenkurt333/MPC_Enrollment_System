@@ -921,7 +921,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
                 ON ap.academic_period_id = er.academic_period_id
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
-            WHERE UPPER(st.program) = UPPER(?)
+            WHERE UPPER(REPLACE(TRIM(st.program), ' ', '')) = UPPER(REPLACE(TRIM(?), ' ', ''))
               AND er.status IN ('Previous Grades Encoded', 'Program Chair Verified')
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
@@ -961,7 +961,7 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
         request = cursor.fetchone()
         if not request or request[0] not in ("Previous Grades Encoded", "Program Chair Verified"):
             return False, "This request is not ready for Program Chair verification."
-        if request[1].strip().upper() != assignment[0].strip().upper():
+        if normalize_program_code(request[1]) != normalize_program_code(assignment[0]):
             return False, "This student is outside your assigned program."
         cursor.execute("""
             UPDATE enrollment_requests
