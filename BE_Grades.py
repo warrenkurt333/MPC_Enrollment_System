@@ -793,9 +793,11 @@ def is_registrar_account(registrar_user_id):
         connection.close()
 
 
-def get_registrar_students(search_term="", academic_period_id=None):
-    """Return only students with an assigned enrollment request for this period."""
-    if academic_period_id is None:
+def get_registrar_students(
+    search_term="", academic_period_id=None, registrar_user_id=None
+):
+    """Return students in the requesting Admin/Registrar's authorized scope."""
+    if academic_period_id is None or registrar_user_id is None:
         return []
     connection = connect_db()
     cursor = connection.cursor()
@@ -806,7 +808,8 @@ def get_registrar_students(search_term="", academic_period_id=None):
                 st.student_id,
                 u.full_name,
                 st.program,
-                st.year_level
+                st.year_level,
+                er.request_id
             FROM students st
             JOIN users u ON u.user_id = st.user_id
             JOIN enrollment_requests er
@@ -832,7 +835,16 @@ def get_registrar_students(search_term="", academic_period_id=None):
             parameters.extend([pattern, pattern, pattern])
         query += " ORDER BY u.full_name COLLATE NOCASE"
         cursor.execute(query, parameters)
-        return cursor.fetchall()
+        rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            permitted, _reason = registrar_can_access_student(
+                cursor, registrar_user_id, row[0],
+                request_id=row[5]
+            )
+            if permitted:
+                visible.append(row[:5])
+        return visible
     except Exception as error:
         print("Error retrieving Registrar student list:", error)
         return []
