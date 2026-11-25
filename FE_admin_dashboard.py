@@ -1295,18 +1295,28 @@ def show_staff_accounts_page(staff_role):
                 f"{code} — {name}": code for code, name in programs
             }
             add_staff_label("ASSIGNED PROGRAM")
+            program_values = list(program_options.keys())
+            if staff_role == "Registrar":
+                program_values = ["Select a program"] + program_values
             program_menu = customtkinter.CTkOptionMenu(
                 form,
-                values=list(program_options.keys()) or ["No programs available"],
+                values=program_values or ["No programs available"],
                 width=410, height=40
             )
             program_menu.pack(pady=(0, 3))
             if program_options:
-                selected_label = next(
-                    (label for label, code in program_options.items()
-                     if is_edit and code == account[3]),
-                    next(iter(program_options))
-                )
+                if staff_role == "Registrar":
+                    selected_label = next(
+                        (label for label, code in program_options.items()
+                         if is_edit and code == account[3]),
+                        "Select a program"
+                    )
+                else:
+                    selected_label = next(
+                        (label for label, code in program_options.items()
+                         if is_edit and code == account[3]),
+                        next(iter(program_options))
+                    )
                 program_menu.set(selected_label)
             else:
                 program_menu.set("No programs available")
@@ -1317,13 +1327,13 @@ def show_staff_accounts_page(staff_role):
             slot_options = {slot: slot for slot in REGISTRAR_SLOTS}
             add_staff_label("ASSIGNED SLOT")
             registrar_slot_menu = customtkinter.CTkOptionMenu(
-                form, values=list(slot_options.keys()),
+                form, values=["Select a slot"] + list(slot_options.keys()),
                 width=410, height=40
             )
             registrar_slot_menu.pack(pady=(0, 3))
             selected_slot = (
                 account[4] if is_edit and account[4] in slot_options
-                else REGISTRAR_SLOTS[0]
+                else "Select a slot"
             )
             registrar_slot_menu.set(selected_slot)
 
