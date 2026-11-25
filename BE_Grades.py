@@ -747,29 +747,37 @@ def correct_released_student_subject_grade(
         connection.close()
 
 
-def get_grade_correction_history(student_subject_id):
-    """Return correction history with the name of the Registrar/Admin who made each change."""
+def get_grade_correction_history(student_subject_id, user_id=None):
+    """Return correction history only to Admin or the assigned Registrar."""
+    if user_id is None:
+        return []
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_grade_correction_table(cursor)
         cursor.execute("""
-            SELECT
-                h.previous_grade,
-                h.corrected_grade,
-                h.correction_reason,
-                u.full_name,
-                h.changed_at
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        scope = cursor.fetchone()
+        if not scope:
+            return []
+        permitted, _reason = registrar_can_access_student(
+            cursor, user_id, scope[0], academic_period_id=scope[1]
+        )
+        if not permitted:
+            return []
+        cursor.execute("""
+            SELECT h.correction_id, h.previous_grade, h.corrected_grade,
+                   h.correction_reason, h.changed_at, u.full_name
             FROM grade_correction_history h
             JOIN users u ON u.user_id = h.changed_by
             WHERE h.student_subject_id = ?
-            ORDER BY h.correction_id DESC
+            ORDER BY h.changed_at DESC, h.correction_id DESC
         """, (student_subject_id,))
-        rows = cursor.fetchall()
-        connection.commit()
-        return rows
+        return cursor.fetchall()
     except Exception as error:
-        connection.rollback()
         print("Error retrieving grade correction history:", error)
         return []
     finally:
