@@ -212,6 +212,13 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             WHERE er.status IN ({})
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM enrollments completed
+                  WHERE completed.student_record_id = er.student_record_id
+                    AND completed.academic_period_id = er.academic_period_id
+                    AND completed.status = 'Enrolled'
+              )
         """.format(",".join("?" for _ in OPEN_REQUEST_STATUSES)), OPEN_REQUEST_STATUSES)
         for request_id, student_type, status, student_program, year_level in cursor.fetchall():
             if normalize_program_code(student_program) != target_program:
