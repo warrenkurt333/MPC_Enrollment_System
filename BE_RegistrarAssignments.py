@@ -33,7 +33,7 @@ OPEN_ENROLLMENT_STATUSES = ("Pending", "For Assessment")
 
 def normalize_program_code(value):
     """Normalize historical program spellings without editing student rows."""
-    compact = re.sub(r"\\s+", "", str(value or "")).upper()
+    compact = re.sub(r"\s+", "", str(value or "")).upper()
     aliases = {
         "BSCPE": "BSCPE",
         "BSECE": "BSECE",
@@ -43,7 +43,7 @@ def normalize_program_code(value):
 
 def normalize_year_level(value):
     """Return a canonical year slot for common historical year-level spellings."""
-    compact = re.sub(r"\\s+", "", str(value or "")).lower()
+    compact = re.sub(r"\s+", "", str(value or "")).lower()
     mapping = {
         "1styear": "1st Year",
         "firstyear": "1st Year",
