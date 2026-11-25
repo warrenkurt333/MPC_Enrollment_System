@@ -220,11 +220,20 @@ def get_eaf_details(user_id, enrollment_id):
             """, (enrollment[10],))
             items = cursor.fetchall()
 
+        total = sum(
+            (Decimal(str(item[3])) for item in items),
+            Decimal("0")
+        )
         connection.commit()
         return True, {
             "enrollment": enrollment[:15],
             "subjects": subjects,
-            "items": items,
+            "fee_items": items,
+            "total_assessment": total.quantize(Decimal("0.01")),
+            "eaf_number": (
+                f"MPC-EAF-{enrollment[10]:06d}"
+                if enrollment[10] else "Assigned on save"
+            ),
         }
     except sqlite3.Error as error:
         connection.rollback()
