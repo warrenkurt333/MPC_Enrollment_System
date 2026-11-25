@@ -355,7 +355,11 @@ def submit_student_enrollment_request(
     if student_type not in STUDENT_TYPES:
         return False, "Select Regular, Irregular, or Transferee."
 
-    entries = subject_entries or []
+    if not isinstance(subject_entries, (list, tuple)):
+        return False, "The submitted previous-subject list is invalid."
+    entries = subject_entries
+    if any(not isinstance(item, dict) for item in entries):
+        return False, "Each previous-subject entry must be a valid form entry."
     if student_type == "Transferee" and not entries:
         return False, "Add at least one previous subject before submitting."
 
@@ -396,14 +400,23 @@ def submit_student_enrollment_request(
             # No prior records can occur for a student's first enrollment.
             # Such requests are still submitted for manual Registrar review.
             if prior:
+                if len(entries) != len(prior):
+                    return False, "The submitted previous-subject list is invalid."
                 supplied = {}
                 for item in entries:
                     try:
-                        supplied[int(item["previous_student_subject_id"])] = str(
-                            item.get("instructor", "")
-                        ).strip()
+                        previous_subject_id = int(
+                            item["previous_student_subject_id"]
+                        )
                     except (KeyError, TypeError, ValueError):
-                        continue
+                        return False, "The submitted previous-subject list is invalid."
+                    if previous_subject_id in supplied:
+                        return False, "Duplicate previous-subject entries are not allowed."
+                    instructor_value = item.get("instructor", "")
+                    if not isinstance(instructor_value, str):
+                        return False, "Enter a valid previous instructor name."
+                    supplied[previous_subject_id] = instructor_value.strip()
+
                 for subject in prior:
                     instructor = supplied.get(subject[0], "")
                     if not instructor:
@@ -420,8 +433,14 @@ def submit_student_enrollment_request(
                 return False, "No previous-subject records are available for verification."
         else:
             for item in entries:
-                code = str(item.get("subject_code", "")).strip()
-                title = str(item.get("subject_title", "")).strip()
+                code_value = item.get("subject_code", "")
+                title_value = item.get("subject_title", "")
+                if not isinstance(code_value, str) or not isinstance(title_value, str):
+                    return False, (
+                        "Subject code and subject title must be valid text."
+                    )
+                code = code_value.strip()
+                title = title_value.strip()
                 if not code or not title:
                     return False, (
                         "Enter both subject code and subject title "
