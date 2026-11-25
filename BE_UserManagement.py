@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 import sqlite3
 
@@ -180,6 +181,8 @@ def create_staff_account(
 
     if not full_name or not email or not password:
         return False, "Please complete all required fields."
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        return False, "Please enter a valid school email address."
     if len(password) < 8:
         return False, "Password must be at least 8 characters."
     if role not in ("Registrar", "Program Chair"):
@@ -274,6 +277,8 @@ def update_staff_account(admin_user_id, staff_user_id, staff_role,
         return False, "Invalid staff role."
     if not full_name or not email:
         return False, "Full name and email are required."
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        return False, "Please enter a valid school email address."
     if staff_role == "Program Chair" and not (program_code or "").strip():
         return False, "Select an assigned program."
     connection = connect_db()
