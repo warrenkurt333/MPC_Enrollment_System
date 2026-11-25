@@ -21,6 +21,7 @@ REGISTRAR_SLOTS = (
 OPEN_REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
+    "Rejected",
     "Verified",
     "Previous Grades Encoded",
     "Program Chair Verified",
