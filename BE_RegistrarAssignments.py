@@ -24,6 +24,7 @@ OPEN_REQUEST_STATUSES = (
     "Verified",
     "Previous Grades Encoded",
     "Program Chair Verified",
+    "For Subject Assignment",
     "Subjects Assigned",
     "Grades Encoded",
 )
