@@ -1,6 +1,7 @@
 import sys
 import os
 import re
+import subprocess
 
 sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -43,6 +44,7 @@ from BE_UserManagement import (
 )
 
 from tkinter import messagebox
+from DB_login import connect_db
 
 import customtkinter
 import tkinter
@@ -65,6 +67,22 @@ if not role_ok:
     raise SystemExit(CURRENT_ROLE)
 
 IS_ADMIN = CURRENT_ROLE == "Admin"
+
+def get_current_user_name(user_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT full_name FROM users WHERE user_id = ?",
+            (user_id,)
+        )
+        row = cursor.fetchone()
+        return row[0] if row else CURRENT_ROLE
+    finally:
+        connection.close()
+
+
+CURRENT_USER_NAME = get_current_user_name(MANAGEMENT_USER_ID)
 
 
 
@@ -134,7 +152,7 @@ def show_dashboard_page():
 
     Subtitle = customtkinter.CTkLabel(
         MainContent,
-        text="Welcome to MPC Enrollment System",
+        text=f"Welcome, {CURRENT_USER_NAME}!",
         font=("Arial", 14),
         text_color="gray"
     )
@@ -1771,7 +1789,28 @@ LogoutButton = create_styled_button(
     text_color="white"
 )
 
-LogoutButton.configure(command=mainDashboard.destroy)
+def logout_user():
+    global MANAGEMENT_USER_ID, CURRENT_ROLE, CURRENT_USER_NAME
+
+    confirm = messagebox.askyesno(
+        "Confirm Logout",
+        "Are you sure you want to log out?",
+        parent=mainDashboard
+    )
+    if not confirm:
+        return
+
+    # Clear the active in-memory dashboard session before returning to Login.
+    MANAGEMENT_USER_ID = None
+    CURRENT_ROLE = None
+    CURRENT_USER_NAME = None
+
+    login_path = os.path.join(os.path.dirname(__file__), "FE_Login.py")
+    mainDashboard.destroy()
+    subprocess.Popen([sys.executable, login_path])
+
+
+LogoutButton.configure(command=logout_user)
 LogoutButton.pack(
     side="bottom",
     padx=15,
