@@ -11,6 +11,7 @@ user_id = int(sys.argv[1])
 
 from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
 from DB_login import connect_db
+from BE_RegistrarAssignments import normalize_program_code
 from UI_Styles import create_styled_button
 
 
@@ -34,53 +35,84 @@ def get_program_chair_details(user_id):
         connection.close()
         
         
-def get_total_students(program_code):
+def _get_authorized_chair_program(cursor, chair_user_id, expected_program_code):
+    cursor.execute("""
+        SELECT p.program_code
+        FROM program_chairs pc
+        JOIN programs p ON p.program_id = pc.program_id
+        JOIN users u ON u.user_id = pc.user_id
+        WHERE pc.user_id = ? AND u.role = 'Program Chair'
+    """, (chair_user_id,))
+    assignment = cursor.fetchone()
+    if (
+        not assignment
+        or normalize_program_code(assignment[0])
+        != normalize_program_code(expected_program_code)
+    ):
+        return None
+    return assignment[0]
+
+
+def get_total_students(program_code, chair_user_id=None):
+    if chair_user_id is None:
+        return 0
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return 0
         cursor.execute("""
             SELECT COUNT(*)
             FROM students s
-            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+            JOIN users u ON u.user_id = s.user_id
+            WHERE u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
-        """, (program_code,))
-
-        result = cursor.fetchone()
-        return result[0]
-
+        """, (assigned_program,))
+        return cursor.fetchone()[0]
     finally:
         connection.close()
 
 
-
-def get_enrollment_status_count(program_code, status):
+def get_enrollment_status_count(program_code, status, chair_user_id=None):
+    if chair_user_id is None:
+        return 0
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return 0
         cursor.execute("""
             SELECT COUNT(*)
             FROM enrollments e
-            JOIN students s
-                ON e.student_record_id = s.student_record_id
+            JOIN students s ON e.student_record_id = s.student_record_id
             WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
               AND LOWER(TRIM(e.status)) = LOWER(TRIM(?))
-        """, (program_code, status))
-
-        result = cursor.fetchone()
-        return result[0]
-
+        """, (assigned_program, status))
+        return cursor.fetchone()[0]
     finally:
         connection.close()
 
 
-def get_program_students(program_code):
-    """Return every student in the Program Chair's assigned program."""
+def get_program_students(program_code, chair_user_id=None):
+    """Return all program students only while the caller retains that assignment."""
+    if chair_user_id is None:
+        return []
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return []
         cursor.execute("""
             SELECT 1 FROM sqlite_master
             WHERE type = 'table' AND name = 'enrollment_requests'
@@ -106,7 +138,7 @@ def get_program_students(program_code):
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
-        """.format(classification_expression), (program_code,))
+        """.format(classification_expression), (assigned_program,))
         return cursor.fetchall()
     finally:
         connection.close()
@@ -210,7 +242,7 @@ def open_student_list_window():
     ]
 
     try:
-        students = get_program_students(program_code)
+        students = get_program_students(program_code, user_id)
     except Exception as error:
         messagebox.showerror(
             "Student List Error",
@@ -1245,14 +1277,16 @@ if chair_details is None:
 chair_name, program_code = chair_details
     
     
-total_students = get_total_students(program_code)
+total_students = get_total_students(program_code, user_id)
 for_assessment_count = get_enrollment_status_count(
     program_code,
-    "For Assessment"
+    "For Assessment",
+    user_id
 )
 enrolled_count = get_enrollment_status_count(
     program_code,
-    "Enrolled"
+    "Enrolled",
+    user_id
 )
 
 print("Total Students:", total_students)
