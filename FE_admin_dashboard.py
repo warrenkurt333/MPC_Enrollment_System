@@ -166,7 +166,7 @@ def show_dashboard_page():
     
 
     
-    total_students, total_programs, year_counts = get_dashboard_counts()
+    total_students, total_programs, year_counts = get_dashboard_counts(MANAGEMENT_USER_ID)
     
     
     CardsContainer = customtkinter.CTkFrame(
@@ -318,7 +318,7 @@ def show_dashboard_page():
         )
         
      # Recent Registered Students
-    recent_students = get_recent_students()
+    recent_students = get_recent_students(MANAGEMENT_USER_ID)
 
     RecentFrame = customtkinter.CTkFrame(
         MainContent,
