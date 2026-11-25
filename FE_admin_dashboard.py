@@ -42,6 +42,7 @@ from BE_UserManagement import (
     update_staff_account,
     delete_staff_account
 )
+from BE_RegistrarAssignments import REGISTRAR_SLOTS
 
 from tkinter import messagebox
 from DB_login import connect_db
@@ -1165,9 +1166,9 @@ def show_staff_accounts_page(staff_role):
             ).pack(anchor="w", padx=10, pady=10)
             return
 
-        headers = ["User ID", "Full Name", "Email"]
-        if staff_role == "Program Chair":
-            headers.append("Assigned Program")
+        headers = ["User ID", "Full Name", "Email", "Assigned Program"]
+        if staff_role == "Registrar":
+            headers.append("Assigned Slot")
         headers.append("Actions")
 
         for col, heading in enumerate(headers):
@@ -1185,10 +1186,10 @@ def show_staff_accounts_page(staff_role):
             return
 
         for row_index, account in enumerate(accounts, start=1):
-            user_id, full_name, email, program_code = account
-            values = [user_id, full_name, email]
-            if staff_role == "Program Chair":
-                values.append(program_code or "—")
+            user_id, full_name, email, program_code, registrar_slot = account
+            values = [user_id, full_name, email, program_code or "—"]
+            if staff_role == "Registrar":
+                values.append(registrar_slot or "Unassigned")
 
             for col, value in enumerate(values):
                 customtkinter.CTkLabel(
@@ -1282,7 +1283,7 @@ def show_staff_accounts_page(staff_role):
 
         program_menu = None
         program_options = {}
-        if staff_role == "Program Chair":
+        if staff_role in ("Registrar", "Program Chair"):
             programs_ok, programs = get_staff_programs(MANAGEMENT_USER_ID)
             if not programs_ok:
                 messagebox.showerror(
@@ -1310,6 +1311,22 @@ def show_staff_accounts_page(staff_role):
             else:
                 program_menu.set("No programs available")
 
+        registrar_slot_menu = None
+        slot_options = {}
+        if staff_role == "Registrar":
+            slot_options = {slot: slot for slot in REGISTRAR_SLOTS}
+            add_staff_label("ASSIGNED SLOT")
+            registrar_slot_menu = customtkinter.CTkOptionMenu(
+                form, values=list(slot_options.keys()),
+                width=410, height=40
+            )
+            registrar_slot_menu.pack(pady=(0, 3))
+            selected_slot = (
+                account[4] if is_edit and account[4] in slot_options
+                else REGISTRAR_SLOTS[0]
+            )
+            registrar_slot_menu.set(selected_slot)
+
         error_label = customtkinter.CTkLabel(
             form, text="", font=("Arial", 11),
             text_color="#C0392B", wraplength=420
@@ -1324,6 +1341,10 @@ def show_staff_accounts_page(staff_role):
                 program_options.get(program_menu.get())
                 if program_menu is not None else None
             )
+            selected_slot = (
+                slot_options.get(registrar_slot_menu.get())
+                if registrar_slot_menu is not None else None
+            )
 
             if not full_name or not email or (not is_edit and not password):
                 error_label.configure(text="Please complete all required fields.")
@@ -1336,8 +1357,11 @@ def show_staff_accounts_page(staff_role):
                 error_label.configure(text="Temporary password must be at least 8 characters.")
                 password_entry.focus_set()
                 return
-            if staff_role == "Program Chair" and not selected_program:
+            if staff_role in ("Registrar", "Program Chair") and not selected_program:
                 error_label.configure(text="Please select an available program.")
+                return
+            if staff_role == "Registrar" and not selected_slot:
+                error_label.configure(text="Please select exactly one Registrar slot.")
                 return
 
             if is_edit:
@@ -1350,12 +1374,12 @@ def show_staff_accounts_page(staff_role):
                     return
                 ok, result = update_staff_account(
                     MANAGEMENT_USER_ID, account[0], staff_role,
-                    full_name, email, selected_program
+                    full_name, email, selected_program, selected_slot
                 )
             else:
                 ok, result = create_staff_account(
                     MANAGEMENT_USER_ID, full_name, email,
-                    password, staff_role, selected_program
+                    password, staff_role, selected_program, selected_slot
                 )
 
             if ok:
