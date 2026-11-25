@@ -769,14 +769,20 @@ def get_grade_correction_history(student_subject_id, user_id=None):
         if not permitted:
             return []
         cursor.execute("""
-            SELECT h.correction_id, h.previous_grade, h.corrected_grade,
-                   h.correction_reason, h.changed_at, u.full_name
+            SELECT
+                h.previous_grade,
+                h.corrected_grade,
+                h.correction_reason,
+                u.full_name,
+                h.changed_at
             FROM grade_correction_history h
             JOIN users u ON u.user_id = h.changed_by
             WHERE h.student_subject_id = ?
-            ORDER BY h.changed_at DESC, h.correction_id DESC
+            ORDER BY h.correction_id DESC
         """, (student_subject_id,))
-        return cursor.fetchall()
+        rows = cursor.fetchall()
+        connection.commit()
+        return rows
     except Exception as error:
         print("Error retrieving grade correction history:", error)
         return []
