@@ -27,6 +27,7 @@ def get_program_chair_details(user_id):
             JOIN users u ON pc.user_id = u.user_id
             JOIN programs p ON pc.program_id = p.program_id
             WHERE pc.user_id = ?
+              AND u.role = 'Program Chair'
         """, (user_id,))
 
         return cursor.fetchone()
