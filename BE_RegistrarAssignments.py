@@ -231,15 +231,20 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
         if has_eaf_table else
         "LEFT JOIN (SELECT NULL AS enrollment_id, NULL AS status) ea ON 1 = 0"
     )
+    request_join = (
+        "LEFT JOIN enrollment_requests er "
+        "ON er.student_record_id = e.student_record_id "
+        "AND er.academic_period_id = e.academic_period_id"
+        if has_requests else
+        "LEFT JOIN (SELECT NULL AS student_record_id, NULL AS academic_period_id, "
+        "NULL AS student_type) er ON 1 = 0"
+    )
     cursor.execute("""
         SELECT e.enrollment_id, e.status, st.program, st.year_level,
                er.student_type, ea.status
         FROM enrollments e
         JOIN students st ON st.student_record_id = e.student_record_id
-        LEFT JOIN enrollment_requests er
-          ON er.student_record_id = e.student_record_id
-         AND er.academic_period_id = e.academic_period_id
-        """ + eaf_join + """
+        """ + request_join + " " + eaf_join + """
         WHERE e.status IN ({}) OR ea.status = 'Draft'
     """.format(",".join("?" for _ in OPEN_ENROLLMENT_STATUSES)),
         OPEN_ENROLLMENT_STATUSES)
