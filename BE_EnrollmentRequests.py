@@ -166,8 +166,8 @@ def _ensure_enrollment_control_table(cursor):
     """)
 
 
-def create_academic_period(registrar_user_id, school_year, semester):
-    """Create an academic period for Registrar-managed enrollment."""
+def create_academic_period(admin_user_id, school_year, semester):
+    """Create an academic period; only an Admin may manage enrollment periods."""
     school_year = str(school_year or "").strip()
     semester = str(semester or "").strip()
     allowed_semesters = ("First Semester", "Second Semester", "Summer")
@@ -180,11 +180,11 @@ def create_academic_period(registrar_user_id, school_year, semester):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?", (registrar_user_id,)
+            "SELECT role FROM users WHERE user_id = ?", (admin_user_id,)
         )
         role = cursor.fetchone()
-        if not role or role[0] != "Registrar":
-            return False, "Only the Registrar can add an academic period."
+        if not role or role[0] != "Admin":
+            return False, "Only the Admin can add an academic period."
         cursor.execute("""
             INSERT OR IGNORE INTO academic_periods (school_year, semester)
             VALUES (?, ?)
@@ -260,15 +260,15 @@ def get_enrollment_control_status():
         connection.close()
 
 
-def set_enrollment_control(registrar_user_id, is_open, academic_period_id=None):
-    """Allow Registrar to open/close enrollment for a selected academic period."""
+def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
+    """Allow only Admin to open/close enrollment for a selected academic period."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] != "Registrar":
-            return False, "Only the Registrar can open or close enrollment."
+        if not role or role[0] != "Admin":
+            return False, "Only the Admin can open or close enrollment."
         _ensure_enrollment_control_table(cursor)
         if is_open:
             if not academic_period_id:
@@ -284,7 +284,7 @@ def set_enrollment_control(registrar_user_id, is_open, academic_period_id=None):
             SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
                 academic_period_id = COALESCE(?, academic_period_id)
             WHERE control_id = 1
-        """, (1 if is_open else 0, registrar_user_id, academic_period_id))
+        """, (1 if is_open else 0, admin_user_id, academic_period_id))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
