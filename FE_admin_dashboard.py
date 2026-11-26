@@ -1583,18 +1583,44 @@ def show_enrollment_requests_page():
                 font=("Arial", 13), text_color="#777777"
             ).pack(anchor="w", padx=5, pady=8)
 
+    def change_request_page(direction):
+        page_state["value"] = max(1, page_state["value"] + direction)
+        refresh_requests()
+
     def refresh_requests(*_args):
         for widget in request_list.winfo_children():
             widget.destroy()
-        ok, rows = get_registrar_enrollment_requests(
-            MANAGEMENT_USER_ID, status_filter.get()
+        ok, result = get_registrar_enrollment_requests(
+            MANAGEMENT_USER_ID, status_filter.get(),
+            page=page_state["value"], page_size=page_size
         )
         if not ok:
+            page_info.configure(text="Unable to load requests")
+            previous_page_button.configure(state="disabled")
+            next_page_button.configure(state="disabled")
             customtkinter.CTkLabel(
-                request_list, text=str(rows),
+                request_list, text=str(result),
                 font=("Arial", 13), text_color="#B00020"
             ).pack(pady=18)
             return
+
+        rows = result["rows"]
+        total = result["total"]
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page_state["value"] > total_pages:
+            page_state["value"] = total_pages
+            return refresh_requests()
+
+        page_info.configure(
+            text=f"Page {page_state['value']} of {total_pages} | {total} requests"
+        )
+        previous_page_button.configure(
+            state="normal" if page_state["value"] > 1 else "disabled"
+        )
+        next_page_button.configure(
+            state="normal" if page_state["value"] < total_pages else "disabled"
+        )
+
         if not rows:
             customtkinter.CTkLabel(
                 request_list, text="No enrollment requests found.",
@@ -1607,8 +1633,8 @@ def show_enrollment_requests_page():
             )
             card.pack(fill="x", padx=10, pady=7)
             details = (
-                f"{row[3]} | {row[2]}\n"
-                f"{row[4]} - {row[5]} | {row[6]}\n"
+                f"{row[3]} | {row[2]}\\n"
+                f"{row[4]} - {row[5]} | {row[6]}\\n"
                 f"{row[7]} - {row[8]} | {row[9]} | Submitted: {row[10]}"
             )
             customtkinter.CTkLabel(
@@ -1621,7 +1647,9 @@ def show_enrollment_requests_page():
                 command=lambda rid=row[0]: open_request_review(rid)
             ).pack(side="right", padx=12, pady=10)
 
-    status_filter.configure(command=refresh_requests)
+    status_filter.configure(
+        command=lambda *_args: (page_state.update(value=1), refresh_requests())
+    )
     refresh_requests()
 
 
