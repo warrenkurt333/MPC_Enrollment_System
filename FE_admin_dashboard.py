@@ -1433,7 +1433,7 @@ def show_staff_accounts_page(staff_role):
 
 
 def show_enrollment_requests_page():
-    """Allow Admin/Registrar to review student-submitted enrollment requests."""
+    """Allow the assigned Registrar to review student-submitted enrollment requests."""
     for widget in MainContent.winfo_children():
         widget.destroy()
 
@@ -1919,9 +1919,13 @@ if not IS_ADMIN:
         ProgramChairAccountsButton
     ):
         admin_only_button.pack_forget()
+
+    # Enrollment Requests belongs in the Registrar workflow, not Admin.
+    EnrollmentButton.pack(padx=15, pady=8, fill="x")
 else:
     # Admin dashboard is focused on account management and reports.
-    # Enrollment operations remain available to the Registrar role.
+    # Enrollment Requests, previous-grade encoding, and EAF processing
+    # are Registrar-only workflows.
     for registrar_workflow_button in (
         EnrollmentButton,
         PreviousGradesQueueButton,
