@@ -1874,8 +1874,7 @@ else:
     for registrar_workflow_button in (
         EnrollmentButton,
         PreviousGradesQueueButton,
-        EAFProcessingButton,
-        EnrollmentControlButton
+        EAFProcessingButton
     ):
         registrar_workflow_button.pack_forget()
 
