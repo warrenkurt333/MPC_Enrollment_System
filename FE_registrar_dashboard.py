@@ -542,8 +542,8 @@ def build_eaf_processing_page(parent, registrar_user_id):
 
     refresh_queue()
 
-def build_enrollment_control_page(parent, registrar_user_id):
-    """Render Registrar controls for a selected academic enrollment period."""
+def build_enrollment_control_page(parent, admin_user_id):
+    """Render Admin controls for a selected academic enrollment period."""
     for child in parent.winfo_children():
         child.destroy()
     page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
@@ -674,13 +674,13 @@ def build_enrollment_control_page(parent, registrar_user_id):
         school_year = f"{start_year}-{end_year}"
         semester = semester_menu.get()
         ok, result = create_academic_period(
-            registrar_user_id, school_year, semester
+            admin_user_id, school_year, semester
         )
         if not ok:
             messagebox.showerror("Unable to Add Period", str(result), parent=page)
             return
         ok, select_result = set_enrollment_control(
-            registrar_user_id, False, result["academic_period_id"]
+            admin_user_id, False, result["academic_period_id"]
         )
         if not ok:
             messagebox.showerror(
@@ -715,7 +715,7 @@ def build_enrollment_control_page(parent, registrar_user_id):
         ):
             return
         ok, result = set_enrollment_control(
-            registrar_user_id, is_open,
+            admin_user_id, is_open,
             selected_period_id if is_open else None
         )
         if not ok:
