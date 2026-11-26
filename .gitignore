@@ -1,4 +1,2 @@
 __pycache__/
 
-# Ignore all local SQLite databases and backups
-database/*.db
