@@ -1656,8 +1656,8 @@ def show_enrollment_requests_page():
             )
             card.pack(fill="x", padx=10, pady=7)
             details = (
-                f"{row[3]} | {row[2]}\\n"
-                f"{row[4]} - {row[5]} | {row[6]}\\n"
+                f"{row[3]} | {row[2]}\n"
+                f"{row[4]} - {row[5]} | {row[6]}\n"
                 f"{row[7]} - {row[8]} | {row[9]} | Submitted: {row[10]}"
             )
             customtkinter.CTkLabel(
