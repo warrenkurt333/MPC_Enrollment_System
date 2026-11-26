@@ -1461,6 +1461,29 @@ def show_enrollment_requests_page():
     status_filter.pack(side="left")
     status_filter.set("Pending Verification")
 
+    page_state = {"value": 1}
+    page_size = 10
+    pagination = customtkinter.CTkFrame(MainContent, fg_color="transparent")
+    pagination.pack(fill="x", padx=28, pady=(0, 8))
+    page_info = customtkinter.CTkLabel(
+        pagination, text="Page 1 of 1 | 0 requests",
+        font=("Arial", 12), text_color="#666666"
+    )
+    page_info.pack(side="left")
+
+    previous_page_button = create_styled_button(
+        pagination, text="PREVIOUS", width=105, height=32,
+        fg_color="#59436F", hover_color="#402D5A",
+        command=lambda: change_request_page(-1)
+    )
+    previous_page_button.pack(side="right", padx=(6, 0))
+    next_page_button = create_styled_button(
+        pagination, text="NEXT", width=105, height=32,
+        fg_color="#59436F", hover_color="#402D5A",
+        command=lambda: change_request_page(1)
+    )
+    next_page_button.pack(side="right")
+
     request_list = customtkinter.CTkScrollableFrame(
         MainContent, fg_color="#FFFFFF", corner_radius=12
     )
