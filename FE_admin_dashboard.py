@@ -1635,7 +1635,7 @@ def show_eaf_processing_page():
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
 def show_enrollment_control_page():
-    """Display manual enrollment controls for the Registrar."""
+    """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
 
 
@@ -1805,13 +1805,14 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
-EnrollmentControlButton = create_styled_button(
-    master=Sidebar, text="Enrollment Control", font=("Arial", 13),
-    height=40, corner_radius=8, fg_color="transparent",
-    hover_color="#503B65", text_color="white",
-    command=show_enrollment_control_page
-)
-EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
+if IS_ADMIN:
+    EnrollmentControlButton = create_styled_button(
+        master=Sidebar, text="Enrollment Control", font=("Arial", 13),
+        height=40, corner_radius=8, fg_color="transparent",
+        hover_color="#503B65", text_color="white",
+        command=show_enrollment_control_page
+    )
+    EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
 
 
 
