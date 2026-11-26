@@ -517,8 +517,16 @@ def submit_student_enrollment_request(
         connection.close()
 
 
-def get_registrar_enrollment_requests(registrar_user_id, status="All"):
-    """Return only requests routed to this Registrar's assigned program and slot."""
+def get_registrar_enrollment_requests(
+    registrar_user_id, status="All", page=1, page_size=10
+):
+    """Return one database-paginated page within the caller's authorized scope."""
+    try:
+        page = max(1, int(page))
+        page_size = min(50, max(1, int(page_size)))
+    except (TypeError, ValueError):
+        return False, "Invalid page settings."
+
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -527,33 +535,86 @@ def get_registrar_enrollment_requests(registrar_user_id, status="All"):
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
-        query = """
-            SELECT er.request_id, st.student_record_id, st.student_id,
-                   u.full_name, st.program, st.year_level,
-                   er.student_type, ap.school_year, ap.semester,
-                   er.status, er.submitted_at, er.verification_notes
+
+        where_parts = []
+        params = []
+        if status and status != "All":
+            where_parts.append("er.status = ?")
+            params.append(status)
+
+        if role[0] == "Registrar":
+            cursor.execute("""
+                SELECT p.program_code, ra.slot
+                FROM registrar_assignments ra
+                JOIN programs p ON p.program_id = ra.program_id
+                WHERE ra.user_id = ?
+            """, (registrar_user_id,))
+            assignment = cursor.fetchone()
+            if not assignment:
+                return False, "Access denied. No Registrar program and slot are assigned."
+
+            program_code, assigned_slot = assignment
+            where_parts.append(
+                "UPPER(REPLACE(REPLACE(st.program, ' ', ''), char(9), '')) = ?"
+            )
+            params.append(normalize_program_code(program_code))
+
+            classification_slot = """
+                CASE
+                    WHEN LOWER(TRIM(er.student_type)) = 'irregular'
+                        THEN 'Irregular'
+                    WHEN LOWER(TRIM(er.student_type)) = 'transferee'
+                        THEN 'Transferee'
+                    WHEN LOWER(TRIM(er.student_type)) = 'regular' THEN
+                        CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
+                            WHEN '1styear' THEN '1st Year'
+                            WHEN 'firstyear' THEN '1st Year'
+                            WHEN '1year' THEN '1st Year'
+                            WHEN '2ndyear' THEN '2nd Year'
+                            WHEN 'secondyear' THEN '2nd Year'
+                            WHEN '2year' THEN '2nd Year'
+                            WHEN '3rdyear' THEN '3rd Year'
+                            WHEN 'thirdyear' THEN '3rd Year'
+                            WHEN '3year' THEN '3rd Year'
+                            WHEN '4thyear' THEN '4th Year'
+                            WHEN 'fourthyear' THEN '4th Year'
+                            WHEN '4year' THEN '4th Year'
+                            ELSE NULL
+                        END
+                    ELSE NULL
+                END
+            """
+            where_parts.append(f"({classification_slot}) = ?")
+            params.append(assigned_slot)
+
+        where_sql = (" WHERE " + " AND ".join(where_parts)) if where_parts else ""
+        from_sql = """
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
             JOIN academic_periods ap
                 ON ap.academic_period_id = er.academic_period_id
         """
-        params = []
-        if status and status != "All":
-            query += " WHERE er.status = ?"
-            params.append(status)
-        query += " ORDER BY er.submitted_at DESC, er.request_id DESC"
-        cursor.execute(query, params)
+        cursor.execute("SELECT COUNT(*) " + from_sql + where_sql, params)
+        total = cursor.fetchone()[0]
+        offset = (page - 1) * page_size
+        cursor.execute("""
+            SELECT er.request_id, st.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level,
+                   er.student_type, ap.school_year, ap.semester,
+                   er.status, er.submitted_at, er.verification_notes
+        """ + from_sql + where_sql + """
+            ORDER BY er.submitted_at DESC, er.request_id DESC
+            LIMIT ? OFFSET ?
+        """, params + [page_size, offset])
         rows = cursor.fetchall()
-        visible = []
-        for row in rows:
-            allowed, _reason = registrar_can_access_student(
-                cursor, registrar_user_id, row[1], request_id=row[0]
-            )
-            if allowed:
-                visible.append(row)
         connection.commit()
-        return True, visible
+        return True, {
+            "rows": rows,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
