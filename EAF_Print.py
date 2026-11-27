@@ -9,6 +9,7 @@ def open_eaf_print_preview(data):
     enrollment = data["enrollment"]
     subjects = data.get("subjects", [])
     fee_items = data.get("fee_items", [])
+    section_name = data.get("section_name") or "__________"
 
     def esc(value):
         return html.escape(str(value if value is not None else ""))
@@ -111,7 +112,7 @@ th {{ background:#eee; }}
 <div><b>Student ID:</b> {esc(student_id)}</div>
 <div><b>Student Name:</b> {esc(student_name)}</div>
 <div><b>Program:</b> {esc(program_name or program)}</div>
-<div><b>Year / Section:</b> {esc(year_level)} / __________</div>
+<div><b>Year / Section:</b> {esc(year_level)} / {esc(section_name)}</div>
 </div>
 <div class="section-title">Subject Assessment</div>
 <table><thead><tr>
