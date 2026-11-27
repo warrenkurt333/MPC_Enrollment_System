@@ -134,6 +134,22 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIsNone(rows[0][9])
 
+    def test_dropped_attempt_suppresses_previous_grade_fallback(self):
+        self.connection.executescript("""
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 academic_period_id, created_at, status)
+            VALUES (1001, 10, 101, 1, '2026-01-10 09:00:00', 'DROP');
+            INSERT INTO enrollment_requests VALUES (3001, 10, 'Grades Released');
+            INSERT INTO enrollment_request_subjects VALUES
+                (4001, 3001, 1, 'CPE101', '2.50');
+        """)
+        self.connection.commit()
+
+        rows = get_student_curriculum_grades(100, 'BSCpE')
+
+        self.assertIsNone(rows[0][9])
+
     def test_dropped_attempt_does_not_hide_a_separate_valid_attempt(self):
         self.connection.executescript("""
             INSERT INTO student_subjects
