@@ -5,6 +5,7 @@ import secrets
 from getpass import getpass
 
 from DB_login import connect_db
+from BE_Login import validate_password_strength
 
 
 def hash_password(password):
@@ -45,8 +46,9 @@ def create_default_admin():
             print("All fields are required!")
             return
 
-        if len(password) < 8:
-            print("Password must be at least 8 characters!")
+        password_ok, password_message = validate_password_strength(password)
+        if not password_ok:
+            print(password_message)
             return
 
         if password != confirm_password:
