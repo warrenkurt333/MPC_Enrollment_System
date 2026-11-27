@@ -40,15 +40,6 @@ def build_admin_curriculum_page(parent, admin_user_id):
     if not success:
         messagebox.showerror("Access Denied", str(programs))
         return
-    if not programs:
-        customtkinter.CTkLabel(
-            parent,
-            text="No programs are currently registered.",
-            font=("Arial", 14),
-            text_color="#755F18"
-        ).pack(padx=30, pady=25)
-        return
-
     program_lookup = {
         f"{row[1]} — {row[2]}": row[1]
         for row in programs
@@ -65,10 +56,12 @@ def build_admin_curriculum_page(parent, admin_user_id):
     program_menu.pack(side="left", padx=(0, 10), pady=(0, 4))
 
     def refresh_program_menu(select_code=None):
+        nonlocal programs
         ok, updated_programs = get_admin_programs(admin_user_id)
         if not ok:
             messagebox.showerror("Unable to Load Programs", str(updated_programs), parent=parent.winfo_toplevel())
             return
+        programs = updated_programs
         program_lookup.clear()
         program_lookup.update({f"{row[1]} — {row[2]}": row[1] for row in updated_programs})
         labels = list(program_lookup)
