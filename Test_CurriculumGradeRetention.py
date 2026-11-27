@@ -606,6 +606,17 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
             "prerequisite": "MATH100",
         }]
 
+    def test_bulk_assignment_rejects_more_than_ten_students(self):
+        ok, message = self.assign(
+            7, 3, "1st Year", list(range(10, 21)), [101], ""
+        )
+        self.assertFalse(ok)
+        self.assertIn("limited to 10 students", message)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            0,
+        )
+
     def test_full_assignment_without_warnings_needs_no_reason(self):
         ok, result = self._assign()
         self.assertTrue(ok, result)
