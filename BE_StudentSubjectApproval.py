@@ -141,6 +141,8 @@ def send_enrollment_for_student_approval(chair_user_id, enrollment_id):
         section = cursor.fetchone()
         section_id = section[0] if section else None
         section_name = section[1] if section else "Not Assigned"
+        if section_id is None:
+            return False, "Assign the student to a section before sending enrollment for approval."
 
         cursor.execute("""
             SELECT ss.student_subject_id, ss.curriculum_subject_id,
