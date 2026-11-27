@@ -266,6 +266,23 @@ def get_eaf_details(user_id, enrollment_id):
         """, (enrollment_id, enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
 
+        cursor.execute("""
+            SELECT section_name FROM enrollment_subject_approvals
+            WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        section_row = cursor.fetchone()
+        section_name = section_row[0] if section_row else None
+        if not section_name:
+            cursor.execute("""
+                SELECT ps.section_name
+                FROM student_section_assignments asa
+                JOIN program_sections ps ON ps.section_id = asa.section_id
+                WHERE asa.student_record_id = ? AND asa.academic_period_id = ?
+                LIMIT 1
+            """, (enrollment[1], enrollment[15]))
+            section_row = cursor.fetchone()
+            section_name = section_row[0] if section_row else "Not Assigned"
+
         items = []
         if enrollment[10]:
             cursor.execute("""
@@ -284,6 +301,7 @@ def get_eaf_details(user_id, enrollment_id):
         return True, {
             "enrollment": enrollment[:15],
             "subjects": subjects,
+            "section_name": section_name,
             "fee_items": items,
             "total_assessment": total.quantize(Decimal("0.01")),
             "eaf_number": (
@@ -603,6 +621,24 @@ def get_student_released_eaf(user_id, enrollment_id=None):
         """, (enrollment_id, student[0], enrollment_id))
         subjects = cursor.fetchall()
         cursor.execute("""
+            SELECT section_name FROM enrollment_subject_approvals
+            WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        section_row = cursor.fetchone()
+        section_name = section_row[0] if section_row else None
+        if not section_name:
+            cursor.execute("""
+                SELECT ps.section_name
+                FROM student_section_assignments asa
+                JOIN program_sections ps ON ps.section_id = asa.section_id
+                WHERE asa.student_record_id = ? AND asa.academic_period_id = (
+                    SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
+                )
+                LIMIT 1
+            """, (student[0], enrollment_id))
+            section_row = cursor.fetchone()
+            section_name = section_row[0] if section_row else "Not Assigned"
+        cursor.execute("""
             SELECT fee_category, description, amount
             FROM enrollment_assessment_items
             WHERE assessment_id = (SELECT assessment_id FROM enrollment_assessments
@@ -615,6 +651,7 @@ def get_student_released_eaf(user_id, enrollment_id=None):
             "enrollment": enrollment_data,
             "eaf_number": f"MPC-EAF-{enrollment_data[9]:06d}",
             "subjects": subjects,
+            "section_name": section_name,
             "fee_items": items,
         }
     except sqlite3.Error as error:
