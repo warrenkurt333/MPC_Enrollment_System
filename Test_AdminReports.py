@@ -27,6 +27,11 @@ class AdminReportsTests(unittest.TestCase):
                 program TEXT NOT NULL,
                 year_level TEXT NOT NULL
             );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL,
+                program_name TEXT NOT NULL
+            );
             CREATE TABLE academic_periods (
                 academic_period_id INTEGER PRIMARY KEY,
                 school_year TEXT NOT NULL,
@@ -44,6 +49,9 @@ class AdminReportsTests(unittest.TestCase):
                 (1, 'Admin User', 'admin@example.com', 'Admin'),
                 (2, 'Student User', 'student@example.com', 'Student'),
                 (3, 'Registrar User', 'registrar@example.com', 'Registrar');
+            INSERT INTO programs VALUES
+                (1, 'BSCpE', 'Computer Engineering'),
+                (2, 'BSECE', 'Electronics Engineering');
             INSERT INTO students VALUES
                 (10, 2, 'S-001', 'BSCpE', '1st Year');
             INSERT INTO academic_periods VALUES
