@@ -69,7 +69,18 @@ def get_dashboard_counts(user_id=None):
         if role == "Admin":
             cursor.execute("SELECT COUNT(*) FROM students")
             total_students = cursor.fetchone()[0]
-            cursor.execute("SELECT COUNT(DISTINCT program) FROM students")
+            cursor.execute("""
+                SELECT COUNT(DISTINCT
+                    CASE UPPER(REPLACE(TRIM(program), ' ', ''))
+                        WHEN 'CPE' THEN 'BSCPE'
+                        WHEN 'BSCPE' THEN 'BSCPE'
+                        WHEN 'ECE' THEN 'BSECE'
+                        WHEN 'BSECE' THEN 'BSECE'
+                        ELSE UPPER(TRIM(program))
+                    END
+                )
+                FROM students
+            """)
             total_programs = cursor.fetchone()[0]
             cursor.execute("""
                 SELECT LOWER(TRIM(year_level)), COUNT(*)
