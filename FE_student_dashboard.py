@@ -959,13 +959,27 @@ def show_enrollment_page():
         EnrollmentFrame, text="Student Classification",
         font=("Arial", 14, "bold"), text_color="#352447"
     ).pack(anchor="w", pady=(0, 5))
+    allowed_types = list(context.get(
+        "allowed_student_types", ("Regular", "Irregular", "Transferee")
+    ))
+    initial_type = context.get("required_student_type") or allowed_types[0]
     type_menu = customtkinter.CTkOptionMenu(
         EnrollmentFrame,
-        values=["Regular", "Irregular", "Transferee"],
+        values=allowed_types,
         width=240, height=38,
         fg_color="#352447", button_color="#59436F"
     )
+    type_menu.set(initial_type)
     type_menu.pack(anchor="w", pady=(0, 12))
+    if len(allowed_types) == 1:
+        customtkinter.CTkLabel(
+            EnrollmentFrame,
+            text=(
+                "Classification is automatically set based on your "
+                "previous enrolled academic period."
+            ),
+            font=("Arial", 12), text_color="#777777"
+        ).pack(anchor="w", pady=(0, 8))
 
     if previous_period:
         previous_label = (
@@ -973,6 +987,11 @@ def show_enrollment_page():
         )
     else:
         previous_label = "No previous academic period is recorded."
+    if context.get("required_student_type") == "Irregular":
+        previous_label += (
+            "\nYour previous Transferee enrollment is now recorded. "
+            "You are classified as Irregular for this enrollment."
+        )
     customtkinter.CTkLabel(
         EnrollmentFrame, text=previous_label,
         font=("Arial", 13), text_color="#777777"
