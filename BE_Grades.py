@@ -635,7 +635,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
         cursor.execute("""
-            SELECT ss.student_subject_id, g.final_grade, g.is_released
+            SELECT ss.student_subject_id, g.final_grade, g.is_released, ss.status
             FROM student_subjects ss LEFT JOIN grades g
             ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
@@ -643,17 +643,23 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
         rows = cursor.fetchall()
         if not rows:
             return False, "No assigned subjects found."
-        values = {str(k): str(v).strip().upper() for k, v in (grade_map or {}).items()}
-        if set(values) != {str(row[0]) for row in rows}:
-            return False, "A grade is required for every assigned subject."
-        for sid, old_grade, released in rows:
+        active_rows = [row for row in rows if str(row[3] or "").strip().upper() != "DROP"]
+        dropped_ids = {str(row[0]) for row in rows if str(row[3] or "").strip().upper() == "DROP"}
+        values = {str(k): str(v or "").strip().upper() for k, v in (grade_map or {}).items()}
+        if set(values) - {str(row[0]) for row in rows}:
+            return False, "The submitted grade list contains an unknown subject."
+        if any(values.get(sid, "") for sid in dropped_ids):
+            return False, "DROP subjects must remain blank and cannot receive grades."
+        if any(not values.get(str(row[0])) for row in active_rows):
+            return False, "A grade is required for every non-DROP assigned subject."
+        for sid, old_grade, released, _status in active_rows:
             value = values[str(sid)]
             if value not in APPROVED_GRADES:
                 return False, "One or more grades are invalid or missing."
             if released and str(old_grade).strip().upper() != value:
                 return False, "Released grades must be corrected individually with an audit reason."
         count = 0
-        for sid, old_grade, released in rows:
+        for sid, old_grade, released, _status in active_rows:
             if released:
                 continue
             value = values[str(sid)]
@@ -710,7 +716,7 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
         cursor.execute("""
-            SELECT ss.student_subject_id, g.final_grade
+            SELECT ss.student_subject_id, g.final_grade, ss.status
             FROM student_subjects ss LEFT JOIN grades g
             ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
@@ -718,14 +724,18 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
         rows = cursor.fetchall()
         if not rows:
             return False, "No assigned subjects found."
-        missing = [row[0] for row in rows if not row[1]]
+        active_rows = [row for row in rows if str(row[2] or "").strip().upper() != "DROP"]
+        if not active_rows:
+            return False, "All assigned subjects are marked as DROP; there are no grades to release."
+        missing = [row[0] for row in active_rows if not row[1]]
         if missing:
-            return False, f"{len(missing)} assigned subject(s) have no saved grade."
+            return False, f"{len(missing)} non-DROP assigned subject(s) have no saved grade."
         cursor.execute("""
             UPDATE grades SET is_released = 1
             WHERE is_released = 0 AND student_subject_id IN (
                 SELECT student_subject_id FROM student_subjects
                 WHERE student_record_id = ? AND academic_period_id = ?
+                  AND UPPER(TRIM(COALESCE(status, ''))) <> 'DROP'
             )
         """, (student_record_id, academic_period_id))
         count = cursor.rowcount
