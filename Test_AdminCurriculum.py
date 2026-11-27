@@ -12,7 +12,8 @@ from BE_AdminCurriculum import (
 
 class AdminCurriculumTests(unittest.TestCase):
     def setUp(self):
-        self.connection = sqlite3.connect(":memory:")
+        self.db_uri = f"file:TestAdminCurriculumpy_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.executescript("""
             CREATE TABLE users (
@@ -63,7 +64,12 @@ class AdminCurriculumTests(unittest.TestCase):
                 1, 1, 1, '1st Year', 'First Semester', NULL, NULL, 1
             );
         """)
-        patcher = patch("BE_AdminCurriculum.connect_db", return_value=self.connection)
+        def open_test_connection():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        patcher = patch("BE_AdminCurriculum.connect_db", side_effect=open_test_connection)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -139,6 +145,7 @@ class AdminCurriculumTests(unittest.TestCase):
                 student_subject_id, student_record_id, curriculum_subject_id
             ) VALUES (1, 100, 1)
         """)
+        self.connection.commit()
         ok, message = delete_admin_curriculum_subject(1, 1)
         self.assertFalse(ok)
         self.assertIn("linked to student enrollment records", message)
