@@ -26,10 +26,16 @@ def _admin_authorized(cursor, admin_user_id):
 def _validate_subject_fields(
     subject_code, subject_title, units, year_level, semester, display_order
 ):
-    subject_code = (subject_code or "").strip().upper()
-    subject_title = (subject_title or "").strip()
+    if not isinstance(subject_code, str) or not isinstance(subject_title, str):
+        return False, "Subject code and title must be text.", None
+
+    subject_code = subject_code.strip().upper()
+    subject_title = subject_title.strip()
     if not subject_code or not subject_title:
         return False, "Subject code and title are required.", None
+
+    if isinstance(units, bool) or isinstance(display_order, bool):
+        return False, "Units and display order must be whole numbers.", None
 
     try:
         units = int(units)
@@ -41,6 +47,10 @@ def _validate_subject_fields(
         return False, "Units must be greater than zero.", None
     if display_order < 1:
         return False, "Display order must be at least 1.", None
+    if prerequisite is not None and not isinstance(prerequisite, str):
+        return False, "Prerequisite must be text.", None
+    if corequisite is not None and not isinstance(corequisite, str):
+        return False, "Corequisite must be text.", None
     if year_level not in YEAR_LEVELS:
         return False, "Select a valid curriculum year level.", None
     if semester not in SEMESTERS:
