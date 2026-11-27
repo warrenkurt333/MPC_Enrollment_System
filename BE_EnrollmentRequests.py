@@ -908,8 +908,8 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[1] not in ("Pending Grades", "Previous Grades Encoded"):
-            return False, "This request is not ready for previous-grade encoding."
+        if not request or request[1] != "Pending Grades":
+            return False, "Only requests in Pending Grades can be updated."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[0], request_id=request_id
         )
