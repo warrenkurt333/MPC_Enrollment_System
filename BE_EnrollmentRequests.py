@@ -90,6 +90,44 @@ def _ensure_request_tables(cursor):
         WHERE status = 'Verified'
     """)
 
+    # Preserve each rejected/correction revision before a student resubmits.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_revision_history (
+            revision_history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            revision_number INTEGER NOT NULL,
+            student_type TEXT NOT NULL,
+            status TEXT NOT NULL,
+            submitted_at TEXT,
+            verified_by INTEGER,
+            verified_at TEXT,
+            verification_notes TEXT,
+            archived_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(request_id, revision_number),
+            FOREIGN KEY (request_id)
+                REFERENCES enrollment_requests(request_id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_revision_subjects (
+            revision_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            revision_history_id INTEGER NOT NULL,
+            source_request_subject_id INTEGER,
+            previous_student_subject_id INTEGER,
+            subject_code TEXT NOT NULL,
+            subject_title TEXT NOT NULL,
+            student_reported_instructor TEXT,
+            previous_grade TEXT,
+            grade_encoded_by INTEGER,
+            grade_encoded_at TEXT,
+            previous_grade_released INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY (revision_history_id)
+                REFERENCES enrollment_request_revision_history(
+                    revision_history_id
+                ) ON DELETE CASCADE
+        )
+    """)
+
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_enrollment_requests_period_status
         ON enrollment_requests(academic_period_id, status)
@@ -358,6 +396,49 @@ def get_student_enrollment_context(user_id):
         connection.close()
 
 
+def _archive_enrollment_request_revision(cursor, request_id):
+    """Snapshot the current request and its subjects before a resubmission."""
+    cursor.execute("""
+        SELECT student_type, status, submitted_at, verified_by,
+               verified_at, verification_notes
+        FROM enrollment_requests
+        WHERE request_id = ?
+    """, (request_id,))
+    request = cursor.fetchone()
+    if not request:
+        raise ValueError("Enrollment request to archive was not found.")
+
+    cursor.execute("""
+        SELECT COALESCE(MAX(revision_number), 0) + 1
+        FROM enrollment_request_revision_history
+        WHERE request_id = ?
+    """, (request_id,))
+    revision_number = cursor.fetchone()[0]
+    cursor.execute("""
+        INSERT INTO enrollment_request_revision_history
+            (request_id, revision_number, student_type, status,
+             submitted_at, verified_by, verified_at, verification_notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (request_id, revision_number, *request))
+    history_id = cursor.lastrowid
+
+    cursor.execute("""
+        INSERT INTO enrollment_request_revision_subjects
+            (revision_history_id, source_request_subject_id,
+             previous_student_subject_id, subject_code, subject_title,
+             student_reported_instructor, previous_grade, grade_encoded_by,
+             grade_encoded_at, previous_grade_released)
+        SELECT ?, request_subject_id, previous_student_subject_id,
+               subject_code, subject_title, student_reported_instructor,
+               previous_grade, grade_encoded_by, grade_encoded_at,
+               previous_grade_released
+        FROM enrollment_request_subjects
+        WHERE request_id = ?
+        ORDER BY request_subject_id
+    """, (history_id, request_id))
+    return history_id
+
+
 def submit_student_enrollment_request(
     user_id, student_type, subject_entries
 ):
@@ -482,6 +563,9 @@ def submit_student_enrollment_request(
 
         if existing:
             request_id = existing[0]
+            # Keep the previous decision, Registrar feedback, and submitted
+            # subject/grade details before replacing the active revision.
+            _archive_enrollment_request_revision(cursor, request_id)
             cursor.execute("""
                 UPDATE enrollment_requests
                 SET student_type = ?, status = 'Pending Verification',
