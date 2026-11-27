@@ -13,6 +13,7 @@ from BE_Curriculum import get_student_curriculum_grades
 from UI_Styles import create_styled_button
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
+from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
 
 
 if len(sys.argv) < 2:
@@ -512,12 +513,18 @@ CurriculumSubtitle.pack(
 # Printable Curriculum Checklist Button
 PrintCurriculumButton = create_styled_button(
     master=CurriculumFrame,
-    text="Print Curriculum Checklist",
+    text="Save Curriculum Checklist as PDF",
     height=36,
     fg_color="#352447",
     hover_color="#49365F",
     text_color="#FFFFFF",
-    command=lambda: open_printable_curriculum_window()
+    command=lambda: export_curriculum_checklist_pdf(
+        get_student_curriculum_grades(user_id, program),
+        full_name,
+        student_id,
+        program,
+        studentDashboard
+    )
 )
 
 PrintCurriculumButton.pack(
