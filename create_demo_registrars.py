@@ -152,11 +152,14 @@ def main():
             con.rollback()
             raise
 
-        staff_after = con.execute("""
-            SELECT user_id, full_name, email, password, role,
-                   must_change_password, security_question, security_answer_hash
-            FROM users WHERE role <> 'Student' ORDER BY user_id
-        """).fetchall()
+        staff_after = [
+            con.execute("""
+                SELECT user_id, full_name, email, password, role,
+                       must_change_password, security_question, security_answer_hash
+                FROM users WHERE user_id = ?
+            """, (row[0],)).fetchone()
+            for row in staff_before
+        ]
         demo_users = con.execute(
             "SELECT COUNT(*) FROM users WHERE role = 'Registrar' AND email LIKE 'registrar.%@mpes.test'"
         ).fetchone()[0]
