@@ -158,7 +158,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
             1 for item in subjects
             if grade_values.get(item[0]) in APPROVED_PREVIOUS_GRADES
         )
-        if not supplied_count:
+        if subjects and not supplied_count:
             messagebox.showwarning(
                 "No Grades Entered",
                 "Select at least one available grade. Leave grades that are still to follow blank.",
