@@ -897,7 +897,7 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         connection.close()
 
 def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
-    """Save every previous-subject grade as unreleased in one transaction."""
+    """Save available previous grades and keep missing subjects pending."""
     values = {
         str(key): str(value or "").strip().upper()
         for key, value in (grade_map or {}).items()
