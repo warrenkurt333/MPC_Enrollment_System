@@ -248,7 +248,6 @@ def update_enrollment_record(
     import json
     from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
     from BE_ProgramChairBulk import _corequisite_warnings, _ensure_assignment_audit_table
-    from BE_Grades import _is_passing_grade
 
     try:
         selected_ids = [int(value) for value in (selected_curriculum_subject_ids or [])]
@@ -481,7 +480,8 @@ def update_enrollment_record(
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 student_record_id, period_id, old_section_id, old_section_name,
-                section_id, new_section[0] if new_section else "Not Assigned",
+                section_id if section_id is not None else 0,
+                new_section[0] if new_section else "Not Assigned",
                 chair_user_id, reason or None
             ))
 
