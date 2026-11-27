@@ -50,9 +50,9 @@ def main():
             ))
 
     print(f"TARGET DATABASE: {db_path}")
-    print(f"DEMO REGISTRAR ACCOUNTS: {len(plans)}")
+    print(f"PLANNED DEMO REGISTRAR ACCOUNTS: {len(plans)}")
     print("Existing accounts and staff assignments will not be overwritten.")
-    if input("Type CREATE-12-DEMO-REGISTRARS to continue: ").strip() != "CREATE-12-DEMO-REGISTRARS":
+    if input("Type CREATE-DEMO-REGISTRARS to continue: ").strip() != "CREATE-DEMO-REGISTRARS":
         print("Cancelled. No changes made.")
         return
 
@@ -91,6 +91,8 @@ def main():
 
         prepared = []
         already_complete = 0
+        preserved_assignments = []
+        active_plans = []
         for program, slot, email, full_name in plans:
             user = con.execute(
                 "SELECT user_id, role FROM users WHERE email = ?", (email,)
@@ -104,8 +106,18 @@ def main():
                 (program_ids[program], slot),
             ).fetchone()
             if occupied and occupied[0] != user_id:
-                raise RuntimeError(f"{program} / {slot} is assigned to another Registrar.")
+                assigned = con.execute(
+                    "SELECT full_name, email, role FROM users WHERE user_id = ?",
+                    (occupied[0],),
+                ).fetchone()
+                if not assigned or assigned[2] != "Registrar":
+                    raise RuntimeError(
+                        f"{program} / {slot} is occupied by a non-Registrar account."
+                    )
+                preserved_assignments.append((program, slot, assigned[0], assigned[1]))
+                continue
 
+            active_plans.append((program, slot, email, full_name))
             existing = None
             if user_id is not None:
                 existing = con.execute(
@@ -156,20 +168,35 @@ def main():
 
         if staff_after != staff_before:
             raise RuntimeError("Existing staff/Admin verification failed.")
-        if demo_users != 12 or demo_assignments != 12:
-            raise RuntimeError("Expected 12 demo Registrar accounts and assignments.")
+        expected_demo_count = len(active_plans)
+        if demo_users != expected_demo_count or demo_assignments != expected_demo_count:
+            raise RuntimeError(
+                f"Expected {expected_demo_count} demo Registrar accounts and assignments."
+            )
+        total_target_assignments = 0
+        for program, slot, _, _ in plans:
+            total_target_assignments += con.execute(
+                "SELECT COUNT(*) FROM registrar_assignments WHERE program_id = ? AND slot = ?",
+                (program_ids[program], slot),
+            ).fetchone()[0]
+        if total_target_assignments != len(plans):
+            raise RuntimeError("Not all target Registrar slots are assigned exactly once.")
 
         print("\nREGISTRAR DEMO SETUP SUCCESSFUL")
         print(f"New accounts created: {users_added}")
         print(f"New assignments created: {assignments_added}")
         print(f"Already-complete accounts: {already_complete}")
-        print(f"Demo Registrar accounts verified: {demo_users}")
-        print(f"Demo Registrar assignments verified: {demo_assignments}")
+        print(f"New demo Registrar accounts verified: {demo_users}")
+        print(f"New demo Registrar assignments verified: {demo_assignments}")
+        print(f"Existing Registrar assignments preserved: {len(preserved_assignments)}")
+        for program, slot, name, email in preserved_assignments:
+            print(f"  PRESERVED: {program} / {slot} -> {name} ({email})")
+        print(f"All target Registrar slots assigned: {total_target_assignments}/{len(plans)}")
         print(f"Existing Admin/staff records preserved: {len(staff_after)} verified")
         print(f"Backup retained at: {backup}")
         print(f"Temporary password: {PASSWORD}")
         print("Demo Registrar emails:")
-        for _, _, email, _ in plans:
+        for _, _, email, _ in active_plans:
             print(f"  {email}")
     finally:
         con.close()
