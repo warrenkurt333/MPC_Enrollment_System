@@ -314,7 +314,7 @@ def get_student_curriculum_grades(user_id, program_code):
                           AND ss.curriculum_subject_id = cs.curriculum_subject_id
                           AND g.is_released = 1
                         ORDER BY
-                            ss.created_at DESC,
+                            ss.created_at ASC,
                             ss.student_subject_id DESC
                         LIMIT 1
                     ),
