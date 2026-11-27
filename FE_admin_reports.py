@@ -40,7 +40,7 @@ def build_admin_reports_page(parent, admin_user_id):
 
     for label, value, color in (
         ("TOTAL STUDENTS", data["total_students"], "#EAE3F2"),
-        ("ACTIVE PROGRAMS", data["total_programs"], "#F7EDC8"),
+        ("TOTAL PROGRAMS", data["total_programs"], "#F7EDC8"),
     ):
         card = customtkinter.CTkFrame(
             cards,
