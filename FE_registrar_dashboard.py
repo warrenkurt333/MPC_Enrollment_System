@@ -55,6 +55,11 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
         font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
+    create_styled_button(
+        page, text="MANAGE SUBJECT DROP", width=210, height=36,
+        fg_color="#A33A3A", hover_color="#812D2D", text_color=WHITE,
+        command=lambda: build_subject_status_page(parent, registrar_user_id)
+    ).pack(anchor="e", padx=24, pady=(0, 10))
 
     columns = ctk.CTkFrame(page, fg_color="transparent")
     columns.pack(fill="both", expand=True, padx=18, pady=(0, 18))
@@ -271,14 +276,19 @@ if __name__ == "__main__":
 
 
 def build_subject_status_page(parent, registrar_user_id):
-    """Allow authorized Registrar/Admin users to mark an assigned subject as DROP."""
+    """Registrar-only subject DROP workflow, opened from Previous Grades Queue."""
     for child in parent.winfo_children():
         child.destroy()
 
     page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
     page.pack(fill="both", expand=True)
+    create_styled_button(
+        page, text="← BACK TO PREVIOUS GRADES QUEUE", width=250, height=36,
+        fg_color=PURPLE, hover_color="#59436F", text_color=WHITE,
+        command=lambda: build_previous_grade_queue_page(parent, registrar_user_id)
+    ).pack(anchor="w", padx=24, pady=(16, 0))
     ctk.CTkLabel(
-        page, text="SUBJECT STATUS MANAGEMENT",
+        page, text="SUBJECT DROP MANAGEMENT",
         font=("Arial", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
