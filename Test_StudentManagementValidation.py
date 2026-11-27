@@ -1,0 +1,159 @@
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from BE_Student import delete_student, update_student
+
+
+class StudentEditValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:student_edit_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                full_name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                role TEXT NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER UNIQUE NOT NULL,
+                program TEXT NOT NULL,
+                year_level TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            );
+            INSERT INTO users(user_id, full_name, email, role)
+            VALUES
+                (1, 'Student One', 'one@example.com', 'Student'),
+                (2, 'Student Two', 'two@example.com', 'Student'),
+                (3, 'Staff Member', 'staff@example.com', 'Registrar');
+            INSERT INTO students(student_record_id, user_id, program, year_level)
+            VALUES
+                (10, 1, 'BSCpE', '1st Year'),
+                (20, 2, 'BSECE', '2nd Year');
+        """)
+        def open_test_connection():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        patcher = patch("BE_Student.connect_db", side_effect=open_test_connection)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_updates_and_normalizes_valid_student_details(self):
+        success, message = update_student(
+            1, "  Updated Student  ", "UPDATED@example.com",
+            "CPE", "transferee"
+        )
+        self.assertTrue(success, message)
+        row = self.connection.execute("""
+            SELECT u.full_name, u.email, s.program, s.year_level
+            FROM users u JOIN students s ON s.user_id = u.user_id
+            WHERE u.user_id = 1
+        """).fetchone()
+        self.assertEqual(
+            row,
+            ("Updated Student", "updated@example.com", "BSCpE", "Transferee")
+        )
+
+    def test_accepts_ece_alias_and_all_supported_classifications(self):
+        for year_level in (
+            "1st Year", "2nd Year", "3rd Year", "4th Year",
+            "Irregular", "Transferee"
+        ):
+            success, message = update_student(
+                1, "Student One", "one@example.com", "ECE", year_level
+            )
+            self.assertTrue(success, message)
+        row = self.connection.execute(
+            "SELECT program, year_level FROM students WHERE user_id = 1"
+        ).fetchone()
+        self.assertEqual(row, ("BSECE", "Transferee"))
+
+    def test_rejects_invalid_program(self):
+        success, message = update_student(
+            1, "Student One", "one@example.com", "BSED", "1st Year"
+        )
+        self.assertFalse(success)
+        self.assertIn("Only BSCpE and BSECE", message)
+
+    def test_rejects_invalid_year_level(self):
+        success, message = update_student(
+            1, "Student One", "one@example.com", "BSCpE", "5th Year"
+        )
+        self.assertFalse(success)
+        self.assertIn("valid year level", message)
+
+    def test_rejects_blank_name_and_invalid_email(self):
+        success, _ = update_student(
+            1, "   ", "one@example.com", "BSCpE", "1st Year"
+        )
+        self.assertFalse(success)
+        success, message = update_student(
+            1, "Student One", "not-an-email", "BSCpE", "1st Year"
+        )
+        self.assertFalse(success)
+        self.assertIn("valid email", message)
+
+    def test_duplicate_email_rolls_back_both_updates(self):
+        success, message = update_student(
+            1, "Changed Name", "two@example.com", "BSECE", "4th Year"
+        )
+        self.assertFalse(success)
+        self.assertIn("Email already exists", message)
+        row = self.connection.execute("""
+            SELECT u.full_name, u.email, s.program, s.year_level
+            FROM users u JOIN students s ON s.user_id = u.user_id
+            WHERE u.user_id = 1
+        """).fetchone()
+        self.assertEqual(row, ("Student One", "one@example.com", "BSCpE", "1st Year"))
+
+    def test_cannot_update_non_student_account(self):
+        success, message = update_student(
+            3, "Changed Staff", "staff@example.com", "BSCpE", "1st Year"
+        )
+        self.assertFalse(success)
+        self.assertEqual(message, "Student account not found.")
+
+    def test_blocks_deletion_when_student_has_enrollment_history(self):
+        self.connection.execute("""
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 10)"
+        )
+        self.connection.commit()
+        success, message = delete_student(1)
+        self.assertFalse(success)
+        self.assertIn("Deletion is blocked", message)
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT user_id FROM users WHERE user_id = 1"
+            ).fetchone()
+        )
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT student_record_id FROM students WHERE user_id = 1"
+            ).fetchone()
+        )
+
+    def test_allows_deletion_when_student_has_no_academic_history(self):
+        success, message = delete_student(1)
+        self.assertTrue(success, message)
+        self.assertIsNone(
+            self.connection.execute(
+                "SELECT user_id FROM users WHERE user_id = 1"
+            ).fetchone()
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

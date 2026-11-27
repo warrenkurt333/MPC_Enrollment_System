@@ -44,6 +44,8 @@ from BE_UserManagement import (
     delete_staff_account
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
+from FE_admin_curriculum import build_admin_curriculum_page
+from FE_admin_reports import build_admin_reports_page
 
 from tkinter import messagebox
 from DB_login import connect_db
@@ -298,7 +300,8 @@ def show_dashboard_page():
         "2nd year",
         "3rd year",
         "4th year",
-        "irregular"
+        "irregular",
+        "transferee"
     ]
         
     for year in year_levels:
@@ -839,17 +842,19 @@ def show_students_page():
             text_color="#352447"
         ).pack()
 
-        EditProgram = customtkinter.CTkEntry(
+        EditProgram = customtkinter.CTkOptionMenu(
             EditScrollFrame,
+            values=["BSCpE", "BSECE"],
             width=300
         )
         EditProgram.pack(pady=5)
-        EditProgram.insert(0, student[4])
+        stored_program = str(student[4]).strip().upper().replace(" ", "")
+        EditProgram.set("BSECE" if stored_program in ("ECE", "BSECE") else "BSCpE")
 
-        # Year Level
+        # Year Level / Classification
         customtkinter.CTkLabel(
             EditScrollFrame,
-            text="Year Level",
+            text="Year Level / Classification",
             text_color="#352447"
         ).pack()
 
@@ -860,11 +865,26 @@ def show_students_page():
                 "2nd Year",
                 "3rd Year",
                 "4th Year",
-                "Irregular"
-            ]
+                "Irregular",
+                "Transferee"
+            ],
+            width=300
         )
         EditYearLevel.pack(pady=5)
-        EditYearLevel.set(student[5])   
+        stored_year = str(student[5]).strip().lower()
+        year_aliases = {
+            "1st year": "1st Year",
+            "first year": "1st Year",
+            "2nd year": "2nd Year",
+            "second year": "2nd Year",
+            "3rd year": "3rd Year",
+            "third year": "3rd Year",
+            "4th year": "4th Year",
+            "fourth year": "4th Year",
+            "irregular": "Irregular",
+            "transferee": "Transferee"
+        }
+        EditYearLevel.set(year_aliases.get(stored_year, "1st Year"))   
 
         def save_changes():
 
@@ -1693,6 +1713,22 @@ def show_enrollment_control_page():
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
 
 
+def show_curriculum_management_page():
+    """Display Admin-only curriculum management."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can manage the curriculum.")
+        return
+    build_admin_curriculum_page(MainContent, MANAGEMENT_USER_ID)
+
+
+def show_reports_page():
+    """Display Admin-only enrollment and student reports."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can view reports.")
+        return
+    build_admin_reports_page(MainContent, MANAGEMENT_USER_ID)
+
+
 
 # Navigation Buttons
 
@@ -1780,7 +1816,8 @@ ReportsButton = create_styled_button(
     corner_radius=8,
     fg_color="transparent",
     hover_color="#503B65",
-    text_color="white"
+    text_color="white",
+    command=show_reports_page
 )
 
 ReportsButton.pack(
@@ -1833,6 +1870,19 @@ ProgramChairAccountsButton = create_styled_button(
     command=lambda: show_staff_accounts_page("Program Chair")
 )
 ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
+
+CurriculumManagementButton = create_styled_button(
+    master=Sidebar,
+    text="Curriculum Management",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_curriculum_management_page
+)
+CurriculumManagementButton.pack(padx=15, pady=8, fill="x")
 
 PreviousGradesQueueButton = create_styled_button(
     master=Sidebar,
@@ -1919,7 +1969,8 @@ if not IS_ADMIN:
         ReportsButton,
         PasswordResetButton,
         RegistrarAccountsButton,
-        ProgramChairAccountsButton
+        ProgramChairAccountsButton,
+        CurriculumManagementButton
     ):
         admin_only_button.pack_forget()
 

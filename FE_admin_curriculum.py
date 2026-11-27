@@ -1,0 +1,360 @@
+import customtkinter
+from tkinter import messagebox
+
+from UI_Styles import create_styled_button
+from BE_Curriculum import normalize_curriculum_year_level
+from BE_AdminCurriculum import (
+    YEAR_LEVELS,
+    SEMESTERS,
+    add_admin_curriculum_subject,
+    delete_admin_curriculum_subject,
+    get_admin_curriculum_subjects,
+    get_admin_programs,
+    update_admin_curriculum_subject,
+)
+
+
+def build_admin_curriculum_page(parent, admin_user_id):
+    """Render the Admin-only curriculum editor inside the dashboard content area."""
+    for widget in parent.winfo_children():
+        widget.destroy()
+
+    customtkinter.CTkLabel(
+        parent,
+        text="Curriculum Management",
+        font=("Arial", 27, "bold"),
+        text_color="#402D5A"
+    ).pack(anchor="w", padx=30, pady=(26, 6))
+
+    customtkinter.CTkLabel(
+        parent,
+        text="Manage curriculum subjects, units, year levels, terms, prerequisites, and ordering.",
+        font=("Arial", 13),
+        text_color="gray"
+    ).pack(anchor="w", padx=30, pady=(0, 16))
+
+    success, programs = get_admin_programs(admin_user_id)
+    if not success:
+        messagebox.showerror("Access Denied", str(programs))
+        return
+    if not programs:
+        customtkinter.CTkLabel(
+            parent,
+            text="No programs are currently registered.",
+            font=("Arial", 14),
+            text_color="#755F18"
+        ).pack(padx=30, pady=25)
+        return
+
+    program_lookup = {
+        f"{row[1]} — {row[2]}": row[1]
+        for row in programs
+    }
+    program_menu = customtkinter.CTkOptionMenu(
+        parent,
+        values=list(program_lookup),
+        width=460,
+        height=38
+    )
+    program_menu.pack(anchor="w", padx=30, pady=(0, 14))
+
+    toolbar = customtkinter.CTkFrame(parent, fg_color="transparent")
+    toolbar.pack(fill="x", padx=30, pady=(0, 12))
+
+    subject_list = customtkinter.CTkScrollableFrame(
+        parent,
+        fg_color="white",
+        corner_radius=12
+    )
+    subject_list.pack(fill="both", expand=True, padx=30, pady=(0, 24))
+
+    search_entry = customtkinter.CTkEntry(
+        toolbar,
+        placeholder_text="Search subject code or title",
+        width=300,
+        height=36
+    )
+    search_entry.pack(side="left", padx=(0, 10))
+
+    current_rows = []
+
+    def selected_program_code():
+        return program_lookup.get(program_menu.get())
+
+    def refresh_subjects(*_args):
+        nonlocal current_rows
+        for child in subject_list.winfo_children():
+            child.destroy()
+
+        ok, result = get_admin_curriculum_subjects(
+            admin_user_id,
+            selected_program_code()
+        )
+        if not ok:
+            messagebox.showerror("Unable to Load Curriculum", str(result))
+            return
+
+        current_rows = result
+        keyword = search_entry.get().strip().casefold()
+        visible_rows = [
+            row for row in current_rows
+            if not keyword
+            or keyword in str(row[1]).casefold()
+            or keyword in str(row[2]).casefold()
+        ]
+
+        header = customtkinter.CTkFrame(
+            subject_list,
+            fg_color="#EAE3F2",
+            corner_radius=8
+        )
+        header.pack(fill="x", padx=8, pady=(8, 4))
+        for label, width in (
+            ("Code", 105), ("Subject Title", 230), ("Units", 55),
+            ("Year", 90), ("Semester", 125), ("Actions", 150)
+        ):
+            customtkinter.CTkLabel(
+                header,
+                text=label,
+                width=width,
+                font=("Arial", 11, "bold"),
+                text_color="#402D5A"
+            ).pack(side="left", padx=3, pady=9)
+
+        if not visible_rows:
+            customtkinter.CTkLabel(
+                subject_list,
+                text="No curriculum subjects match this search.",
+                text_color="gray",
+                font=("Arial", 13)
+            ).pack(pady=25)
+            return
+
+        for subject in visible_rows:
+            row_frame = customtkinter.CTkFrame(
+                subject_list,
+                fg_color="#F8F6FA",
+                corner_radius=7
+            )
+            row_frame.pack(fill="x", padx=8, pady=3)
+
+            values = (
+                (subject[1], 105),
+                (subject[2], 230),
+                (str(subject[3]), 55),
+                (subject[4], 90),
+                (subject[5], 125),
+            )
+            for value, width in values:
+                customtkinter.CTkLabel(
+                    row_frame,
+                    text=str(value),
+                    width=width,
+                    anchor="w",
+                    text_color="#352447",
+                    font=("Arial", 11)
+                ).pack(side="left", padx=3, pady=8)
+
+            actions = customtkinter.CTkFrame(
+                row_frame,
+                fg_color="transparent",
+                width=150
+            )
+            actions.pack(side="left", padx=3)
+
+            create_styled_button(
+                actions,
+                text="Edit",
+                width=62,
+                height=28,
+                fg_color="#402D5A",
+                hover_color="#352447",
+                text_color="white",
+                command=lambda item=subject: open_subject_form(item)
+            ).pack(side="left", padx=(0, 5))
+
+            create_styled_button(
+                actions,
+                text="Delete",
+                width=68,
+                height=28,
+                fg_color="#A93232",
+                hover_color="#7B2525",
+                text_color="white",
+                command=lambda item=subject: confirm_delete(item)
+            ).pack(side="left")
+
+    def open_subject_form(existing=None):
+        editing = existing is not None
+        form_window = customtkinter.CTkToplevel(parent)
+        form_window.title("Edit Curriculum Subject" if editing else "Add Curriculum Subject")
+        form_window.geometry("560x720")
+        form_window.minsize(520, 650)
+        form_window.configure(fg_color="#F6F3F8")
+        form_window.transient(parent.winfo_toplevel())
+        form_window.grab_set()
+
+        form = customtkinter.CTkScrollableFrame(
+            form_window,
+            fg_color="#F6F3F8"
+        )
+        form.pack(fill="both", expand=True, padx=12, pady=12)
+
+        customtkinter.CTkLabel(
+            form,
+            text="Edit Curriculum Subject" if editing else "Add Curriculum Subject",
+            font=("Arial", 22, "bold"),
+            text_color="#402D5A"
+        ).pack(pady=(12, 16))
+        customtkinter.CTkLabel(
+            form,
+            text="Note: Subject code, title, and units are shared when the same subject is used in multiple programs.",
+            font=("Arial", 11),
+            text_color="#755F18",
+            wraplength=440
+        ).pack(pady=(0, 8))
+
+        def add_label(text):
+            customtkinter.CTkLabel(
+                form,
+                text=text,
+                font=("Arial", 12, "bold"),
+                text_color="#352447"
+            ).pack(anchor="w", padx=38, pady=(7, 3))
+
+        def add_entry(label, value="", placeholder=""):
+            add_label(label)
+            entry = customtkinter.CTkEntry(
+                form,
+                width=430,
+                height=38,
+                placeholder_text=placeholder
+            )
+            entry.pack(pady=(0, 3))
+            if value is not None:
+                entry.insert(0, str(value))
+            return entry
+
+        code_entry = add_entry("SUBJECT CODE", existing[1] if editing else "", "e.g. CPE101")
+        title_entry = add_entry("SUBJECT TITLE", existing[2] if editing else "", "Subject title")
+        units_entry = add_entry("UNITS", existing[3] if editing else "3", "Whole number")
+
+        add_label("YEAR LEVEL")
+        year_menu = customtkinter.CTkOptionMenu(
+            form,
+            values=list(YEAR_LEVELS),
+            width=430,
+            height=38
+        )
+        year_menu.pack(pady=(0, 3))
+        year_value = normalize_curriculum_year_level(existing[4]) if editing else YEAR_LEVELS[0]
+        year_menu.set(year_value if year_value in YEAR_LEVELS else YEAR_LEVELS[0])
+
+        add_label("SEMESTER / TERM")
+        semester_menu = customtkinter.CTkOptionMenu(
+            form,
+            values=list(SEMESTERS),
+            width=430,
+            height=38
+        )
+        semester_menu.pack(pady=(0, 3))
+        semester_menu.set(existing[5] if editing and existing[5] in SEMESTERS else SEMESTERS[0])
+
+        prerequisite_entry = add_entry(
+            "PREREQUISITE (OPTIONAL)", existing[6] if editing else ""
+        )
+        corequisite_entry = add_entry(
+            "COREQUISITE (OPTIONAL)", existing[7] if editing else ""
+        )
+        order_entry = add_entry(
+            "DISPLAY ORDER", existing[8] if editing and existing[8] is not None else "1"
+        )
+
+        error_label = customtkinter.CTkLabel(
+            form,
+            text="",
+            text_color="#B3261E",
+            font=("Arial", 11),
+            wraplength=440
+        )
+        error_label.pack(pady=(8, 0))
+
+        def save_subject():
+            try:
+                units = int(units_entry.get().strip())
+                display_order = int(order_entry.get().strip())
+            except ValueError:
+                error_label.configure(text="Units and display order must be whole numbers.")
+                return
+
+            arguments = (
+                admin_user_id,
+                existing[0] if editing else selected_program_code(),
+                code_entry.get(),
+                title_entry.get(),
+                units,
+                year_menu.get(),
+                semester_menu.get(),
+                prerequisite_entry.get(),
+                corequisite_entry.get(),
+                display_order,
+            )
+
+            if editing:
+                ok, message = update_admin_curriculum_subject(
+                    arguments[0], arguments[1], *arguments[2:]
+                )
+            else:
+                ok, message = add_admin_curriculum_subject(*arguments)
+
+            if not ok:
+                error_label.configure(text=str(message))
+                return
+
+            messagebox.showinfo("Success", str(message), parent=form_window)
+            form_window.destroy()
+            refresh_subjects()
+
+        create_styled_button(
+            form,
+            text="SAVE CURRICULUM SUBJECT",
+            width=430,
+            height=42,
+            fg_color="#402D5A",
+            hover_color="#352447",
+            text_color="white",
+            font=("Arial", 13, "bold"),
+            command=save_subject
+        ).pack(pady=(16, 20))
+
+    def confirm_delete(subject):
+        if not messagebox.askyesno(
+            "Confirm Removal",
+            f"Remove {subject[1]} — {subject[2]} from this curriculum?",
+            parent=parent.winfo_toplevel()
+        ):
+            return
+        ok, message = delete_admin_curriculum_subject(
+            admin_user_id,
+            subject[0]
+        )
+        if ok:
+            messagebox.showinfo("Success", str(message), parent=parent.winfo_toplevel())
+            refresh_subjects()
+        else:
+            messagebox.showerror("Cannot Remove Subject", str(message), parent=parent.winfo_toplevel())
+
+    create_styled_button(
+        toolbar,
+        text="+ Add Subject",
+        width=145,
+        height=36,
+        fg_color="#402D5A",
+        hover_color="#352447",
+        text_color="white",
+        command=lambda: open_subject_form()
+    ).pack(side="right")
+
+    search_entry.bind("<KeyRelease>", refresh_subjects)
+    program_menu.configure(command=refresh_subjects)
+    refresh_subjects()
