@@ -313,6 +313,7 @@ def get_student_curriculum_grades(user_id, program_code):
                         WHERE ss.student_record_id = st.student_record_id
                           AND ss.curriculum_subject_id = cs.curriculum_subject_id
                           AND g.is_released = 1
+                          AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
                         ORDER BY
                             ss.created_at ASC,
                             ss.student_subject_id DESC
