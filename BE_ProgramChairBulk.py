@@ -192,6 +192,7 @@ def bulk_assign_regular_students(
         semester = str(period[1] or "").strip().casefold()
 
         prepared = {}
+        candidate_request_ids = {}
         all_warnings = {}
         for student_record_id in student_ids:
             cursor.execute("""
@@ -221,7 +222,7 @@ def bulk_assign_regular_students(
                     f"Student record {student_record_id} is not classified as Regular. "
                     "Irregular and Transferee students must use individual subject assignment."
                 )
-            if str(candidate[3] or "").strip() != "Program Chair Verified":
+            if str(candidate[3] or "").strip().casefold() != "program chair verified":
                 return False, (
                     f"Student record {student_record_id} has not completed academic-history verification."
                 )
@@ -245,6 +246,7 @@ def bulk_assign_regular_students(
             if not ok:
                 return False, result
             prepared[student_record_id] = result
+            candidate_request_ids[student_record_id] = candidate[1]
 
             warnings = []
             curriculum_ok, full_curriculum = get_curriculum_with_prerequisites(
@@ -319,10 +321,16 @@ def bulk_assign_regular_students(
             cursor.execute("""
                 UPDATE enrollment_requests
                 SET status = 'Subjects Assigned'
-                WHERE student_record_id = ?
+                WHERE request_id = ?
+                  AND student_record_id = ?
                   AND academic_period_id = ?
-                  AND status = 'Program Chair Verified'
-            """, (student_record_id, academic_period_id))
+                  AND LOWER(TRIM(status)) = 'program chair verified'
+            """, (candidate_request_ids[student_record_id], student_record_id, academic_period_id))
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"Enrollment request for student record {student_record_id} changed during assignment. "
+                    "Refresh the candidate list and try again."
+                )
 
             cursor.execute("""
                 INSERT INTO program_chair_assignment_audit
