@@ -21,7 +21,7 @@ class StudentEditValidationTests(unittest.TestCase):
                 user_id INTEGER UNIQUE NOT NULL,
                 program TEXT NOT NULL,
                 year_level TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(user_id)
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             );
             INSERT INTO users(user_id, full_name, email, role)
             VALUES
