@@ -263,7 +263,9 @@ def save_student_enrollment(
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND status = 'Program Chair Verified'
+              AND LOWER(TRIM(status)) = 'program chair verified'
+            ORDER BY request_id DESC
+            LIMIT 1
         """, (student_record_id, academic_period_id))
         request = cursor.fetchone()
         if request is None:
@@ -340,8 +342,17 @@ def save_student_enrollment(
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Subjects Assigned'
-            WHERE request_id = ? AND status = 'Program Chair Verified'
-        """, (request[0],))
+            WHERE request_id = ?
+              AND student_record_id = ?
+              AND academic_period_id = ?
+              AND LOWER(TRIM(status)) = 'program chair verified'
+        """, (request[0], student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "The verified enrollment request changed during assignment. "
+                "Refresh the student record and try again."
+            )
         connection.commit()
 
         return True, {
