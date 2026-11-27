@@ -45,6 +45,7 @@ from BE_UserManagement import (
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
 from FE_admin_curriculum import build_admin_curriculum_page
+from FE_admin_reports import build_admin_reports_page
 
 from tkinter import messagebox
 from DB_login import connect_db
@@ -1715,6 +1716,14 @@ def show_curriculum_management_page():
     build_admin_curriculum_page(MainContent, MANAGEMENT_USER_ID)
 
 
+def show_reports_page():
+    """Display Admin-only enrollment and student reports."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can view reports.")
+        return
+    build_admin_reports_page(MainContent, MANAGEMENT_USER_ID)
+
+
 
 # Navigation Buttons
 
@@ -1802,7 +1811,8 @@ ReportsButton = create_styled_button(
     corner_radius=8,
     fg_color="transparent",
     hover_color="#503B65",
-    text_color="white"
+    text_color="white",
+    command=show_reports_page
 )
 
 ReportsButton.pack(
