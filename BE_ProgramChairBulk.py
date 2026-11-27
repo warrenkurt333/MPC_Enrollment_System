@@ -159,6 +159,8 @@ def bulk_assign_regular_students(
         subject_ids = [int(value) for value in (selected_curriculum_subject_ids or [])]
         if not student_ids or not subject_ids:
             return False, "Select at least one Regular student and one subject."
+        if len(student_ids) > 10:
+            return False, "A bulk assignment is limited to 10 students per batch. Please split the students into smaller batches."
         if len(student_ids) != len(set(student_ids)):
             return False, "Duplicate student selection detected."
         if len(subject_ids) != len(set(subject_ids)):
