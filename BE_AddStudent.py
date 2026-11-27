@@ -23,6 +23,10 @@ def hash_password(password):
 
 def add_student(student_id, full_name, email, program, year_level, password):
 
+    program_aliases = {"CPE": "BSCpE", "ECE": "BSECE", "BSCPE": "BSCpE", "BSECE": "BSECE"}
+    normalized_program = program_aliases.get(program.strip().upper())
+    allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"}
+
     if not all([
         student_id.strip(),
         full_name.strip(),
@@ -69,7 +73,7 @@ def add_student(student_id, full_name, email, program, year_level, password):
         """, (
             user_id,
             student_id.strip(),
-            program.strip(),
+            normalized_program,
             year_level.strip()
         ))
 
