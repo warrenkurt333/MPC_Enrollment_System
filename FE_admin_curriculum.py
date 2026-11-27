@@ -49,7 +49,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
     program_toolbar.pack(fill="x", padx=30, pady=(0, 8))
     program_menu = customtkinter.CTkOptionMenu(
         program_toolbar,
-        values=list(program_lookup),
+        values=list(program_lookup) or ["No programs available"],
         width=460,
         height=38
     )
@@ -65,7 +65,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
         program_lookup.clear()
         program_lookup.update({f"{row[1]} — {row[2]}": row[1] for row in updated_programs})
         labels = list(program_lookup)
-        program_menu.configure(values=labels)
+        program_menu.configure(values=labels or ["No programs available"])
         if labels:
             chosen = next((label for label, code in program_lookup.items() if code == select_code), labels[0])
             program_menu.set(chosen)
