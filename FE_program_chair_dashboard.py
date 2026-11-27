@@ -656,7 +656,7 @@ def open_enrollment_records_window():
     controls = ctk.CTkFrame(records_window, fg_color="transparent")
     controls.pack(fill="x", padx=20, pady=(0, 10))
     controls.grid_columnconfigure(0, weight=3)
-    controls.grid_columnconfigure(1, weight=1)
+    controls.grid_columnconfigure((1, 2, 3), weight=1)
 
     search_entry = ctk.CTkEntry(
         controls,
@@ -676,8 +676,37 @@ def open_enrollment_records_window():
         button_color="#59436F",
         button_hover_color="#49365F"
     )
-    status_menu.grid(row=0, column=1, sticky="ew")
+    status_menu.grid(row=0, column=1, padx=(0, 6), sticky="ew")
     status_menu.set("All Statuses")
+
+    section_values = ["All Sections"] + sorted({
+        str(record[8] or "Not Assigned") for record in records
+    }, key=str.casefold)
+    section_menu = ctk.CTkOptionMenu(
+        controls,
+        values=section_values,
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    section_menu.grid(row=0, column=2, padx=(0, 6), sticky="ew")
+    section_menu.set("All Sections")
+
+    sort_menu = ctk.CTkOptionMenu(
+        controls,
+        values=[
+            "Newest First", "Oldest First",
+            "Student Name A-Z", "Student Name Z-A",
+            "Academic Period"
+        ],
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    sort_menu.grid(row=0, column=3, sticky="ew")
+    sort_menu.set("Newest First")
 
     result_label = ctk.CTkLabel(
         records_window,
@@ -699,6 +728,7 @@ def open_enrollment_records_window():
 
         query = search_entry.get().strip().casefold()
         selected_status = status_menu.get()
+        selected_section = section_menu.get()
         filtered_records = []
 
         for record in records:
@@ -711,8 +741,36 @@ def open_enrollment_records_window():
                 selected_status == "All Statuses"
                 or str(record[5]) == selected_status
             )
-            if status_matches and (not query or query in searchable):
+            section_matches = (
+                selected_section == "All Sections"
+                or str(record[8] or "Not Assigned") == selected_section
+            )
+            if (
+                status_matches
+                and section_matches
+                and (not query or query in searchable)
+            ):
                 filtered_records.append(record)
+
+        sort_choice = sort_menu.get()
+        if sort_choice == "Oldest First":
+            filtered_records.sort(key=lambda row: str(row[6] or ""))
+        elif sort_choice == "Student Name A-Z":
+            filtered_records.sort(key=lambda row: str(row[2] or "").casefold())
+        elif sort_choice == "Student Name Z-A":
+            filtered_records.sort(
+                key=lambda row: str(row[2] or "").casefold(), reverse=True
+            )
+        elif sort_choice == "Academic Period":
+            filtered_records.sort(
+                key=lambda row: (str(row[3] or ""), str(row[4] or "")),
+                reverse=True
+            )
+        else:
+            filtered_records.sort(
+                key=lambda row: (str(row[6] or ""), int(row[0] or 0)),
+                reverse=True
+            )
 
         result_label.configure(
             text=f"Showing {len(filtered_records)} of {len(records)} enrollment records"
@@ -795,6 +853,8 @@ def open_enrollment_records_window():
 
     search_entry.bind("<KeyRelease>", render_records)
     status_menu.configure(command=render_records)
+    section_menu.configure(command=render_records)
+    sort_menu.configure(command=render_records)
     render_records()
 
 
