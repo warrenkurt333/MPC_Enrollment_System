@@ -63,7 +63,7 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 11)
 
-    def test_student_search_returns_latest_20_matches(self):
+    def test_student_search_returns_all_matching_records(self):
         self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
         for user_id in range(4, 31):
             self.connection.execute(
@@ -76,10 +76,14 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         self.connection.commit()
 
-        rows = search_students("Demo Student")
-        self.assertEqual(len(rows), 20)
+        rows = search_students("DEMO")
+        self.assertEqual(len(rows), 27)
         self.assertEqual(rows[0][0], 30)
-        self.assertEqual(rows[-1][0], 11)
+        self.assertEqual(rows[-1][0], 4)
+
+        email_rows = search_students("demo4@example.com")
+        self.assertEqual(len(email_rows), 1)
+        self.assertEqual(email_rows[0][0], 4)
 
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
