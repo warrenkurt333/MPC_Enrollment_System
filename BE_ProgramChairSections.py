@@ -59,8 +59,21 @@ def get_section_setup_options(chair_user_id):
             SELECT year_level
             FROM curriculum_subjects
             WHERE program_id = ?
+              AND LOWER(TRIM(year_level)) <> 'mid-year'
             GROUP BY year_level
-            ORDER BY MIN(display_order), year_level
+            ORDER BY
+                CASE LOWER(TRIM(year_level))
+                    WHEN 'first year' THEN 1
+                    WHEN '1st year' THEN 1
+                    WHEN 'second year' THEN 2
+                    WHEN '2nd year' THEN 2
+                    WHEN 'third year' THEN 3
+                    WHEN '3rd year' THEN 3
+                    WHEN 'fourth year' THEN 4
+                    WHEN '4th year' THEN 4
+                    ELSE 99
+                END,
+                year_level
         """, (program_id,))
         year_levels = [row[0] for row in cursor.fetchall()]
 
@@ -81,11 +94,21 @@ def get_section_setup_options(chair_user_id):
         connection.close()
 
 
-def create_program_section(chair_user_id, academic_period_id, year_level, section_name):
-    section_name = (section_name or "").strip()
+def create_program_section(chair_user_id, academic_period_id, year_level, section_number):
     year_level = (year_level or "").strip()
-    if not section_name or not year_level:
-        return False, "Please enter a section name and select a year level."
+    section_number = str(section_number or "").strip()
+    year_prefixes = {
+        "first year": "1", "1st year": "1",
+        "second year": "2", "2nd year": "2",
+        "third year": "3", "3rd year": "3",
+        "fourth year": "4", "4th year": "4",
+    }
+    year_prefix = year_prefixes.get(year_level.casefold())
+    if not year_prefix:
+        return False, "Only First Year through Fourth Year sections are supported."
+    if not section_number.isdigit() or int(section_number) < 1:
+        return False, "Enter a valid positive section number (e.g. 1)."
+    section_name = f"{year_prefix}-{int(section_number)}"
 
     connection = connect_db()
     cursor = connection.cursor()
@@ -104,7 +127,9 @@ def create_program_section(chair_user_id, academic_period_id, year_level, sectio
 
         cursor.execute("""
             SELECT 1 FROM curriculum_subjects
-            WHERE program_id = ? AND year_level = ?
+            WHERE program_id = ?
+              AND LOWER(TRIM(year_level)) = LOWER(TRIM(?))
+              AND LOWER(TRIM(year_level)) <> 'mid-year'
             LIMIT 1
         """, (program_id, year_level))
         if cursor.fetchone() is None:
@@ -153,7 +178,16 @@ def get_program_sections(chair_user_id, academic_period_id=None):
             params.append(academic_period_id)
         query += """
             GROUP BY sec.section_id
-            ORDER BY ap.academic_period_id DESC, sec.year_level, sec.section_name
+            ORDER BY
+                ap.academic_period_id DESC,
+                CASE LOWER(TRIM(sec.year_level))
+                    WHEN 'first year' THEN 1 WHEN '1st year' THEN 1
+                    WHEN 'second year' THEN 2 WHEN '2nd year' THEN 2
+                    WHEN 'third year' THEN 3 WHEN '3rd year' THEN 3
+                    WHEN 'fourth year' THEN 4 WHEN '4th year' THEN 4
+                    ELSE 99
+                END,
+                CAST(SUBSTR(sec.section_name, INSTR(sec.section_name, '-') + 1) AS INTEGER)
         """
         cursor.execute(query, params)
         return True, cursor.fetchall()
