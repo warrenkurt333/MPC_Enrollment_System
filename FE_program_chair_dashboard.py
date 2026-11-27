@@ -2012,7 +2012,7 @@ def open_bulk_subject_assignment_window():
 
         candidates_cache = rows
         student_count_label.configure(
-            text=f"{len(rows)} eligible verified Regular student(s)"
+            text=f"{len(rows)} eligible verified Regular student(s) | Max 10 per batch"
         )
         if not rows:
             ctk.CTkLabel(
@@ -2029,8 +2029,24 @@ def open_bulk_subject_assignment_window():
                 fg_color="#352447", hover_color="#59436F"
             )
             checkbox.pack(anchor="w", fill="x", padx=8, pady=5)
-            checkbox.select()
+
+            def enforce_student_limit(check=checkbox):
+                selected_count = sum(
+                    1 for _student, item in candidate_checks if item.get()
+                )
+                if check.get() and selected_count > 10:
+                    check.deselect()
+                    messagebox.showwarning(
+                        "Bulk Assignment Limit",
+                        "You can select up to 10 students per batch. "
+                        "Complete this batch, then process the remaining students.",
+                        parent=window
+                    )
+
+            checkbox.configure(command=enforce_student_limit)
             candidate_checks.append((row, checkbox))
+            if len(candidate_checks) <= 10:
+                checkbox.select()
         load_subjects(rows, period_id)
 
     period_menu.configure(command=refresh_candidates)
@@ -2038,8 +2054,17 @@ def open_bulk_subject_assignment_window():
     refresh_candidates()
 
     def select_all_students():
-        for _row, checkbox in candidate_checks:
-            checkbox.select()
+        for index, (_row, checkbox) in enumerate(candidate_checks):
+            if index < 10:
+                checkbox.select()
+            else:
+                checkbox.deselect()
+        if len(candidate_checks) > 10:
+            messagebox.showinfo(
+                "Bulk Assignment Limit",
+                "Only the first 10 students are selected. Process the remaining students in another batch.",
+                parent=window
+            )
 
     def clear_students():
         for _row, checkbox in candidate_checks:
