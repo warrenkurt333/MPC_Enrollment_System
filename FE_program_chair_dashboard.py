@@ -943,7 +943,7 @@ def open_enrollment_verification_window():
                 font=("Arial", 12), text_color="#666666", justify="left"
             ).pack(anchor="w", padx=14, pady=(0, 8))
 
-            def open_details(rid=request_id, current_status=status, student_name=full_name):
+            def open_details(rid=request_id, current_status=status, student_name=full_name, srid=student_record_id):
                 detail_ok, subjects = get_enrollment_request_grade_subjects(user_id, rid)
                 if not detail_ok:
                     messagebox.showerror("Unable to Load History", str(subjects), parent=window)
@@ -960,10 +960,8 @@ def open_enrollment_verification_window():
                 ).pack(anchor="w", padx=20, pady=(18, 8))
                 def open_student_documents():
                     from BE_ProgramChairDocuments import get_program_chair_student_documents
-                    from tkinter import Toplevel
-
                     docs_ok, docs = get_program_chair_student_documents(
-                        user_id, student_record_id, _get_request_period_id(rid)
+                        user_id, srid, _get_request_period_id(rid)
                     )
                     if not docs_ok:
                         messagebox.showerror(
