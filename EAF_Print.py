@@ -198,7 +198,7 @@ def export_eaf_pdf(data, parent=None):
         return html.escape(str(value if value is not None else ""))
 
     def money(value):
-        return f"₱{float(value or 0):,.2f}"
+        return f"PHP {float(value or 0):,.2f}"
 
     story = [
         Paragraph("MPC", styles["EAFTitle"]),
