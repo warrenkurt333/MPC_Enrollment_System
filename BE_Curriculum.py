@@ -1,6 +1,24 @@
 from DB_login import connect_db
 
 
+def normalize_curriculum_year_level(value):
+    """Normalize legacy and current year-level labels for curriculum matching."""
+    raw = str(value or "").strip().casefold()
+    aliases = {
+        "1st year": "1st Year",
+        "first year": "1st Year",
+        "2nd year": "2nd Year",
+        "second year": "2nd Year",
+        "3rd year": "3rd Year",
+        "third year": "3rd Year",
+        "4th year": "4th Year",
+        "fourth year": "4th Year",
+        "irregular": "Irregular",
+        "transferee": "Transferee",
+    }
+    return aliases.get(raw, str(value or "").strip())
+
+
 def get_programs():
     connection = connect_db()
     cursor = connection.cursor()
@@ -232,11 +250,15 @@ def get_full_curriculum(program_code):
                 ON cs.program_id = p.program_id
             WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
             ORDER BY
-                CASE cs.year_level
-                    WHEN 'First Year' THEN 1
-                    WHEN 'Second Year' THEN 2
-                    WHEN 'Third Year' THEN 3
-                    WHEN 'Fourth Year' THEN 4
+                CASE LOWER(TRIM(cs.year_level))
+                    WHEN '1st year' THEN 1
+                    WHEN 'first year' THEN 1
+                    WHEN '2nd year' THEN 2
+                    WHEN 'second year' THEN 2
+                    WHEN '3rd year' THEN 3
+                    WHEN 'third year' THEN 3
+                    WHEN '4th year' THEN 4
+                    WHEN 'fourth year' THEN 4
                     ELSE 5
                 END,
                 CASE cs.semester
