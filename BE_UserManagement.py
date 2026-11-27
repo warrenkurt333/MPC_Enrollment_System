@@ -4,6 +4,7 @@ import secrets
 import sqlite3
 
 from DB_login import connect_db
+from BE_Login import validate_password_strength
 from BE_RegistrarAssignments import (
     REGISTRAR_SLOTS,
     ensure_registrar_assignment_table,
@@ -55,8 +56,9 @@ def reset_program_chair_password(
     program_chair_user_id,
     new_password
 ):
-    if not new_password or len(new_password) < 8:
-        return False, "Password must be at least 8 characters!"
+    password_ok, password_message = validate_password_strength(new_password)
+    if not password_ok:
+        return False, password_message
 
     connection = connect_db()
     cursor = connection.cursor()
@@ -190,8 +192,9 @@ def create_staff_account(
         return False, "Please complete all required fields."
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return False, "Please enter a valid school email address."
-    if len(password) < 8:
-        return False, "Password must be at least 8 characters."
+    password_ok, password_message = validate_password_strength(password)
+    if not password_ok:
+        return False, password_message
     if role not in ("Registrar", "Program Chair"):
         return False, "Only Registrar and Program Chair accounts can be created here."
     if role == "Program Chair" and not program_code:
