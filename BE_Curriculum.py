@@ -60,6 +60,7 @@ def get_program_id(program_code):
 
 
 def add_curriculum_subject(
+    admin_user_id,
     program_code,
     subject_code,
     subject_title,
@@ -70,105 +71,21 @@ def add_curriculum_subject(
     corequisite=None,
     display_order=1
 ):
-    connection = connect_db()
-    cursor = connection.cursor()
+    """Compatibility wrapper for Admin-authorized curriculum creation."""
+    from BE_AdminCurriculum import add_admin_curriculum_subject
 
-    try:
-        program_id = get_program_id(program_code)
-
-        if program_id is None:
-            return False, "Program not found!"
-
-        # Check if subject code already exists
-        
-        cursor.execute("""
-            SELECT subject_id
-            FROM subjects
-            WHERE UPPER(TRIM(subject_code)) = UPPER(TRIM(?))
-              AND TRIM(subject_title) = TRIM(?)
-              AND units = ?
-        """, (
-            subject_code.strip(),
-            subject_title.strip(),
-            units
-        ))
-
-        subject = cursor.fetchone()
-
-        if subject:
-            subject_id = subject[0]
-
-        else:
-            cursor.execute("""
-                INSERT INTO subjects (
-                    subject_code,
-                    subject_title,
-                    units
-                )
-                VALUES (?, ?, ?)
-            """, (
-                subject_code.strip(),
-                subject_title.strip(),
-                units
-            ))
-
-            subject_id = cursor.lastrowid
-
-
-        # Check if curriculum mapping already exists
-        cursor.execute("""
-            SELECT curriculum_subject_id
-            FROM curriculum_subjects
-            WHERE program_id = ?
-              AND subject_id = ?
-              AND year_level = ?
-              AND semester = ?
-        """, (
-            program_id,
-            subject_id,
-            year_level,
-            semester
-        ))
-
-        existing = cursor.fetchone()
-
-        if existing:
-            return True, "Already exists - skipped!"
-
-        # Add curriculum mapping
-        cursor.execute("""
-            INSERT INTO curriculum_subjects (
-                program_id,
-                subject_id,
-                year_level,
-                semester,
-                prerequisite,
-                corequisite,
-                display_order
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            program_id,
-            subject_id,
-            year_level,
-            semester,
-            prerequisite,
-            corequisite,
-            display_order
-        ))
-
-        connection.commit()
-        return True, "Curriculum subject added successfully!"
-
-    except Exception as error:
-        connection.rollback()
-        return False, str(error)
-
-    finally:
-        connection.close()
-
-
-
+    return add_admin_curriculum_subject(
+        admin_user_id,
+        program_code,
+        subject_code,
+        subject_title,
+        units,
+        year_level,
+        semester,
+        prerequisite,
+        corequisite,
+        display_order
+    )
 
 
 def get_curriculum_subjects(program_code, year_level=None, semester=None):
@@ -198,11 +115,20 @@ def get_curriculum_subjects(program_code, year_level=None, semester=None):
         parameters = [program_code.strip()]
 
         if year_level is not None:
-            query += " AND cs.year_level = ?"
-            parameters.append(year_level)
+            normalized_year = normalize_curriculum_year_level(year_level).casefold()
+            year_aliases = {
+                "1st year": ("1st year", "first year"),
+                "2nd year": ("2nd year", "second year"),
+                "3rd year": ("3rd year", "third year"),
+                "4th year": ("4th year", "fourth year"),
+            }
+            matching_year_labels = year_aliases.get(normalized_year, (normalized_year,))
+            placeholders = ", ".join("?" for _ in matching_year_labels)
+            query += f" AND LOWER(TRIM(cs.year_level)) IN ({placeholders})"
+            parameters.extend(matching_year_labels)
 
         if semester is not None:
-            query += " AND cs.semester = ?"
+            query += " AND LOWER(TRIM(cs.semester)) = LOWER(TRIM(?))"
             parameters.append(semester)
 
         query += """
