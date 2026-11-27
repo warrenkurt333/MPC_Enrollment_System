@@ -2,6 +2,7 @@ import sqlite3
 
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
+from BE_Curriculum import normalize_curriculum_year_level
 
 
 def _ensure_section_tables(cursor):
@@ -233,7 +234,7 @@ def get_section_eligible_students(chair_user_id, section_id):
         program_id, _ = assignment
 
         cursor.execute("""
-            SELECT sec.academic_period_id
+            SELECT sec.academic_period_id, sec.year_level
             FROM program_sections sec
             WHERE sec.section_id = ? AND sec.program_id = ?
         """, (section_id, program_id))
@@ -241,7 +242,16 @@ def get_section_eligible_students(chair_user_id, section_id):
         if not section:
             return False, "Section not found in your assigned program."
 
-        academic_period_id = section[0]
+        academic_period_id, section_year_level = section
+        normalized_year = normalize_curriculum_year_level(section_year_level).casefold()
+        year_aliases = {
+            "1st year": ("1st year", "first year"),
+            "2nd year": ("2nd year", "second year"),
+            "3rd year": ("3rd year", "third year"),
+            "4th year": ("4th year", "fourth year"),
+        }
+        matching_year_labels = year_aliases.get(normalized_year, (normalized_year,))
+        placeholders = ", ".join("?" for _ in matching_year_labels)
         cursor.execute("""
             SELECT s.student_record_id, s.student_id, u.full_name, s.year_level
             FROM enrollments e
@@ -252,11 +262,12 @@ def get_section_eligible_students(chair_user_id, section_id):
                AND asa.academic_period_id = e.academic_period_id
             WHERE e.academic_period_id = ?
               AND asa.assignment_id IS NULL
-              AND u.role = 'Student'
+              AND LOWER(TRIM(u.role)) = 'student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
+              AND LOWER(TRIM(s.year_level)) IN (${placeholders})
             ORDER BY u.full_name COLLATE NOCASE
-        """, (academic_period_id, assignment[1]))
+        """, (academic_period_id, assignment[1], *matching_year_labels))
         return True, cursor.fetchall()
     except sqlite3.Error as error:
         return False, f"Database error: {error}"
@@ -275,28 +286,38 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         program_id, program_code = assignment
 
         cursor.execute("""
-            SELECT academic_period_id
+            SELECT academic_period_id, year_level
             FROM program_sections
             WHERE section_id = ? AND program_id = ?
         """, (section_id, program_id))
         section = cursor.fetchone()
         if not section:
             return False, "Section not found in your assigned program."
-        academic_period_id = section[0]
+        academic_period_id, section_year_level = section
 
         cursor.execute("""
-            SELECT 1
+            SELECT s.year_level
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             JOIN enrollments e ON e.student_record_id = s.student_record_id
             WHERE s.student_record_id = ?
               AND e.academic_period_id = ?
-              AND u.role = 'Student'
+              AND LOWER(TRIM(u.role)) = 'student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
         """, (student_record_id, academic_period_id, program_code))
-        if cursor.fetchone() is None:
+        student = cursor.fetchone()
+        if student is None:
             return False, "Only students enrolled in your program for this academic period can be assigned."
+
+        if (
+            normalize_curriculum_year_level(student[0]).casefold()
+            != normalize_curriculum_year_level(section_year_level).casefold()
+        ):
+            return False, (
+                "Student year level does not match this section. "
+                "Choose a section for the student's current year level."
+            )
 
         cursor.execute("""
             INSERT INTO student_section_assignments
