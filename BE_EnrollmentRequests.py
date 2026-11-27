@@ -83,6 +83,13 @@ def _ensure_request_tables(cursor):
                 f"ADD COLUMN {column_name} {column_sql}"
             )
 
+    # Move legacy verified requests into the explicit Pending Grades queue.
+    cursor.execute("""
+        UPDATE enrollment_requests
+        SET status = 'Pending Grades'
+        WHERE status = 'Verified'
+    """)
+
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_enrollment_requests_period_status
         ON enrollment_requests(academic_period_id, status)
