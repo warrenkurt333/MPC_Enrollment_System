@@ -137,9 +137,13 @@ def get_registrar_eaf_queue(user_id):
              AND esa.status = 'Submitted'
             WHERE e.status = 'For Assessment'
               AND EXISTS (
-                  SELECT 1 FROM enrollment_subject_approval_items esai
+                  SELECT 1
+                  FROM enrollment_subject_approval_items esai
+                  JOIN student_subjects ss
+                    ON ss.student_subject_id = esai.student_subject_id
                   WHERE esai.approval_id = esa.approval_id
                     AND esai.decision = 'Accepted'
+                    AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
               )
             ORDER BY e.created_at, e.enrollment_id
         """)
@@ -359,9 +363,13 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             FROM enrollment_subject_approvals esa
             WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
               AND EXISTS (
-                  SELECT 1 FROM enrollment_subject_approval_items esai
+                  SELECT 1
+                  FROM enrollment_subject_approval_items esai
+                  JOIN student_subjects ss
+                    ON ss.student_subject_id = esai.student_subject_id
                   WHERE esai.approval_id = esa.approval_id
                     AND esai.decision = 'Accepted'
+                    AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
               )
         """, (enrollment_id,))
         if not cursor.fetchone():
@@ -458,8 +466,11 @@ def release_eaf(user_id, enrollment_id):
             FROM enrollment_subject_approvals esa
             JOIN enrollment_subject_approval_items esai
               ON esai.approval_id = esa.approval_id
+            JOIN student_subjects ss
+              ON ss.student_subject_id = esai.student_subject_id
             WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
               AND esai.decision = 'Accepted'
+              AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
         """, (enrollment_id,))
         if cursor.fetchone()[0] == 0:
             return False, "No student-approved subjects were found. EAF cannot be released."
