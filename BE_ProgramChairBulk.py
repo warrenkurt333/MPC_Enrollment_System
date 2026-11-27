@@ -4,8 +4,62 @@ import sqlite3
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
 from BE_Curriculum import normalize_curriculum_year_level
-from BE_ProgramChair import prepare_subject_selection
+from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
+from BE_Grades import _is_passing_grade
 from BE_EnrollmentRequests import _ensure_request_tables
+
+
+
+
+def _normalize_subject_reference(value):
+    return "".join(character for character in str(value or "").upper() if character.isalnum())
+
+
+def _corequisite_warnings(cursor, student_record_id, subject, curriculum, selected_ids):
+    """Return missing corequisite warnings; simultaneous selections satisfy one another."""
+    text = str(subject.get("corequisite") or "").strip()
+    if not text:
+        return []
+
+    references = [part.strip() for part in __import__("re").split(r"[,;]", text) if part.strip()]
+    warnings = []
+    for reference in references:
+        normalized = _normalize_subject_reference(reference)
+        matches = [
+            row for row in curriculum
+            if normalized in {
+                _normalize_subject_reference(row.get("subject_code")),
+                _normalize_subject_reference(row.get("subject_title"))
+            }
+        ]
+        if len(matches) != 1:
+            warnings.append(
+                f"{subject['subject_code']}: corequisite '{reference}' "
+                "could not be uniquely matched in the curriculum"
+            )
+            continue
+
+        coreq = matches[0]
+        coreq_id = coreq["curriculum_subject_id"]
+        if coreq_id in selected_ids:
+            continue
+
+        cursor.execute("""
+            SELECT g.final_grade
+            FROM student_subjects ss
+            JOIN grades g ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ?
+              AND ss.curriculum_subject_id = ?
+              AND g.is_released = 1
+              AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+        """, (student_record_id, coreq_id))
+        grades = [row[0] for row in cursor.fetchall()]
+        if not any(_is_passing_grade(grade) for grade in grades):
+            warnings.append(
+                f"{subject['subject_code']}: corequisite not completed "
+                f"or selected concurrently ({coreq.get('subject_code', reference)})"
+            )
+    return warnings
 
 
 def _chair_assignment(cursor, chair_user_id):
@@ -182,6 +236,12 @@ def bulk_assign_regular_students(
             prepared[student_record_id] = result
 
             warnings = []
+            curriculum_ok, full_curriculum = get_curriculum_with_prerequisites(
+                chair_user_id, student_record_id
+            )
+            if not curriculum_ok:
+                return False, full_curriculum
+            selected_id_set = set(subject_ids)
             for subject in result["selected_subjects"]:
                 for prerequisite in subject.get("prerequisite_status") or []:
                     if prerequisite.get("satisfied") is not True:
@@ -197,7 +257,20 @@ def bulk_assign_regular_students(
                     warnings.append(
                         f"{subject['subject_code']}: subject semester differs from selected academic period"
                     )
+                warnings.extend(_corequisite_warnings(
+                    cursor, student_record_id, subject,
+                    full_curriculum, selected_id_set
+                ))
             all_warnings[student_record_id] = sorted(set(warnings))
+
+        students_with_warnings = [
+            student_id for student_id, warnings in all_warnings.items() if warnings
+        ]
+        if students_with_warnings and not override_reason:
+            return False, (
+                "Rule warnings were found (prerequisite, corequisite, year-level, "
+                "or semester). Enter an override reason before continuing."
+            )
 
         # All students are validated before any enrollment rows are written.
         saved = []
