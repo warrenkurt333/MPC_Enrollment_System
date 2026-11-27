@@ -10,6 +10,7 @@ user_id = int(sys.argv[1])
 
 
 from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
+from BE_Curriculum import normalize_curriculum_year_level
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
 from UI_Styles import create_styled_button
@@ -1079,7 +1080,7 @@ def open_subject_selection_window():
                 for item in prerequisite_status
             )
             is_completed = subject["curriculum_subject_id"] in completed_ids
-            matches_year = str(subject.get("year_level") or "").strip().casefold() == student_year_level
+            matches_year = normalize_curriculum_year_level(subject.get("year_level")).casefold() == normalize_curriculum_year_level(student_year_level).casefold()
             matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
 
             if (
@@ -1120,7 +1121,7 @@ def open_subject_selection_window():
             corequisite = subject.get("corequisite") or "None"
             prerequisite_status = subject.get("prerequisite_status") or []
             is_completed = subject["curriculum_subject_id"] in completed_ids
-            matches_year = str(subject.get("year_level") or "").strip().casefold() == student_year_level
+            matches_year = normalize_curriculum_year_level(subject.get("year_level")).casefold() == normalize_curriculum_year_level(student_year_level).casefold()
             matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
             unmet_prerequisites = [
                 item.get("prerequisite", "Unknown prerequisite")
