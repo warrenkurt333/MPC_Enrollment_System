@@ -722,6 +722,78 @@ def open_enrollment_records_window():
     )
     records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
 
+    def open_section_editor(enrollment_id):
+        from BE_ProgramChairRecords import (
+            get_enrollment_section_options,
+            update_enrollment_section
+        )
+        ok, data = get_enrollment_section_options(user_id, enrollment_id)
+        if not ok:
+            messagebox.showerror("Edit Section", str(data), parent=records_window)
+            return
+        sections = data["sections"]
+        if not sections:
+            messagebox.showinfo(
+                "Edit Section",
+                "No sections exist for this student's academic period. Create a section first.",
+                parent=records_window
+            )
+            return
+
+        editor = ctk.CTkToplevel(records_window)
+        editor.title("Edit Student Section")
+        editor.geometry("480x280")
+        editor.resizable(False, False)
+        editor.configure(fg_color="#F6F3F8")
+        editor.transient(records_window)
+        editor.grab_set()
+        bring_window_to_front(editor)
+
+        ctk.CTkLabel(
+            editor, text="UPDATE SECTION ASSIGNMENT",
+            font=("Arial", 17, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=20, pady=(20, 8))
+        labels = [f"{row[1]} ({row[2]})" for row in sections]
+        lookup = {label: row[0] for label, row in zip(labels, sections)}
+        current_id = data["current"][0] if data["current"] else None
+        current_label = next(
+            (label for label, section_id in lookup.items() if section_id == current_id),
+            labels[0]
+        )
+        section_menu = ctk.CTkOptionMenu(
+            editor, values=labels, height=38, fg_color="#352447",
+            button_color="#59436F", button_hover_color="#49365F"
+        )
+        section_menu.set(current_label)
+        section_menu.pack(fill="x", padx=20, pady=(8, 12))
+        reason_entry = ctk.CTkEntry(
+            editor, placeholder_text="Reason for change (optional)", height=38
+        )
+        reason_entry.pack(fill="x", padx=20, pady=(0, 14))
+
+        def save_section():
+            if not messagebox.askyesno(
+                "Confirm Section Change",
+                f"Assign this student to {section_menu.get()}?",
+                parent=editor
+            ):
+                return
+            saved, message = update_enrollment_section(
+                user_id, enrollment_id, lookup[section_menu.get()],
+                reason_entry.get().strip()
+            )
+            if not saved:
+                messagebox.showerror("Edit Section", str(message), parent=editor)
+                return
+            messagebox.showinfo("Edit Section", str(message), parent=editor)
+            editor.destroy()
+            refresh_records()
+
+        create_styled_button(
+            editor, text="SAVE SECTION", height=38,
+            command=save_section
+        ).pack(anchor="e", padx=20, pady=(0, 18))
+
     def render_records(_value=None):
         for widget in records_frame.winfo_children():
             widget.destroy()
@@ -795,7 +867,9 @@ def open_enrollment_records_window():
                 status,
                 created_at,
                 subjects,
-                section_name
+                section_name,
+                student_record_id,
+                academic_period_id
             ) = record
 
             card = ctk.CTkFrame(
@@ -849,7 +923,28 @@ def open_enrollment_records_window():
                 anchor="w",
                 justify="left",
                 wraplength=980
-            ).pack(fill="x", padx=15, pady=(3, 12))
+            ).pack(fill="x", padx=15, pady=(3, 8))
+
+            create_styled_button(
+                card, text="EDIT SECTION", height=30,
+                command=lambda eid=enrollment_id: open_section_editor(eid)
+            ).pack(anchor="e", padx=15, pady=(0, 10))
+
+    def refresh_records():
+        refreshed_ok, refreshed_records = get_program_enrollment_records(user_id)
+        if not refreshed_ok:
+            messagebox.showerror(
+                "Enrollment Records", str(refreshed_records), parent=records_window
+            )
+            return
+        records[:] = refreshed_records
+        new_sections = ["All Sections"] + sorted({
+            str(record[8] or "Not Assigned") for record in records
+        }, key=str.casefold)
+        section_menu.configure(values=new_sections)
+        if section_menu.get() not in new_sections:
+            section_menu.set("All Sections")
+        render_records()
 
     search_entry.bind("<KeyRelease>", render_records)
     status_menu.configure(command=render_records)
