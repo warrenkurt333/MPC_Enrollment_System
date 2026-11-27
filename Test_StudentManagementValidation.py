@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from BE_Student import update_student
+from BE_Student import delete_student, update_student
 
 
 class StudentEditValidationTests(unittest.TestCase):
@@ -112,6 +112,39 @@ class StudentEditValidationTests(unittest.TestCase):
         )
         self.assertFalse(success)
         self.assertEqual(message, "Student account not found.")
+
+    def test_blocks_deletion_when_student_has_enrollment_history(self):
+        self.connection.execute("""
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 1)"
+        )
+        success, message = delete_student(1)
+        self.assertFalse(success)
+        self.assertIn("Deletion is blocked", message)
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT user_id FROM users WHERE user_id = 1"
+            ).fetchone()
+        )
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT student_record_id FROM students WHERE user_id = 1"
+            ).fetchone()
+        )
+
+    def test_allows_deletion_when_student_has_no_academic_history(self):
+        success, message = delete_student(1)
+        self.assertTrue(success, message)
+        self.assertIsNone(
+            self.connection.execute(
+                "SELECT user_id FROM users WHERE user_id = 1"
+            ).fetchone()
+        )
 
 
 if __name__ == "__main__":
