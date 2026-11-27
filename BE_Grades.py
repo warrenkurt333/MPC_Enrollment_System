@@ -22,8 +22,14 @@ def get_student_subjects(student_record_id, academic_period_id=None):
                 cs.semester,
                 ss.instructor_name,
                 ss.status,
-                g.final_grade,
-                g.is_released
+                CASE
+                    WHEN UPPER(TRIM(COALESCE(ss.status, ''))) = 'DROP'
+                    THEN NULL ELSE g.final_grade
+                END AS final_grade,
+                CASE
+                    WHEN UPPER(TRIM(COALESCE(ss.status, ''))) = 'DROP'
+                    THEN 0 ELSE g.is_released
+                END AS is_released
             FROM student_subjects ss
             JOIN curriculum_subjects cs
                 ON ss.curriculum_subject_id = cs.curriculum_subject_id
@@ -71,6 +77,63 @@ def get_student_subjects(student_record_id, academic_period_id=None):
         print("Error retrieving student subjects:", error)
         return []
 
+    finally:
+        connection.close()
+
+
+def set_student_subject_drop(student_subject_id, registrar_user_id):
+    """Mark one assigned subject as DROP without deleting its grade history."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _validate_registrar(registrar_user_id, cursor):
+            return False, "Only Registrar or Admin accounts can mark a subject as DROP."
+
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id, status
+            FROM student_subjects
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject = cursor.fetchone()
+        if not subject:
+            return False, "Student subject record not found."
+
+        student_record_id, academic_period_id, current_status = subject
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason or "Access denied."
+
+        if str(current_status or "").strip().upper() == "DROP":
+            return False, "This subject is already marked as DROP."
+
+        cursor.execute("""
+            SELECT 1 FROM grades
+            WHERE student_subject_id = ? AND is_released = 1
+            LIMIT 1
+        """, (student_subject_id,))
+        if cursor.fetchone():
+            return False, "A subject with a released grade cannot be marked as DROP."
+
+        cursor.execute("""
+            UPDATE student_subjects
+            SET status = 'DROP'
+            WHERE student_subject_id = ?
+              AND student_record_id = ?
+              AND academic_period_id = ?
+        """, (student_subject_id, student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "The subject status was not updated."
+
+        connection.commit()
+        return True, "Subject marked as DROP. Its grade will be treated as empty."
+    except Exception as error:
+        connection.rollback()
+        print("Error marking subject as DROP:", error)
+        return False, str(error)
     finally:
         connection.close()
 
@@ -385,6 +448,7 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
                     WHERE ss.student_record_id = ?
                       AND ss.curriculum_subject_id = ?
                       AND g.is_released = 1
+                      AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
                 """, (student_record_id, matched_id))
 
                 grade_rows = cursor.fetchall()
