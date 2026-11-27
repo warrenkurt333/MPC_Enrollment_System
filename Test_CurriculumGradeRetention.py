@@ -234,7 +234,7 @@ class SubjectDropBackendTests(unittest.TestCase):
             "INSERT INTO grades VALUES (1, 100, '2.50', 1)"
         )
         self.connection.commit()
-        ok, message = set_student_subject_drop(100, 7)
+        ok, message = set_student_subject_drop(100, 8)
         self.assertFalse(ok)
         self.assertIn("released grade", message.lower())
         row = self.connection.execute(
