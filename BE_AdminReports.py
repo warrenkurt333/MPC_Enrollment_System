@@ -27,12 +27,14 @@ def get_admin_report_data(admin_user_id):
             return False, "Admin authorization required."
 
         cursor.execute("""
-            SELECT COUNT(*), COUNT(DISTINCT program)
+            SELECT COUNT(*)
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE u.role = 'Student'
         """)
-        total_students, total_programs = cursor.fetchone()
+        total_students = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM programs")
+        total_programs = cursor.fetchone()[0]
 
         cursor.execute("""
             SELECT s.program, COUNT(*)
