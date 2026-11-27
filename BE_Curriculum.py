@@ -327,6 +327,13 @@ def get_student_curriculum_grades(user_id, program_code):
                         WHERE er.student_record_id = st.student_record_id
                           AND er.status = 'Grades Released'
                           AND COALESCE(ers.previous_grade_released, 0) = 1
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM student_subjects ss_drop
+                              WHERE ss_drop.student_record_id = st.student_record_id
+                                AND ss_drop.curriculum_subject_id = cs.curriculum_subject_id
+                                AND UPPER(TRIM(COALESCE(ss_drop.status, ''))) = 'DROP'
+                          )
                           AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
                           AND ers.previous_grade IS NOT NULL
                         ORDER BY er.request_id DESC, ers.request_subject_id DESC
