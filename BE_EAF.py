@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
 from BE_RegistrarAssignments import registrar_can_access_student
 from BE_EnrollmentRequests import _ensure_request_tables
+from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
 
 FEE_CATEGORIES = (
@@ -21,6 +22,7 @@ FEE_CATEGORIES = (
 
 
 def _ensure_eaf_tables(cursor):
+    _ensure_subject_approval_tables(cursor)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS enrollment_assessments (
             assessment_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -130,7 +132,15 @@ def get_registrar_eaf_queue(user_id):
                 ON ap.academic_period_id = e.academic_period_id
             LEFT JOIN enrollment_assessments ea
                 ON ea.enrollment_id = e.enrollment_id
+            JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = e.enrollment_id
+             AND esa.status = 'Submitted'
             WHERE e.status = 'For Assessment'
+              AND EXISTS (
+                  SELECT 1 FROM enrollment_subject_approval_items esai
+                  WHERE esai.approval_id = esa.approval_id
+                    AND esai.decision = 'Accepted'
+              )
             ORDER BY e.created_at, e.enrollment_id
         """)
         rows = cursor.fetchall()
@@ -242,10 +252,16 @@ def get_eaf_details(user_id, enrollment_id):
             JOIN curriculum_subjects cs
                 ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
+            JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = ? AND esa.status = 'Submitted'
+            JOIN enrollment_subject_approval_items esai
+              ON esai.approval_id = esa.approval_id
+             AND esai.student_subject_id = ss.student_subject_id
+             AND esai.decision = 'Accepted'
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
               AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
             ORDER BY cs.display_order, sub.subject_code
-        """, (enrollment[1], enrollment[15]))
+        """, (enrollment_id, enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
 
         items = []
@@ -317,6 +333,19 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             return False, reason
         if enrollment[0] != "For Assessment":
             return False, "Only enrollments marked For Assessment can be edited."
+
+        cursor.execute("""
+            SELECT esa.approval_id
+            FROM enrollment_subject_approvals esa
+            WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
+              AND EXISTS (
+                  SELECT 1 FROM enrollment_subject_approval_items esai
+                  WHERE esai.approval_id = esa.approval_id
+                    AND esai.decision = 'Accepted'
+              )
+        """, (enrollment_id,))
+        if not cursor.fetchone():
+            return False, "Student subject approval is not complete or there are no accepted subjects. EAF processing is blocked."
 
         cursor.execute("""
             SELECT assessment_id, status
@@ -405,12 +434,15 @@ def release_eaf(user_id, enrollment_id):
             return False, "Only a saved Draft EAF for a For Assessment enrollment can be released."
 
         cursor.execute("""
-            SELECT COUNT(*) FROM student_subjects
-            WHERE student_record_id = ? AND academic_period_id = ?
-              AND UPPER(COALESCE(status, 'Enrolled')) != 'DROP'
-        """, (student_record_id, period_id))
+            SELECT COUNT(*)
+            FROM enrollment_subject_approvals esa
+            JOIN enrollment_subject_approval_items esai
+              ON esai.approval_id = esa.approval_id
+            WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
+              AND esai.decision = 'Accepted'
+        """, (enrollment_id,))
         if cursor.fetchone()[0] == 0:
-            return False, "No assigned subjects found. Ask the Program Chair to assign subjects first."
+            return False, "No student-approved subjects were found. EAF cannot be released."
 
         cursor.execute("""
             UPDATE enrollment_assessments
