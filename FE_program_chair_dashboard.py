@@ -369,6 +369,253 @@ def open_student_list_window():
     render_students()
 
 
+def open_section_management_window():
+    from BE_ProgramChairSections import (
+        get_section_setup_options,
+        create_program_section,
+        get_program_sections,
+        get_section_students,
+        get_section_eligible_students,
+        assign_student_to_section
+    )
+
+    ok, setup = get_section_setup_options(user_id)
+    if not ok:
+        messagebox.showerror("Section Management", str(setup), parent=app)
+        return
+    if not setup["periods"] or not setup["year_levels"]:
+        messagebox.showinfo(
+            "Section Management",
+            "Please make sure your program has academic periods and curriculum year levels.",
+            parent=app
+        )
+        return
+
+    window = ctk.CTkToplevel(app)
+    window.title("Program Chair - Section Management")
+    window.geometry("1120x760")
+    window.minsize(900, 620)
+    window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(window)
+
+    ctk.CTkLabel(
+        window, text=f"{setup['program_code']} - Section Management",
+        font=("Arial", 24, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=24, pady=(20, 5))
+    ctk.CTkLabel(
+        window,
+        text="Create sections for an academic period and assign students who already have an enrollment record.",
+        font=("Arial", 13), text_color="#6B587D", wraplength=1000
+    ).pack(anchor="w", padx=24, pady=(0, 14))
+
+    period_labels = {
+        f"{row[1]} | {row[2]}": row[0] for row in setup["periods"]
+    }
+    period_values = list(period_labels.keys())
+    selected_period_label = ctk.StringVar(value=period_values[0])
+
+    create_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
+    create_frame.pack(fill="x", padx=22, pady=(0, 14))
+    ctk.CTkLabel(
+        create_frame, text="CREATE SECTION",
+        font=("Arial", 15, "bold"), text_color="#352447"
+    ).grid(row=0, column=0, columnspan=3, sticky="w", padx=16, pady=(14, 8))
+
+    period_menu = ctk.CTkOptionMenu(
+        create_frame, values=period_values, variable=selected_period_label,
+        height=36, width=220, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F"
+    )
+    period_menu.grid(row=1, column=0, padx=12, pady=(0, 14), sticky="ew")
+
+    year_menu = ctk.CTkOptionMenu(
+        create_frame, values=setup["year_levels"], height=36, width=190,
+        fg_color="#352447", button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    year_menu.grid(row=1, column=1, padx=12, pady=(0, 14), sticky="ew")
+
+    section_name_entry = ctk.CTkEntry(
+        create_frame, placeholder_text="Section name (e.g. 4A)", height=36, width=220
+    )
+    section_name_entry.grid(row=1, column=2, padx=12, pady=(0, 14), sticky="ew")
+    create_frame.grid_columnconfigure((0, 1, 2), weight=1)
+
+    list_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
+    list_frame.pack(fill="both", expand=True, padx=22, pady=(0, 18))
+    ctk.CTkLabel(
+        list_frame, text="SECTIONS",
+        font=("Arial", 15, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=16, pady=(14, 8))
+
+    sections_scroll = ctk.CTkScrollableFrame(
+        list_frame, fg_color="transparent"
+    )
+    sections_scroll.pack(fill="both", expand=True, padx=10, pady=(0, 12))
+
+    def refresh_sections():
+        for child in sections_scroll.winfo_children():
+            child.destroy()
+
+        period_id = period_labels[selected_period_label.get()]
+        success, sections = get_program_sections(user_id, period_id)
+        if not success:
+            ctk.CTkLabel(
+                sections_scroll, text=str(sections),
+                text_color="#A33A3A"
+            ).pack(anchor="w", padx=10, pady=10)
+            return
+
+        if not sections:
+            ctk.CTkLabel(
+                sections_scroll, text="No sections created for this academic period yet.",
+                text_color="#6B587D"
+            ).pack(anchor="w", padx=10, pady=12)
+            return
+
+        for section in sections:
+            section_id, section_name, year_level, school_year, semester, student_count = section
+            card = ctk.CTkFrame(
+                sections_scroll, fg_color="#F6F3F8", corner_radius=10
+            )
+            card.pack(fill="x", padx=5, pady=6)
+
+            ctk.CTkLabel(
+                card,
+                text=f"{section_name}  |  {year_level}",
+                font=("Arial", 15, "bold"), text_color="#352447"
+            ).pack(anchor="w", padx=12, pady=(10, 2))
+            ctk.CTkLabel(
+                card,
+                text=f"{school_year} - {semester}  |  {student_count} assigned student(s)",
+                font=("Arial", 11), text_color="#6B587D"
+            ).pack(anchor="w", padx=12, pady=(0, 8))
+
+            action_row = ctk.CTkFrame(card, fg_color="transparent")
+            action_row.pack(fill="x", padx=10, pady=(0, 10))
+
+            def manage_section(sid=section_id, title=section_name):
+                open_section_students_window(sid, title)
+
+            create_styled_button(
+                action_row, text="MANAGE STUDENTS", height=32,
+                command=manage_section
+            ).pack(side="right")
+
+    def create_section():
+        period_id = period_labels[selected_period_label.get()]
+        success, message = create_program_section(
+            user_id, period_id, year_menu.get(), section_name_entry.get()
+        )
+        if success:
+            messagebox.showinfo("Section Management", message, parent=window)
+            section_name_entry.delete(0, "end")
+            refresh_sections()
+        else:
+            messagebox.showerror("Section Management", message, parent=window)
+
+    create_styled_button(
+        create_frame, text="CREATE SECTION", height=36,
+        command=create_section
+    ).grid(row=1, column=3, padx=12, pady=(0, 14), sticky="ew")
+    create_frame.grid_columnconfigure(3, weight=1)
+
+    period_menu.configure(command=lambda _value: refresh_sections())
+    refresh_sections()
+
+
+def open_section_students_window(section_id, section_name):
+    from BE_ProgramChairSections import (
+        get_section_students,
+        get_section_eligible_students,
+        assign_student_to_section
+    )
+
+    window = ctk.CTkToplevel(app)
+    window.title(f"Section - {section_name}")
+    window.geometry("850x620")
+    window.minsize(700, 500)
+    window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(window)
+
+    ctk.CTkLabel(
+        window, text=f"{section_name} - Assigned Students",
+        font=("Arial", 22, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=22, pady=(18, 10))
+
+    controls = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=10)
+    controls.pack(fill="x", padx=20, pady=(0, 12))
+
+    eligible_ok, eligible = get_section_eligible_students(user_id, section_id)
+    if not eligible_ok:
+        messagebox.showerror("Section Management", str(eligible), parent=window)
+        window.destroy()
+        return
+
+    eligible_labels = {
+        f"{row[1]} - {row[2]} ({row[3]})": row[0] for row in eligible
+    }
+    eligible_values = list(eligible_labels.keys())
+    student_menu = ctk.CTkOptionMenu(
+        controls, values=eligible_values or ["No eligible enrolled students"],
+        height=36, width=420, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F",
+        state="normal" if eligible_values else "disabled"
+    )
+    student_menu.pack(side="left", padx=12, pady=12)
+
+    students_frame = ctk.CTkScrollableFrame(
+        window, fg_color="#FFFFFF", corner_radius=10
+    )
+    students_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+
+    def refresh_students():
+        for child in students_frame.winfo_children():
+            child.destroy()
+        ok, students = get_section_students(user_id, section_id)
+        if not ok:
+            ctk.CTkLabel(students_frame, text=str(students)).pack(anchor="w", padx=12, pady=10)
+            return
+        if not students:
+            ctk.CTkLabel(
+                students_frame, text="No students assigned to this section yet.",
+                text_color="#6B587D"
+            ).pack(anchor="w", padx=12, pady=10)
+        for row in students:
+            ctk.CTkLabel(
+                students_frame,
+                text=f"{row[0]}  |  {row[1]}  |  {row[2]}",
+                font=("Arial", 12), text_color="#352447"
+            ).pack(anchor="w", padx=12, pady=7)
+
+    def add_student():
+        selected = student_menu.get()
+        student_record_id = eligible_labels.get(selected)
+        if student_record_id is None:
+            return
+        ok, message = assign_student_to_section(
+            user_id, section_id, student_record_id
+        )
+        if ok:
+            messagebox.showinfo("Section Management", message, parent=window)
+            eligible_labels.pop(selected, None)
+            remaining = list(eligible_labels.keys())
+            student_menu.configure(
+                values=remaining or ["No eligible enrolled students"],
+                state="normal" if remaining else "disabled"
+            )
+            if remaining:
+                student_menu.set(remaining[0])
+            refresh_students()
+        else:
+            messagebox.showerror("Section Management", message, parent=window)
+
+    create_styled_button(
+        controls, text="ADD STUDENT", height=36, command=add_student
+    ).pack(side="left", padx=(0, 12), pady=12)
+    refresh_students()
+
+
 def open_enrollment_records_window():
     success, records = get_program_enrollment_records(user_id)
 
@@ -1541,6 +1788,7 @@ navigation_buttons = [
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
+    "Section Management",
     "EAF Processing"
 ]
 
@@ -1548,7 +1796,8 @@ navigation_actions = {
     "Student List": open_student_list_window,
     "Enrollment Verification": open_enrollment_verification_window,
     "Subject Selection": open_subject_selection_window,
-    "Enrollment Records": open_enrollment_records_window
+    "Enrollment Records": open_enrollment_records_window,
+    "Section Management": open_section_management_window
 }
 
 for button_text in navigation_buttons:
