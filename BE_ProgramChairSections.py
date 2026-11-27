@@ -265,7 +265,7 @@ def get_section_eligible_students(chair_user_id, section_id):
               AND LOWER(TRIM(u.role)) = 'student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
-              AND LOWER(TRIM(s.year_level)) IN (${placeholders})
+              AND LOWER(TRIM(s.year_level)) IN ({placeholders})
             ORDER BY u.full_name COLLATE NOCASE
         """, (academic_period_id, assignment[1], *matching_year_labels))
         return True, cursor.fetchall()
