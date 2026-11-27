@@ -156,6 +156,38 @@ def delete_student(user_id):
 
     try:
         cursor.execute("""
+            SELECT student_record_id
+            FROM students
+            WHERE user_id = ?
+        """, (user_id,))
+        student = cursor.fetchone()
+        if student:
+            student_record_id = student[0]
+            for table_name in (
+                "enrollment_requests",
+                "enrollments",
+                "student_subjects",
+            ):
+                cursor.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (table_name,)
+                )
+                if cursor.fetchone() is None:
+                    continue
+                cursor.execute(
+                    f"SELECT 1 FROM {table_name} "
+                    "WHERE student_record_id = ? LIMIT 1",
+                    (student_record_id,)
+                )
+                if cursor.fetchone():
+                    connection.rollback()
+                    return (
+                        False,
+                        "This student has enrollment history or transactions. "
+                        "Deletion is blocked to protect academic records."
+                    )
+
+        cursor.execute("""
             DELETE FROM users
             WHERE user_id = ? AND role = 'Student'
         """, (user_id,))
