@@ -500,7 +500,8 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                full_name TEXT
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -516,6 +517,8 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                student_id TEXT,
                 program TEXT NOT NULL,
                 year_level TEXT NOT NULL
             );
@@ -545,11 +548,12 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
                 final_grade TEXT,
                 is_released INTEGER NOT NULL
             );
-            INSERT INTO users VALUES (7, 'Program Chair');
+            INSERT INTO users VALUES (7, 'Program Chair', 'Test Chair');
+            INSERT INTO users VALUES (8, 'Student', 'Test Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO academic_periods VALUES (3, 'First Semester');
-            INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
+            INSERT INTO students VALUES (10, 8, 'TEST-001', 'BSCpE', '1st Year');
             INSERT INTO enrollment_requests VALUES
                 (300, 10, 3, 'Regular', 'Program Chair Verified');
         """)
