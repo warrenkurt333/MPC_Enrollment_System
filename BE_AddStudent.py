@@ -5,6 +5,7 @@ import re
 import sqlite3
 
 from DB_login import connect_db
+from BE_Login import validate_password_strength
 
 
 def hash_password(password):
@@ -33,8 +34,9 @@ def add_student(student_id, full_name, email, program, year_level, password):
         return False, "Please complete all fields."
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email.strip()):
         return False, "Please enter a valid school email address."
-    if len(password) < 8:
-        return False, "Password must be at least 8 characters."
+    password_ok, password_message = validate_password_strength(password)
+    if not password_ok:
+        return False, password_message
 
     connection = connect_db()
     cursor = connection.cursor()
