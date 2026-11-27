@@ -95,6 +95,18 @@ class AdminReportsTests(unittest.TestCase):
             "Regular", "Pending Verification"
         ))
 
+    def test_groups_legacy_program_aliases_together(self):
+        self.connection.execute(
+            "INSERT INTO users VALUES (4, 'Second Student', 'second@example.com', 'Student')"
+        )
+        self.connection.execute(
+            "INSERT INTO students VALUES (11, 4, 'S-002', 'BS CpE', '2nd Year')"
+        )
+        self.connection.commit()
+        ok, data = get_admin_report_data(1)
+        self.assertTrue(ok, data)
+        self.assertEqual(data["by_program"], [("BSCpE", 2)])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
