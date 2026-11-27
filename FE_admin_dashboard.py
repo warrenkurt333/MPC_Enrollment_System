@@ -654,6 +654,13 @@ def show_students_page():
         padx=20,
         pady=5
     )
+
+    customtkinter.CTkLabel(
+        StudentListFrame,
+        text="Showing the 20 most recently registered students. Use search to find other students.",
+        font=("Arial", 11),
+        text_color="gray"
+    ).pack(anchor="w", padx=20, pady=(0, 5))
     
     SearchEntry.bind(
         "<KeyRelease>",
