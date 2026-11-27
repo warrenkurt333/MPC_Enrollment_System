@@ -94,7 +94,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     )
     subject_list.pack(fill="both", expand=True, padx=12, pady=(0, 10))
     save_button = create_styled_button(
-        grade_panel, text="SAVE ALL PREVIOUS GRADES AS UNRELEASED",
+        grade_panel, text="SAVE AVAILABLE PREVIOUS GRADES",
         height=42, fg_color=GOLD, hover_color="#D4AC18",
         text_color="#111111", state="disabled"
     )
