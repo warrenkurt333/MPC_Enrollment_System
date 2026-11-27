@@ -11,7 +11,8 @@ from BE_AdminReports import (
 
 class AdminReportsTests(unittest.TestCase):
     def setUp(self):
-        self.connection = sqlite3.connect(":memory:")
+        self.db_uri = f"file:TestAdminReportspy_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
@@ -50,7 +51,12 @@ class AdminReportsTests(unittest.TestCase):
             INSERT INTO enrollment_requests VALUES
                 (100, 10, 1, 'Regular', 'Pending Verification', '2026-11-01');
         """)
-        patcher = patch("BE_AdminReports.connect_db", return_value=self.connection)
+        def open_test_connection():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        patcher = patch("BE_AdminReports.connect_db", side_effect=open_test_connection)
         patcher.start()
         self.addCleanup(patcher.stop)
 
