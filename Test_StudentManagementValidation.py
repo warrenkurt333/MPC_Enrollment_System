@@ -7,7 +7,8 @@ from BE_Student import delete_student, update_student
 
 class StudentEditValidationTests(unittest.TestCase):
     def setUp(self):
-        self.connection = sqlite3.connect(":memory:")
+        self.db_uri = f"file:student_edit_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
@@ -32,7 +33,12 @@ class StudentEditValidationTests(unittest.TestCase):
                 (10, 1, 'BSCpE', '1st Year'),
                 (20, 2, 'BSECE', '2nd Year');
         """)
-        patcher = patch("BE_Student.connect_db", return_value=self.connection)
+        def open_test_connection():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        patcher = patch("BE_Student.connect_db", side_effect=open_test_connection)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -124,6 +130,7 @@ class StudentEditValidationTests(unittest.TestCase):
         self.connection.execute(
             "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 10)"
         )
+        self.connection.commit()
         success, message = delete_student(1)
         self.assertFalse(success)
         self.assertIn("Deletion is blocked", message)
