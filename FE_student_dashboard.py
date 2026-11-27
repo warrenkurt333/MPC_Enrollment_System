@@ -1245,9 +1245,9 @@ def show_released_eaf_page():
     else:
         enrollment = data["enrollment"]
         summary = (
-            f"EAF Number: {data['eaf_number']}\\n"
-            f"School Year: {enrollment[5]}  |  Semester: {enrollment[6]}\\n"
-            f"Enrollment Status: {enrollment[7]}\\n"
+            f"EAF Number: {data['eaf_number']}\n"
+            f"School Year: {enrollment[5]}  |  Semester: {enrollment[6]}\n"
+            f"Enrollment Status: {enrollment[7]}\n"
             f"Total Subjects: {len(data['subjects'])}  |  Fee Items: {len(data['fee_items'])}"
         )
         customtkinter.CTkLabel(
