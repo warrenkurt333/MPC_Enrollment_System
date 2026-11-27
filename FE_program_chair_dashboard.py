@@ -412,7 +412,7 @@ def open_section_management_window():
         f"{row[1]} | {row[2]}": row[0] for row in setup["periods"]
     }
     period_values = list(period_labels.keys())
-    selected_period_label = ctk.StringVar(value=period_values[0])
+    selected_period_label = StringVar(value=period_values[0])
 
     create_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
     create_frame.pack(fill="x", padx=22, pady=(0, 14))
@@ -439,7 +439,8 @@ def open_section_management_window():
         create_frame, placeholder_text="Section name (e.g. 4A)", height=36, width=220
     )
     section_name_entry.grid(row=1, column=2, padx=12, pady=(0, 14), sticky="ew")
-    create_frame.grid_columnconfigure((0, 1, 2), weight=1)
+    for column_index in range(4):
+        create_frame.grid_columnconfigure(column_index, weight=1)
 
     list_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
     list_frame.pack(fill="both", expand=True, padx=22, pady=(0, 18))
@@ -1548,7 +1549,7 @@ print("Total Curriculum Subjects:", len(curriculum))
 
 
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import messagebox, StringVar
 
 
 def bring_window_to_front(window):
