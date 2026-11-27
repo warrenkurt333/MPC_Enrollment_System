@@ -2,6 +2,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
 from BE_RegistrarAssignments import registrar_can_access_student
+from BE_Curriculum import normalize_curriculum_year_level
 
 
 def get_student_subjects(student_record_id, academic_period_id=None):
@@ -41,11 +42,15 @@ def get_student_subjects(student_record_id, academic_period_id=None):
 
         query += """
             ORDER BY
-                CASE cs.year_level
-                    WHEN 'First Year' THEN 1
-                    WHEN 'Second Year' THEN 2
-                    WHEN 'Third Year' THEN 3
-                    WHEN 'Fourth Year' THEN 4
+                CASE LOWER(TRIM(cs.year_level))
+                    WHEN '1st year' THEN 1
+                    WHEN 'first year' THEN 1
+                    WHEN '2nd year' THEN 2
+                    WHEN 'second year' THEN 2
+                    WHEN '3rd year' THEN 3
+                    WHEN 'third year' THEN 3
+                    WHEN '4th year' THEN 4
+                    WHEN 'fourth year' THEN 4
                     ELSE 5
                 END,
                 CASE cs.semester
@@ -94,17 +99,26 @@ def assign_semester_subjects(
 
         program_code = student[0]
 
-        cursor.execute("""
+        normalized_year = normalize_curriculum_year_level(year_level).casefold()
+        year_aliases = {
+            "1st year": ("1st year", "first year"),
+            "2nd year": ("2nd year", "second year"),
+            "3rd year": ("3rd year", "third year"),
+            "4th year": ("4th year", "fourth year"),
+        }
+        matching_year_labels = year_aliases.get(normalized_year, (normalized_year,))
+        placeholders = ", ".join("?" for _ in matching_year_labels)
+        cursor.execute(f"""
             SELECT
                 cs.curriculum_subject_id
             FROM curriculum_subjects cs
             JOIN programs p
                 ON cs.program_id = p.program_id
-            WHERE p.program_code = ?
-              AND cs.year_level = ?
-              AND cs.semester = ?
+            WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
+              AND LOWER(TRIM(cs.year_level)) IN ({placeholders})
+              AND LOWER(TRIM(cs.semester)) = LOWER(TRIM(?))
             ORDER BY cs.display_order
-        """, (program_code, year_level, semester))
+        """, (program_code, *matching_year_labels, semester))
 
         curriculum_subjects = cursor.fetchall()
 
