@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
+from BE_Curriculum import add_curriculum_subject
 from BE_AdminCurriculum import (
     add_admin_curriculum_subject,
     delete_admin_curriculum_subject,
@@ -81,6 +82,14 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("Admin authorization", message)
         ok, message = add_admin_curriculum_subject(
+            2, "BSCpE", "CPE102", "Programming", 3,
+            "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+    def test_legacy_curriculum_add_entry_point_also_requires_admin(self):
+        ok, message = add_curriculum_subject(
             2, "BSCpE", "CPE102", "Programming", 3,
             "1st Year", "First Semester"
         )
