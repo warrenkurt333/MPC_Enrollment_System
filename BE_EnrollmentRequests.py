@@ -773,6 +773,72 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         connection.close()
 
 
+
+def get_enrollment_request_documents(registrar_user_id, request_id):
+    """Load checklist and EAF documents after enforcing the request's route."""
+    ok, details = get_enrollment_request_details(
+        registrar_user_id, request_id
+    )
+    if not ok:
+        return False, details
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT st.user_id, st.student_id, st.program, st.year_level,
+                   u.full_name, er.academic_period_id,
+                   (
+                       SELECT e.enrollment_id
+                       FROM enrollments e
+                       WHERE e.student_record_id = er.student_record_id
+                         AND e.academic_period_id = er.academic_period_id
+                       ORDER BY e.enrollment_id DESC
+                       LIMIT 1
+                   ) AS enrollment_id
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            WHERE er.request_id = ?
+        """, (request_id,))
+        student = cursor.fetchone()
+        if not student:
+            return False, "Student record for this request was not found."
+        connection.commit()
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Unable to load student documents: {error}"
+    finally:
+        connection.close()
+
+    from BE_Curriculum import (
+        get_student_curriculum_grades, get_student_enrolled_date
+    )
+    from BE_EAF import get_eaf_details
+
+    curriculum = get_student_curriculum_grades(student[0], student[2])
+    enrolled_date = get_student_enrolled_date(student[0])
+    eaf_data = None
+    if student[6] is not None:
+        eaf_ok, eaf_result = get_eaf_details(registrar_user_id, student[6])
+        if eaf_ok:
+            eaf_data = eaf_result
+        elif "not found" not in str(eaf_result).casefold():
+            return False, eaf_result
+
+    return True, {
+        "student": {
+            "user_id": student[0], "student_id": student[1],
+            "program": student[2], "year_level": student[3],
+            "full_name": student[4],
+        },
+        "curriculum": curriculum,
+        "enrolled_date": enrolled_date,
+        "eaf": eaf_data,
+        "request_details": details,
+    }
+
+
 def review_enrollment_request(
     registrar_user_id, request_id, decision, notes=""
 ):
