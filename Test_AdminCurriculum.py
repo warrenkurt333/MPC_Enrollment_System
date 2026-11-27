@@ -187,6 +187,10 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertTrue(ok, message)
 
     def test_program_delete_is_blocked_when_students_use_it(self):
+        # Remove the curriculum mapping so this test isolates the student-record safeguard.
+        self.connection.execute(
+            "DELETE FROM curriculum_subjects WHERE program_id = 1"
+        )
         self.connection.execute(
             "INSERT INTO students(student_record_id, program) VALUES (10, 'BSCpE')"
         )
