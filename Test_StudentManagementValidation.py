@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from BE_Student import delete_student, update_student
+from BE_Student import delete_student, update_student, get_all_students, search_students
 
 
 class StudentEditValidationTests(unittest.TestCase):
@@ -44,6 +44,42 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def tearDown(self):
         self.connection.close()
+
+    def test_student_list_returns_only_20_most_recent_records(self):
+        self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
+        for user_id in range(4, 31):
+            self.connection.execute(
+                "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
+                (user_id, f"Student {user_id}", f"student{user_id}@example.com")
+            )
+            self.connection.execute(
+                "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
+                (user_id * 10, user_id, f"TEST-{user_id:03d}")
+            )
+        self.connection.commit()
+
+        rows = get_all_students()
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(rows[0][0], 30)
+        self.assertEqual(rows[-1][0], 11)
+
+    def test_student_search_returns_latest_20_matches(self):
+        self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
+        for user_id in range(4, 31):
+            self.connection.execute(
+                "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
+                (user_id, f"Demo Student {user_id}", f"demo{user_id}@example.com")
+            )
+            self.connection.execute(
+                "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
+                (user_id * 10, user_id, f"DEMO-{user_id:03d}")
+            )
+        self.connection.commit()
+
+        rows = search_students("Demo Student")
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(rows[0][0], 30)
+        self.assertEqual(rows[-1][0], 11)
 
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
