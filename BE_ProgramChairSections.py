@@ -56,9 +56,10 @@ def get_section_setup_options(chair_user_id):
 
         program_id, program_code = assignment
         cursor.execute("""
-            SELECT DISTINCT year_level
+            SELECT year_level
             FROM curriculum_subjects
             WHERE program_id = ?
+            GROUP BY year_level
             ORDER BY MIN(display_order), year_level
         """, (program_id,))
         year_levels = [row[0] for row in cursor.fetchall()]
