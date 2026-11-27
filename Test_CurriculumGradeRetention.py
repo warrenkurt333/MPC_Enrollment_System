@@ -789,5 +789,109 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
 
 
 
+class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
+    """Verify individual assignment updates only the newest verified request."""
+
+    def setUp(self):
+        from BE_ProgramChair import save_student_enrollment
+        self.assign = save_student_enrollment
+        self.db_uri = f"file:individual_assignment_request_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE program_chairs (
+                user_id INTEGER NOT NULL,
+                program_id INTEGER NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                program TEXT NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            INSERT INTO users VALUES (7, 'Program Chair');
+            INSERT INTO users VALUES (8, 'Student');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO program_chairs VALUES (7, 1);
+            INSERT INTO students VALUES (10, 8, 'BSCpE');
+            INSERT INTO academic_periods VALUES (3);
+            INSERT INTO enrollment_requests VALUES
+                (299, 10, 3, 'Program Chair Verified'),
+                (300, 10, 3, 'program chair verified');
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patches = [
+            patch("BE_ProgramChair.connect_db", side_effect=open_test_connection),
+            patch("BE_ProgramChair._ensure_request_tables"),
+            patch(
+                "BE_ProgramChair.prepare_subject_selection",
+                return_value=(True, {
+                    "selected_subjects": [{
+                        "curriculum_subject_id": 101,
+                        "subject_code": "CPE101",
+                        "units": 3,
+                    }],
+                    "total_units": 3,
+                }),
+            ),
+        ]
+        for mocked in patches:
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_updates_only_latest_verified_request_case_insensitively(self):
+        ok, result = self.assign(7, 10, 3, [101])
+        self.assertTrue(ok, result)
+        statuses = dict(self.connection.execute("""
+            SELECT request_id, status
+            FROM enrollment_requests
+            ORDER BY request_id
+        """).fetchall())
+        self.assertEqual(statuses[299], "Program Chair Verified")
+        self.assertEqual(statuses[300], "Subjects Assigned")
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            1,
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM student_subjects").fetchone()[0],
+            1,
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
