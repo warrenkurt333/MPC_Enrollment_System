@@ -10,7 +10,8 @@ sys.path.append(os.path.abspath(
 from UI_Styles import create_styled_button
 from BE_Login import (
     login_user, complete_first_login,
-    get_account_security_question, reset_account_password
+    get_account_security_question, reset_account_password,
+    validate_password_strength
 )
 
 import customtkinter
@@ -205,11 +206,10 @@ def open_first_login_setup(user_data):
             )
             return
 
-        if len(password) < 8:
+        password_ok, password_message = validate_password_strength(password)
+        if not password_ok:
             messagebox.showerror(
-                "Invalid Password",
-                "Your new password must be at least 8 characters long.",
-                parent=setup_window
+                "Invalid Password", password_message, parent=setup_window
             )
             new_password.focus_set()
             return
@@ -366,10 +366,10 @@ def open_forgot_password():
             )
             return
 
-        if len(password) < 8:
+        password_ok, password_message = validate_password_strength(password)
+        if not password_ok:
             status_label.configure(
-                text="Password must be at least 8 characters long.",
-                text_color="#C0392B"
+                text=password_message, text_color="#C0392B"
             )
             new_entry.focus_set()
             return
