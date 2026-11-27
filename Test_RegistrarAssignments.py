@@ -1,5 +1,8 @@
 import sqlite3
 import unittest
+from unittest.mock import patch
+
+from BE_EnrollmentRequests import get_registrar_enrollment_requests
 
 from BE_RegistrarAssignments import (
     ensure_registrar_assignment_table,
@@ -220,6 +223,125 @@ class RegistrarAssignmentTests(unittest.TestCase):
             self.cursor, 1, "2nd Year"
         )
         self.assertTrue(any("EAF: Draft" in item for item in blockers))
+
+
+    def test_enrollment_request_database_pagination(self):
+        def make_database():
+            connection = sqlite3.connect(":memory:")
+            cursor = connection.cursor()
+            cursor.executescript("""
+                CREATE TABLE users (
+                    user_id INTEGER PRIMARY KEY,
+                    role TEXT NOT NULL,
+                    full_name TEXT NOT NULL
+                );
+                CREATE TABLE programs (
+                    program_id INTEGER PRIMARY KEY,
+                    program_code TEXT NOT NULL
+                );
+                CREATE TABLE students (
+                    student_record_id INTEGER PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    student_id TEXT NOT NULL,
+                    program TEXT NOT NULL,
+                    year_level TEXT NOT NULL
+                );
+                CREATE TABLE academic_periods (
+                    academic_period_id INTEGER PRIMARY KEY,
+                    school_year TEXT NOT NULL,
+                    semester TEXT NOT NULL
+                );
+            """)
+            cursor.execute(
+                "INSERT INTO users(user_id, role, full_name) VALUES (2, 'Registrar', 'Test Registrar')"
+            )
+            cursor.execute(
+                "INSERT INTO programs(program_id, program_code) VALUES (1, 'BSCpE')"
+            )
+            cursor.execute(
+                "INSERT INTO academic_periods(academic_period_id, school_year, semester) VALUES (1, '2026-2027', 'First Semester')"
+            )
+            ensure_registrar_assignment_table(cursor)
+            cursor.execute(
+                "INSERT INTO registrar_assignments(user_id, program_id, slot) VALUES (2, 1, '1st Year')"
+            )
+
+            for index in range(23):
+                student_record_id = index + 1
+                student_user_id = index + 100
+                cursor.execute(
+                    "INSERT INTO users(user_id, role, full_name) VALUES (?, 'Student', ?)",
+                    (student_user_id, f"Test Student {student_record_id}"),
+                )
+                cursor.execute("""
+                    INSERT INTO students(
+                        student_record_id, user_id, student_id, program, year_level
+                    ) VALUES (?, ?, ?, 'BSCpE', '1st Year')
+                """, (
+                    student_record_id, student_user_id,
+                    f"TEST-{student_record_id:03d}",
+                ))
+                request_status = (
+                    "Pending Verification" if index < 12 else "For Correction"
+                )
+                cursor.execute("""
+                    INSERT INTO enrollment_requests(
+                        student_record_id, academic_period_id, student_type, status
+                    ) VALUES (?, 1, 'Regular', ?)
+                """, (student_record_id, request_status))
+
+            connection.commit()
+            return connection
+
+        with patch(
+            "BE_EnrollmentRequests.connect_db",
+            side_effect=make_database,
+        ):
+            ok, first_page = get_registrar_enrollment_requests(
+                2, status="All", page=1, page_size=10
+            )
+            self.assertTrue(ok, first_page)
+            self.assertEqual(first_page["total"], 23)
+            self.assertEqual(first_page["page"], 1)
+            self.assertEqual(len(first_page["rows"]), 10)
+
+            ok, second_page = get_registrar_enrollment_requests(
+                2, status="All", page=2, page_size=10
+            )
+            self.assertTrue(ok, second_page)
+            self.assertEqual(len(second_page["rows"]), 10)
+
+            ok, third_page = get_registrar_enrollment_requests(
+                2, status="All", page=3, page_size=10
+            )
+            self.assertTrue(ok, third_page)
+            self.assertEqual(len(third_page["rows"]), 3)
+
+            all_ids = (
+                [row[0] for row in first_page["rows"]]
+                + [row[0] for row in second_page["rows"]]
+                + [row[0] for row in third_page["rows"]]
+            )
+            self.assertEqual(len(all_ids), 23)
+            self.assertEqual(len(set(all_ids)), 23)
+
+            ok, filtered_first = get_registrar_enrollment_requests(
+                2, status="For Correction", page=1, page_size=10
+            )
+            self.assertTrue(ok, filtered_first)
+            self.assertEqual(filtered_first["total"], 11)
+            self.assertEqual(len(filtered_first["rows"]), 10)
+
+            ok, filtered_second = get_registrar_enrollment_requests(
+                2, status="For Correction", page=2, page_size=10
+            )
+            self.assertTrue(ok, filtered_second)
+            self.assertEqual(filtered_second["total"], 11)
+            self.assertEqual(len(filtered_second["rows"]), 1)
+            self.assertTrue(
+                all(row[9] == "For Correction" for row in filtered_first["rows"])
+            )
+            self.assertEqual(filtered_second["rows"][0][9], "For Correction")
 
 
 if __name__ == "__main__":
