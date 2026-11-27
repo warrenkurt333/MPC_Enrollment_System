@@ -16,6 +16,7 @@ class StudentEditValidationTests(unittest.TestCase):
                 role TEXT NOT NULL
             );
             CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
                 user_id INTEGER UNIQUE NOT NULL,
                 program TEXT NOT NULL,
                 year_level TEXT NOT NULL,
@@ -26,10 +27,10 @@ class StudentEditValidationTests(unittest.TestCase):
                 (1, 'Student One', 'one@example.com', 'Student'),
                 (2, 'Student Two', 'two@example.com', 'Student'),
                 (3, 'Staff Member', 'staff@example.com', 'Registrar');
-            INSERT INTO students(user_id, program, year_level)
+            INSERT INTO students(student_record_id, user_id, program, year_level)
             VALUES
-                (1, 'BSCpE', '1st Year'),
-                (2, 'BSECE', '2nd Year');
+                (10, 1, 'BSCpE', '1st Year'),
+                (20, 2, 'BSECE', '2nd Year');
         """)
         patcher = patch("BE_Student.connect_db", return_value=self.connection)
         patcher.start()
@@ -121,7 +122,7 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         """)
         self.connection.execute(
-            "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 1)"
+            "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 10)"
         )
         success, message = delete_student(1)
         self.assertFalse(success)
