@@ -795,7 +795,10 @@ def build_enrollment_control_page(parent, admin_user_id):
         year_level_vars[year_level] = variable
         ctk.CTkCheckBox(
             year_level_frame, text=year_level, variable=variable,
-            font=("Arial", 12), text_color=DARK
+            font=("Arial", 12), text_color=DARK,
+            command=lambda: open_button.configure(
+                state="normal" if period_options.get("selected") and any(v.get() for v in year_level_vars.values()) else "disabled"
+            )
         ).pack(side="left", padx=(0, 18))
 
     status_label = ctk.CTkLabel(
@@ -869,6 +872,9 @@ def build_enrollment_control_page(parent, admin_user_id):
         end_year_entry.configure(state=("disabled" if is_open else "normal"))
         semester_menu.configure(state=("disabled" if is_open else "normal"))
         add_period_button.configure(state=("disabled" if is_open else "normal"))
+        for checkbox in year_level_frame.winfo_children():
+            if isinstance(checkbox, ctk.CTkCheckBox):
+                checkbox.configure(state=("disabled" if is_open else "normal"))
 
     def add_period():
         start_year = start_year_entry.get().strip()
