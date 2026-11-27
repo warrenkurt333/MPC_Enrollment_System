@@ -14,9 +14,12 @@ from FE_registrar_dashboard import (
     build_eaf_processing_page,
     build_enrollment_control_page,
 )
+from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
+from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
+    get_enrollment_request_documents,
     review_enrollment_request,
 )
 
@@ -1539,6 +1542,130 @@ def show_enrollment_requests_page():
             text=f"{request[3]} | {request[6]} - {request[7]} | Status: {request[4]}",
             font=("Arial", 13), text_color="#666666"
         ).pack(anchor="w", padx=22, pady=(0, 12))
+
+
+        document_actions = customtkinter.CTkFrame(
+            review_window, fg_color="transparent"
+        )
+        document_actions.pack(fill="x", padx=20, pady=(0, 6))
+
+        def load_request_documents():
+            ok, documents = get_enrollment_request_documents(
+                MANAGEMENT_USER_ID, request_id
+            )
+            if not ok:
+                messagebox.showerror(
+                    "Unable to Load Student Documents", str(documents),
+                    parent=review_window
+                )
+                return None
+            return documents
+
+        def view_request_curriculum():
+            documents = load_request_documents()
+            if documents is None:
+                return
+            student = documents["student"]
+            curriculum_window = customtkinter.CTkToplevel(review_window)
+            curriculum_window.title("Student Curriculum Checklist")
+            curriculum_window.geometry("900x650")
+            curriculum_window.transient(review_window)
+            customtkinter.CTkLabel(
+                curriculum_window,
+                text=f"{student['full_name']} | {student['student_id']}",
+                font=("Arial", 18, "bold"), text_color="#402D5A"
+            ).pack(anchor="w", padx=18, pady=(16, 4))
+            customtkinter.CTkLabel(
+                curriculum_window,
+                text=f"{student['program']} | {student['year_level']} | "
+                     f"Date Enrolled: {documents['enrolled_date']}",
+                font=("Arial", 12), text_color="#666666"
+            ).pack(anchor="w", padx=18, pady=(0, 10))
+            table_frame = customtkinter.CTkScrollableFrame(
+                curriculum_window, fg_color="#F6F3F8"
+            )
+            table_frame.pack(fill="both", expand=True, padx=16, pady=8)
+            headers = ("Year", "Semester", "Grade", "Code", "Subject", "Units")
+            widths = (100, 115, 55, 105, 360, 55)
+            header_row = customtkinter.CTkFrame(table_frame, fg_color="#402D5A")
+            header_row.pack(fill="x", pady=(0, 4))
+            for label, width in zip(headers, widths):
+                customtkinter.CTkLabel(
+                    header_row, text=label, width=width,
+                    text_color="white", font=("Arial", 11, "bold")
+                ).pack(side="left", padx=2, pady=7)
+            for subject in documents["curriculum"]:
+                row_frame = customtkinter.CTkFrame(
+                    table_frame, fg_color="#FFFFFF"
+                )
+                row_frame.pack(fill="x", pady=1)
+                values = (
+                    subject[4], subject[5], subject[9] or "—",
+                    subject[1], subject[2], subject[3]
+                )
+                for value, width in zip(values, widths):
+                    customtkinter.CTkLabel(
+                        row_frame, text=str(value), width=width,
+                        anchor="w", font=("Arial", 10)
+                    ).pack(side="left", padx=2, pady=5)
+            create_styled_button(
+                curriculum_window, text="SAVE CURRICULUM CHECKLIST AS PDF",
+                height=38, fg_color="#402D5A", hover_color="#59436F",
+                command=lambda: export_curriculum_checklist_pdf(
+                    documents["curriculum"], student["full_name"],
+                    student["student_id"], student["program"],
+                    curriculum_window, documents["enrolled_date"]
+                )
+            ).pack(anchor="e", padx=18, pady=12)
+
+        def view_request_eaf():
+            documents = load_request_documents()
+            if documents is None:
+                return
+            if not documents["eaf"]:
+                messagebox.showinfo(
+                    "EAF Not Available",
+                    "There is no released EAF for this enrollment request yet.",
+                    parent=review_window
+                )
+                return
+            eaf_window = customtkinter.CTkToplevel(review_window)
+            eaf_window.title("Student EAF / Registration Form")
+            eaf_window.geometry("460x210")
+            eaf_window.transient(review_window)
+            customtkinter.CTkLabel(
+                eaf_window, text="Student EAF / Registration Form",
+                font=("Arial", 17, "bold"), text_color="#402D5A"
+            ).pack(anchor="w", padx=18, pady=(18, 8))
+            customtkinter.CTkLabel(
+                eaf_window,
+                text=f"EAF: {documents['eaf']['eaf_number']}\n"
+                     f"Status: {documents['eaf']['enrollment'][11]}",
+                font=("Arial", 12), text_color="#555555", justify="left"
+            ).pack(anchor="w", padx=18, pady=4)
+            actions = customtkinter.CTkFrame(eaf_window, fg_color="transparent")
+            actions.pack(fill="x", padx=14, pady=14)
+            create_styled_button(
+                actions, text="OPEN / PRINT EAF", height=38,
+                fg_color="#59436F", hover_color="#402D5A",
+                command=lambda: open_eaf_print_preview(documents["eaf"])
+            ).pack(side="left", padx=4)
+            create_styled_button(
+                actions, text="SAVE EAF AS PDF", height=38,
+                fg_color="#402D5A", hover_color="#59436F",
+                command=lambda: export_eaf_pdf(documents["eaf"], eaf_window)
+            ).pack(side="left", padx=4)
+
+        create_styled_button(
+            document_actions, text="VIEW CURRICULUM CHECKLIST",
+            height=36, fg_color="#402D5A", hover_color="#59436F",
+            command=view_request_curriculum
+        ).pack(side="left", padx=(0, 8))
+        create_styled_button(
+            document_actions, text="VIEW EAF / EXPORT PDF",
+            height=36, fg_color="#B68A12", hover_color="#96710F",
+            text_color="#FFFFFF", command=view_request_eaf
+        ).pack(side="left")
 
         subject_frame = customtkinter.CTkScrollableFrame(
             review_window, fg_color="#F6F3F8", height=340
