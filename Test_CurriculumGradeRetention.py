@@ -200,6 +200,7 @@ class SubjectDropBackendTests(unittest.TestCase):
                 is_released INTEGER NOT NULL
             );
             INSERT INTO users VALUES (7, 'Admin');
+            INSERT INTO users VALUES (8, 'Registrar');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
             INSERT INTO student_subjects VALUES (100, 10, 101, 3, 'For Assessment');
         """)
@@ -210,12 +211,18 @@ class SubjectDropBackendTests(unittest.TestCase):
         patcher = patch("BE_Grades.connect_db", side_effect=open_test_connection)
         patcher.start()
         self.addCleanup(patcher.stop)
+        access_patcher = patch(
+            "BE_Grades.registrar_can_access_student",
+            return_value=(True, None)
+        )
+        access_patcher.start()
+        self.addCleanup(access_patcher.stop)
 
     def tearDown(self):
         self.connection.close()
 
     def test_marks_only_the_selected_subject_as_drop(self):
-        ok, message = set_student_subject_drop(100, 7)
+        ok, message = set_student_subject_drop(100, 8)
         self.assertTrue(ok, message)
         row = self.connection.execute(
             "SELECT status FROM student_subjects WHERE student_subject_id = 100"
