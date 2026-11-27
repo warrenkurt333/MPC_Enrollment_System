@@ -1,0 +1,280 @@
+import sqlite3
+
+from DB_login import connect_db
+from BE_RegistrarAssignments import normalize_program_code
+
+
+def _ensure_section_tables(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS program_sections (
+            section_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            program_id INTEGER NOT NULL,
+            academic_period_id INTEGER NOT NULL,
+            year_level TEXT NOT NULL,
+            section_name TEXT NOT NULL,
+            created_by INTEGER NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(program_id, academic_period_id, year_level, section_name),
+            FOREIGN KEY (program_id) REFERENCES programs(program_id),
+            FOREIGN KEY (academic_period_id) REFERENCES academic_periods(academic_period_id),
+            FOREIGN KEY (created_by) REFERENCES users(user_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS student_section_assignments (
+            assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            section_id INTEGER NOT NULL,
+            student_record_id INTEGER NOT NULL,
+            academic_period_id INTEGER NOT NULL,
+            assigned_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(student_record_id, academic_period_id),
+            FOREIGN KEY (section_id) REFERENCES program_sections(section_id) ON DELETE CASCADE,
+            FOREIGN KEY (student_record_id) REFERENCES students(student_record_id) ON DELETE CASCADE,
+            FOREIGN KEY (academic_period_id) REFERENCES academic_periods(academic_period_id)
+        )
+    """)
+
+
+def _chair_program(cursor, chair_user_id):
+    cursor.execute("""
+        SELECT p.program_id, p.program_code
+        FROM program_chairs pc
+        JOIN programs p ON p.program_id = pc.program_id
+        JOIN users u ON u.user_id = pc.user_id
+        WHERE pc.user_id = ? AND u.role = 'Program Chair'
+    """, (chair_user_id,))
+    return cursor.fetchone()
+
+
+def get_section_setup_options(chair_user_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+
+        program_id, program_code = assignment
+        cursor.execute("""
+            SELECT DISTINCT year_level
+            FROM curriculum_subjects
+            WHERE program_id = ?
+            ORDER BY MIN(display_order), year_level
+        """, (program_id,))
+        year_levels = [row[0] for row in cursor.fetchall()]
+
+        cursor.execute("""
+            SELECT academic_period_id, school_year, semester
+            FROM academic_periods
+            ORDER BY academic_period_id DESC
+        """)
+        periods = cursor.fetchall()
+        return True, {
+            "program_code": program_code,
+            "year_levels": year_levels,
+            "periods": periods
+        }
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def create_program_section(chair_user_id, academic_period_id, year_level, section_name):
+    section_name = (section_name or "").strip()
+    year_level = (year_level or "").strip()
+    if not section_name or not year_level:
+        return False, "Please enter a section name and select a year level."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+
+        cursor.execute("""
+            SELECT 1 FROM academic_periods WHERE academic_period_id = ?
+        """, (academic_period_id,))
+        if cursor.fetchone() is None:
+            return False, "Selected academic period does not exist."
+
+        cursor.execute("""
+            SELECT 1 FROM curriculum_subjects
+            WHERE program_id = ? AND year_level = ?
+            LIMIT 1
+        """, (program_id, year_level))
+        if cursor.fetchone() is None:
+            return False, "Selected year level is not part of your assigned program's curriculum."
+
+        cursor.execute("""
+            INSERT INTO program_sections
+                (program_id, academic_period_id, year_level, section_name, created_by)
+            VALUES (?, ?, ?, ?, ?)
+        """, (program_id, academic_period_id, year_level, section_name, chair_user_id))
+        connection.commit()
+        return True, "Section created successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "A section with this name already exists for that year level and academic period."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_program_sections(chair_user_id, academic_period_id=None):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+
+        query = """
+            SELECT
+                sec.section_id, sec.section_name, sec.year_level,
+                ap.school_year, ap.semester,
+                COUNT(DISTINCT asa.student_record_id) AS student_count
+            FROM program_sections sec
+            JOIN academic_periods ap ON ap.academic_period_id = sec.academic_period_id
+            LEFT JOIN student_section_assignments asa ON asa.section_id = sec.section_id
+            WHERE sec.program_id = ?
+        """
+        params = [program_id]
+        if academic_period_id is not None:
+            query += " AND sec.academic_period_id = ?"
+            params.append(academic_period_id)
+        query += """
+            GROUP BY sec.section_id
+            ORDER BY ap.academic_period_id DESC, sec.year_level, sec.section_name
+        """
+        cursor.execute(query, params)
+        return True, cursor.fetchall()
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_section_students(chair_user_id, section_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+        cursor.execute("""
+            SELECT s.student_id, u.full_name, s.year_level, asa.assigned_at
+            FROM program_sections sec
+            JOIN student_section_assignments asa ON asa.section_id = sec.section_id
+            JOIN students s ON s.student_record_id = asa.student_record_id
+            JOIN users u ON u.user_id = s.user_id
+            WHERE sec.section_id = ? AND sec.program_id = ?
+            ORDER BY u.full_name COLLATE NOCASE
+        """, (section_id, program_id))
+        return True, cursor.fetchall()
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_section_eligible_students(chair_user_id, section_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+
+        cursor.execute("""
+            SELECT sec.academic_period_id
+            FROM program_sections sec
+            WHERE sec.section_id = ? AND sec.program_id = ?
+        """, (section_id, program_id))
+        section = cursor.fetchone()
+        if not section:
+            return False, "Section not found in your assigned program."
+
+        academic_period_id = section[0]
+        cursor.execute("""
+            SELECT s.student_record_id, s.student_id, u.full_name, s.year_level
+            FROM enrollments e
+            JOIN students s ON s.student_record_id = e.student_record_id
+            JOIN users u ON u.user_id = s.user_id
+            LEFT JOIN student_section_assignments asa
+                ON asa.student_record_id = s.student_record_id
+               AND asa.academic_period_id = e.academic_period_id
+            WHERE e.academic_period_id = ?
+              AND asa.assignment_id IS NULL
+              AND u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+            ORDER BY u.full_name COLLATE NOCASE
+        """, (academic_period_id, assignment[1]))
+        return True, cursor.fetchall()
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def assign_student_to_section(chair_user_id, section_id, student_record_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, program_code = assignment
+
+        cursor.execute("""
+            SELECT academic_period_id
+            FROM program_sections
+            WHERE section_id = ? AND program_id = ?
+        """, (section_id, program_id))
+        section = cursor.fetchone()
+        if not section:
+            return False, "Section not found in your assigned program."
+        academic_period_id = section[0]
+
+        cursor.execute("""
+            SELECT 1
+            FROM students s
+            JOIN users u ON u.user_id = s.user_id
+            JOIN enrollments e ON e.student_record_id = s.student_record_id
+            WHERE s.student_record_id = ?
+              AND e.academic_period_id = ?
+              AND u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+        """, (student_record_id, academic_period_id, program_code))
+        if cursor.fetchone() is None:
+            return False, "Only students enrolled in your program for this academic period can be assigned."
+
+        cursor.execute("""
+            INSERT INTO student_section_assignments
+                (section_id, student_record_id, academic_period_id)
+            VALUES (?, ?, ?)
+        """, (section_id, student_record_id, academic_period_id))
+        connection.commit()
+        return True, "Student assigned to section successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "This student is already assigned to a section for this academic period."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
