@@ -675,6 +675,70 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
         self.assertEqual(statuses[299], "Program Chair Verified")
         self.assertEqual(statuses[300], "Subjects Assigned")
 
+    def test_one_student_conflict_rolls_back_the_entire_batch(self):
+        self.connection.execute(
+            "INSERT INTO users VALUES (9, 'Student', 'Second Test Student')"
+        )
+        self.connection.execute("""
+            INSERT INTO students
+                (student_record_id, user_id, student_id, program, year_level)
+            VALUES (11, 9, 'TEST-002', 'BSCpE', '1st Year')
+        """)
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id, student_type, status)
+            VALUES (301, 11, 3, 'Regular', 'Program Chair Verified')
+        """)
+        self.connection.execute("""
+            INSERT INTO student_subjects
+                (student_record_id, curriculum_subject_id, academic_period_id, status)
+            VALUES (11, 101, 3, 'For Assessment')
+        """)
+        self.connection.commit()
+
+        ok, message = self.assign(
+            7, 3, "1st Year", [10, 11], [101], ""
+        )
+        self.assertFalse(ok)
+        self.assertIn("already assigned", message)
+
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT COUNT(*) FROM student_subjects
+                WHERE student_record_id = 10
+            """).fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT status FROM enrollment_requests WHERE request_id = 300
+            """).fetchone()[0],
+            "Program Chair Verified",
+        )
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT status FROM enrollment_requests WHERE request_id = 301
+            """).fetchone()[0],
+            "Program Chair Verified",
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM program_chair_assignment_audit"
+            ).fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT COUNT(*) FROM student_subjects
+                WHERE student_record_id = 11
+            """).fetchone()[0],
+            1,
+        )
+
     def test_database_error_rolls_back_assignment_and_audit(self):
         self.connection.execute("""
             CREATE TABLE program_chair_assignment_audit (
