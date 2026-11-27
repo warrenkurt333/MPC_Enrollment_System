@@ -140,7 +140,7 @@ def _ensure_request_tables(cursor):
 
 def _get_student_and_period(cursor, user_id):
     cursor.execute("""
-        SELECT st.student_record_id, st.program
+        SELECT st.student_record_id, st.program, st.year_level
         FROM students st
         JOIN users u ON u.user_id = st.user_id
         WHERE st.user_id = ? AND u.role = 'Student'
@@ -192,6 +192,7 @@ def _ensure_enrollment_control_table(cursor):
             updated_by INTEGER,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
             academic_period_id INTEGER,
+            year_levels TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (updated_by) REFERENCES users(user_id),
             FOREIGN KEY (academic_period_id)
                 REFERENCES academic_periods(academic_period_id)
@@ -204,6 +205,11 @@ def _ensure_enrollment_control_table(cursor):
             ALTER TABLE enrollment_control
             ADD COLUMN academic_period_id INTEGER
                 REFERENCES academic_periods(academic_period_id)
+        """)
+    if "year_levels" not in columns:
+        cursor.execute("""
+            ALTER TABLE enrollment_control
+            ADD COLUMN year_levels TEXT NOT NULL DEFAULT ''
         """)
     cursor.execute("""
         INSERT OR IGNORE INTO enrollment_control (control_id, is_open)
@@ -259,7 +265,7 @@ def get_enrollment_control_details():
     try:
         _ensure_enrollment_control_table(cursor)
         cursor.execute("""
-            SELECT is_open, updated_at, academic_period_id
+            SELECT is_open, updated_at, academic_period_id, year_levels
             FROM enrollment_control WHERE control_id = 1
         """)
         control = cursor.fetchone()
@@ -274,6 +280,7 @@ def get_enrollment_control_details():
             "is_open": bool(control and control[0]),
             "updated_at": control[1] if control else None,
             "academic_period_id": control[2] if control else None,
+            "year_levels": tuple(x for x in (control[3] or "").split("|") if x) if control else (),
             "periods": periods,
         }
     except sqlite3.Error as error:
@@ -281,22 +288,29 @@ def get_enrollment_control_details():
         print("Error reading enrollment control details:", error)
         return {
             "is_open": False, "updated_at": None,
-            "academic_period_id": None, "periods": [],
+            "academic_period_id": None, "year_levels": (), "periods": [],
         }
     finally:
         connection.close()
 
 
-def get_enrollment_control_status():
+def get_enrollment_control_status(year_level=None):
     """Return whether student enrollment requests are currently open."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_enrollment_control_table(cursor)
-        cursor.execute("SELECT is_open, updated_at FROM enrollment_control WHERE control_id = 1")
+        cursor.execute("SELECT is_open, updated_at, year_levels FROM enrollment_control WHERE control_id = 1")
         row = cursor.fetchone()
         connection.commit()
-        return bool(row and row[0]), (row[1] if row else None)
+        if not row or not row[0]:
+            return False, (row[1] if row else None)
+        if year_level is not None:
+            aliases = {"first year": "1st Year", "second year": "2nd Year", "third year": "3rd Year", "fourth year": "4th Year"}
+            normalized = aliases.get(str(year_level).strip().casefold(), str(year_level).strip())
+            if normalized not in (row[2] or "").split("|"):
+                return False, row[1]
+        return True, row[1]
     except sqlite3.Error as error:
         connection.rollback()
         print("Error reading enrollment control:", error)
@@ -305,7 +319,7 @@ def get_enrollment_control_status():
         connection.close()
 
 
-def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
+def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year_levels=None):
     """Allow only Admin to open/close enrollment for a selected academic period."""
     connection = connect_db()
     cursor = connection.cursor()
@@ -324,12 +338,20 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
             """, (academic_period_id,))
             if not cursor.fetchone():
                 return False, "The selected academic period does not exist."
+            allowed_years = {"1st Year", "2nd Year", "3rd Year", "4th Year"}
+            selected_years = tuple(dict.fromkeys(str(value).strip() for value in (year_levels or ())))
+            if not selected_years or any(value not in allowed_years for value in selected_years):
+                return False, "Select at least one valid year level before opening enrollment."
+        else:
+            selected_years = None
         cursor.execute("""
             UPDATE enrollment_control
             SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
-                academic_period_id = COALESCE(?, academic_period_id)
+                academic_period_id = COALESCE(?, academic_period_id),
+                year_levels = CASE WHEN ? = 1 THEN ? ELSE year_levels END
             WHERE control_id = 1
-        """, (1 if is_open else 0, admin_user_id, academic_period_id))
+        """, (1 if is_open else 0, admin_user_id, academic_period_id,
+              1 if is_open else 0, "|".join(selected_years or ())))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
@@ -423,7 +445,7 @@ def get_student_enrollment_context(user_id):
             "program": student[1],
             "current_period": current_period,
             "previous_period": previous_period,
-            "enrollment_open": get_enrollment_control_status()[0],
+            "enrollment_open": get_enrollment_control_status(student[2])[0],
             "previous_subjects": previous_subjects,
             "has_previous_enrolled": has_previous_enrolled,
             "previous_enrollment_type": previous_enrollment_type,
@@ -509,10 +531,15 @@ def submit_student_enrollment_request(
         if not current_period:
             return False, "No academic period is configured."
         _ensure_enrollment_control_table(cursor)
-        cursor.execute("SELECT is_open FROM enrollment_control WHERE control_id = 1")
+        cursor.execute("SELECT is_open, year_levels FROM enrollment_control WHERE control_id = 1")
         enrollment_control = cursor.fetchone()
+        aliases = {"first year": "1st Year", "second year": "2nd Year", "third year": "3rd Year", "fourth year": "4th Year"}
+        student_year = aliases.get(str(student[2]).strip().casefold(), str(student[2]).strip())
+        permitted_years = (enrollment_control[1] or "").split("|") if enrollment_control else []
         if not enrollment_control or not enrollment_control[0]:
-            return False, "Enrollment is currently closed. Please wait for the Registrar to open enrollment."
+            return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
+        if student_year not in permitted_years:
+            return False, "Enrollment is not open for your current year level."
 
         # Classification is enforced by the backend, not just the form.
         has_previous_enrolled = False
