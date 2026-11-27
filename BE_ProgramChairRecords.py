@@ -68,6 +68,7 @@ def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason="
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        _ensure_subject_approval_tables(cursor)
         program_id = _chair_program(cursor, chair_user_id)
         if program_id is None:
             return False, "Access denied. Program Chair account not found."
