@@ -14,6 +14,10 @@ from UI_Styles import create_styled_button, COLORS
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
+from BE_StudentSubjectApproval import (
+    get_student_subject_approval,
+    submit_student_subject_approval,
+)
 
 
 if len(sys.argv) < 2:
@@ -1163,6 +1167,121 @@ def show_enrollment_status_page():
         font=("Arial", 14), text_color="#555555",
         justify="left", anchor="w"
     ).pack(anchor="w", padx=20, pady=(0, 18))
+
+    approval_ok, approval_data = get_student_subject_approval(user_id)
+    if not approval_ok:
+        customtkinter.CTkLabel(
+            EnrollmentStatusFrame, text=str(approval_data),
+            font=("Arial", 13), text_color="#B00020",
+            wraplength=850
+        ).pack(anchor="w", pady=(12, 5))
+    elif approval_data:
+        approval_card = customtkinter.CTkFrame(
+            EnrollmentStatusFrame, fg_color="#FFFFFF",
+            corner_radius=12, border_width=1, border_color="#E7BD35"
+        )
+        approval_card.pack(fill="x", pady=(14, 8))
+        customtkinter.CTkLabel(
+            approval_card, text="SUBJECT APPROVAL",
+            font=("Arial", 18, "bold"), text_color="#3B2854"
+        ).pack(anchor="w", padx=16, pady=(14, 4))
+        customtkinter.CTkLabel(
+            approval_card,
+            text=(
+                f"Academic Period: {approval_data['school_year']} - "
+                f"{approval_data['semester']}\n"
+                f"Assigned Section: {approval_data['section_name']}\n"
+                "Review each subject. Checked means ACCEPT; unchecked means REJECT. "
+                "Only accepted subjects will proceed to EAF processing."
+            ),
+            font=("Arial", 12), text_color="#555555",
+            justify="left", anchor="w", wraplength=800
+        ).pack(anchor="w", padx=16, pady=(0, 10))
+
+        if approval_data["status"] == "Pending":
+            decision_widgets = []
+            for item in approval_data["items"]:
+                item_id, curriculum_id, code, title, units, decision = item
+                subject_row = customtkinter.CTkFrame(
+                    approval_card, fg_color="#F8F6FA", corner_radius=8
+                )
+                subject_row.pack(fill="x", padx=14, pady=4)
+                accepted_checkbox = customtkinter.CTkCheckBox(
+                    subject_row,
+                    text=f"{code} - {title} ({units} units)  |  I ACCEPT this subject",
+                    font=("Arial", 12), text_color="#3B2854",
+                    fg_color="#3B2854", hover_color="#59436F",
+                    wraplength=760
+                )
+                accepted_checkbox.pack(anchor="w", padx=10, pady=9)
+                decision_widgets.append((item_id, accepted_checkbox))
+
+            def submit_subject_decisions():
+                decisions = {
+                    item_id: (
+                        "Accepted" if checkbox.get() else "Rejected"
+                    )
+                    for item_id, checkbox in decision_widgets
+                }
+                accepted_count = sum(
+                    decision == "Accepted" for decision in decisions.values()
+                )
+                if accepted_count == 0:
+                    messagebox.showwarning(
+                        "Subject Approval",
+                        "Please accept at least one subject. If you reject all subjects, EAF processing cannot continue.",
+                        parent=studentDashboard
+                    )
+                    return
+                if not messagebox.askyesno(
+                    "Submit Subject Approval",
+                    "Submit your final Accept/Reject decisions? "
+                    "You cannot change them after submission.",
+                    parent=studentDashboard
+                ):
+                    return
+                saved, result = submit_student_subject_approval(
+                    user_id, decisions
+                )
+                if not saved:
+                    messagebox.showerror(
+                        "Subject Approval", str(result),
+                        parent=studentDashboard
+                    )
+                    return
+                messagebox.showinfo(
+                    "Approval Submitted",
+                    f"{result['message']}\n"
+                    f"Accepted: {result['accepted_count']}\n"
+                    f"Rejected: {result['rejected_count']}",
+                    parent=studentDashboard
+                )
+                show_enrollment_status_page()
+
+            create_styled_button(
+                approval_card, text="SUBMIT APPROVAL",
+                height=40, fg_color="#E7BD35", hover_color="#D4A91E",
+                text_color="#111111", command=submit_subject_decisions
+            ).pack(anchor="e", padx=14, pady=(10, 14))
+        else:
+            accepted_count = sum(
+                item[5] == "Accepted" for item in approval_data["items"]
+            )
+            rejected_count = sum(
+                item[5] == "Rejected" for item in approval_data["items"]
+            )
+            customtkinter.CTkLabel(
+                approval_card,
+                text=(
+                    f"APPROVAL SUBMITTED — {approval_data['submitted_at'] or 'Submitted'}\n"
+                    f"Accepted subjects: {accepted_count}  |  "
+                    f"Rejected subjects: {rejected_count}\n"
+                    "Accepted subjects are queued for EAF processing. "
+                    "Your section is confirmed."
+                ),
+                font=("Arial", 13, "bold"), text_color="#287A45",
+                justify="left", anchor="w"
+            ).pack(anchor="w", padx=16, pady=(4, 14))
 
     customtkinter.CTkLabel(
         EnrollmentStatusFrame, text="Previous Subjects and Grades",
