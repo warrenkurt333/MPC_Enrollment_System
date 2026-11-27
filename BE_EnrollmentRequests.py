@@ -355,22 +355,60 @@ def get_student_enrollment_context(user_id):
             return False, "No academic period is configured."
 
         previous_subjects = []
+        previous_enrollment_type = None
+        has_previous_enrolled = False
         if previous_period:
             cursor.execute("""
-                SELECT
-                    ss.student_subject_id,
-                    sub.subject_code,
-                    sub.subject_title,
-                    COALESCE(ss.instructor_name, '')
-                FROM student_subjects ss
-                JOIN curriculum_subjects cs
-                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
-                JOIN subjects sub ON sub.subject_id = cs.subject_id
-                WHERE ss.student_record_id = ?
-                  AND ss.academic_period_id = ?
-                ORDER BY cs.display_order, sub.subject_code
+                SELECT e.enrollment_id, er.student_type,
+                       COUNT(ss.student_subject_id)
+                FROM enrollments e
+                LEFT JOIN enrollment_requests er
+                    ON er.student_record_id = e.student_record_id
+                   AND er.academic_period_id = e.academic_period_id
+                LEFT JOIN student_subjects ss
+                    ON ss.student_record_id = e.student_record_id
+                   AND ss.academic_period_id = e.academic_period_id
+                WHERE e.student_record_id = ?
+                  AND e.academic_period_id = ?
+                  AND e.status = 'Enrolled'
+                GROUP BY e.enrollment_id, er.student_type
+                ORDER BY e.enrollment_id DESC
+                LIMIT 1
             """, (student[0], previous_period[0]))
-            previous_subjects = cursor.fetchall()
+            prior_enrollment = cursor.fetchone()
+            if prior_enrollment:
+                has_previous_enrolled = True
+                previous_enrollment_type = prior_enrollment[1]
+                if prior_enrollment[2]:
+                    cursor.execute("""
+                        SELECT
+                            ss.student_subject_id,
+                            sub.subject_code,
+                            sub.subject_title,
+                            COALESCE(ss.instructor_name, '')
+                        FROM student_subjects ss
+                        JOIN curriculum_subjects cs
+                            ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                        JOIN subjects sub ON sub.subject_id = cs.subject_id
+                        WHERE ss.student_record_id = ?
+                          AND ss.academic_period_id = ?
+                        ORDER BY cs.display_order, sub.subject_code
+                    """, (student[0], previous_period[0]))
+                    previous_subjects = cursor.fetchall()
+
+        if (
+            has_previous_enrolled
+            and previous_enrollment_type == "Transferee"
+            and previous_subjects
+        ):
+            required_student_type = "Irregular"
+            allowed_student_types = ("Irregular",)
+        elif not has_previous_enrolled:
+            required_student_type = "Transferee"
+            allowed_student_types = ("Transferee",)
+        else:
+            required_student_type = None
+            allowed_student_types = ("Regular", "Irregular")
 
         cursor.execute("""
             SELECT request_id, student_type, status, submitted_at,
@@ -387,6 +425,10 @@ def get_student_enrollment_context(user_id):
             "previous_period": previous_period,
             "enrollment_open": get_enrollment_control_status()[0],
             "previous_subjects": previous_subjects,
+            "has_previous_enrolled": has_previous_enrolled,
+            "previous_enrollment_type": previous_enrollment_type,
+            "required_student_type": required_student_type,
+            "allowed_student_types": allowed_student_types,
             "existing_request": existing_request,
         }
     except sqlite3.Error as error:
@@ -471,6 +513,54 @@ def submit_student_enrollment_request(
         enrollment_control = cursor.fetchone()
         if not enrollment_control or not enrollment_control[0]:
             return False, "Enrollment is currently closed. Please wait for the Registrar to open enrollment."
+
+        # Classification is enforced by the backend, not just the form.
+        has_previous_enrolled = False
+        previous_enrollment_type = None
+        if previous_period:
+            cursor.execute("""
+                SELECT e.enrollment_id, er.student_type,
+                       COUNT(ss.student_subject_id)
+                FROM enrollments e
+                LEFT JOIN enrollment_requests er
+                    ON er.student_record_id = e.student_record_id
+                   AND er.academic_period_id = e.academic_period_id
+                LEFT JOIN student_subjects ss
+                    ON ss.student_record_id = e.student_record_id
+                   AND ss.academic_period_id = e.academic_period_id
+                WHERE e.student_record_id = ?
+                  AND e.academic_period_id = ?
+                  AND e.status = 'Enrolled'
+                GROUP BY e.enrollment_id, er.student_type
+                ORDER BY e.enrollment_id DESC
+                LIMIT 1
+            """, (student[0], previous_period[0]))
+            prior_enrollment = cursor.fetchone()
+            if prior_enrollment:
+                has_previous_enrolled = True
+                previous_enrollment_type = prior_enrollment[1]
+                if (
+                    previous_enrollment_type == "Transferee"
+                    and prior_enrollment[2]
+                ):
+                    required_student_type = "Irregular"
+                else:
+                    required_student_type = None
+            else:
+                required_student_type = "Transferee"
+        else:
+            required_student_type = "Transferee"
+
+        if required_student_type and student_type != required_student_type:
+            return False, (
+                f"Your classification for this enrollment is "
+                f"{required_student_type}. Please follow the displayed classification."
+            )
+        if not required_student_type and student_type == "Transferee":
+            return False, (
+                "Transferee classification is only for students without "
+                "an enrolled record in the previous academic period."
+            )
 
         prepared = []
         if student_type in ("Regular", "Irregular"):
