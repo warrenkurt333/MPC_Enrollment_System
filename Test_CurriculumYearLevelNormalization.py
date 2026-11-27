@@ -66,7 +66,7 @@ class CurriculumYearLevelNormalizationTests(unittest.TestCase):
                 academic_period_id INTEGER NOT NULL,
                 status TEXT
             );
-            INSERT INTO students VALUES (1, 'BSCpE');
+            INSERT INTO students VALUES (1, 'BS CpE');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO curriculum_subjects VALUES (
                 101, 1, 'First Year', 'First Semester', 1
