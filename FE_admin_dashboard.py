@@ -516,16 +516,16 @@ def show_students_page():
         add_field_label("PROGRAM")
         ProgramMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["BSIT", "BSCS", "BSHM", "BSED", "BEED"],
+            values=["CPE", "ECE"],
             width=410, height=40
         )
         ProgramMenu.pack(pady=(0, 3))
-        ProgramMenu.set("BSIT")
+        ProgramMenu.set("CPE")
 
         add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
+            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"],
             width=410, height=40
         )
         YearLevelMenu.pack(pady=(0, 3))
