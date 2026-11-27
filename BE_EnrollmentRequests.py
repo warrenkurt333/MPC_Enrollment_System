@@ -15,7 +15,7 @@ STUDENT_TYPES = ("Regular", "Irregular", "Transferee")
 REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
-    "Verified",
+    "Pending Grades",
     "Previous Grades Encoded",
     "Program Chair Verified",
     "Rejected",
@@ -689,7 +689,7 @@ def review_enrollment_request(
     decision = str(decision or "").strip()
     notes = str(notes or "").strip()
     allowed = {
-        "Verified": ("Pending Verification", "For Correction"),
+        "Pending Grades": ("Pending Verification", "For Correction"),
         "For Correction": ("Pending Verification", "For Correction"),
         "Rejected": ("Pending Verification", "For Correction"),
     }
@@ -805,7 +805,7 @@ def get_registrar_previous_grade_queue(registrar_user_id):
                 ON ap.academic_period_id = er.academic_period_id
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
-            WHERE er.status IN ('Verified', 'Previous Grades Encoded')
+            WHERE er.status IN ('Pending Grades', 'Previous Grades Encoded')
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
         """)
@@ -908,7 +908,7 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[1] not in ("Verified", "Previous Grades Encoded"):
+        if not request or request[1] not in ("Pending Grades", "Previous Grades Encoded"):
             return False, "This request is not ready for previous-grade encoding."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[0], request_id=request_id
@@ -928,25 +928,42 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             """, (request_id,))
             connection.commit()
             return True, "No previous subjects were submitted. Request advanced for Program Chair verification."
-        if set(values) != {str(row[0]) for row in subjects}:
-            return False, "Enter a grade for every previous subject before saving."
-        for subject_id, _old_grade in subjects:
-            if values[str(subject_id)] not in APPROVED_PREVIOUS_GRADES:
-                return False, "One or more grades are invalid or missing."
-        for subject_id, old_grade in subjects:
+        subject_ids = {str(row[0]) for row in subjects}
+        if set(values) - subject_ids:
+            return False, "The submitted grade list contains an unknown subject."
+        supplied = {
+            subject_id: grade for subject_id, grade in values.items()
+            if grade
+        }
+        if not supplied:
+            return False, "Enter at least one grade before saving."
+        if any(grade not in APPROVED_PREVIOUS_GRADES for grade in supplied.values()):
+            return False, "One or more grades are invalid."
+        for subject_id, grade in supplied.items():
             cursor.execute("""
                 UPDATE enrollment_request_subjects
                 SET previous_grade = ?, grade_encoded_by = ?,
                     grade_encoded_at = CURRENT_TIMESTAMP
                 WHERE request_subject_id = ? AND request_id = ?
-            """, (values[str(subject_id)], registrar_user_id, subject_id, request_id))
+            """, (grade, registrar_user_id, int(subject_id), request_id))
+        cursor.execute("""
+            SELECT COUNT(*) FROM enrollment_request_subjects
+            WHERE request_id = ? AND (previous_grade IS NULL OR TRIM(previous_grade) = '')
+        """, (request_id,))
+        pending_count = cursor.fetchone()[0]
+        next_status = "Pending Grades" if pending_count else "Previous Grades Encoded"
         cursor.execute("""
             UPDATE enrollment_requests
-            SET status = 'Previous Grades Encoded'
+            SET status = ?
             WHERE request_id = ?
-        """, (request_id,))
+        """, (next_status, request_id))
         connection.commit()
-        return True, f"{len(subjects)} previous-subject grade(s) saved as UNRELEASED."
+        if pending_count:
+            return True, (
+                f"{len(supplied)} grade(s) saved. {pending_count} subject(s) "
+                "remain in Pending Grades; the request stays in the Registrar queue."
+            )
+        return True, f"All {len(subjects)} previous-subject grade(s) saved as UNRELEASED. Request advanced for Program Chair verification."
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
