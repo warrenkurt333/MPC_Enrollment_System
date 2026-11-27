@@ -8,6 +8,7 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
+from BE_Login import validate_password_strength
 from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
@@ -557,8 +558,9 @@ def show_students_page():
                 error_label.configure(text="Please enter a valid school email address.")
                 EmailEntry.focus_set()
                 return
-            if len(password) < 8:
-                error_label.configure(text="Temporary password must be at least 8 characters.")
+            password_ok, password_message = validate_password_strength(password)
+            if not password_ok:
+                error_label.configure(text=password_message)
                 PasswordEntry.focus_set()
                 return
 
@@ -1067,11 +1069,10 @@ def open_program_chair_password_reset():
         new_password = NewPasswordEntry.get()
         confirm_password = ConfirmPasswordEntry.get()
 
-        if len(new_password) < 8:
+        password_ok, password_message = validate_password_strength(new_password)
+        if not password_ok:
             messagebox.showerror(
-                "Invalid Password",
-                "Password must be at least 8 characters!",
-                parent=ResetWindow
+                "Invalid Password", password_message, parent=ResetWindow
             )
             return
 
@@ -1366,10 +1367,12 @@ def show_staff_accounts_page(staff_role):
                 error_label.configure(text="Please enter a valid school email address.")
                 email_entry.focus_set()
                 return
-            if not is_edit and len(password) < 8:
-                error_label.configure(text="Temporary password must be at least 8 characters.")
-                password_entry.focus_set()
-                return
+            if not is_edit:
+                password_ok, password_message = validate_password_strength(password)
+                if not password_ok:
+                    error_label.configure(text=password_message)
+                    password_entry.focus_set()
+                    return
             if staff_role in ("Registrar", "Program Chair") and not selected_program:
                 error_label.configure(text="Please select an available program.")
                 return
