@@ -3,7 +3,13 @@ import unittest
 from unittest.mock import patch
 
 from BE_Curriculum import get_student_curriculum_grades
-from BE_Grades import set_student_subject_drop
+from BE_Grades import (
+    set_student_subject_drop,
+    save_and_release_student_subject_grade,
+    save_all_student_period_grades,
+    release_all_student_period_grades,
+    correct_released_student_subject_grade,
+)
 
 
 class CurriculumGradeRetentionTests(unittest.TestCase):
@@ -228,6 +234,140 @@ class SubjectDropBackendTests(unittest.TestCase):
             "SELECT status FROM student_subjects WHERE student_subject_id = 100"
         ).fetchone()
         self.assertEqual(row[0], "For Assessment")
+
+
+
+class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
+    """Isolated backend tests; never opens or modifies the application database."""
+
+    def setUp(self):
+        self.db_uri = "file:dropped_grade_workflow_{}?mode=memory&cache=shared".format(id(self))
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                program TEXT,
+                year_level TEXT
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_subject_id INTEGER NOT NULL UNIQUE,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL DEFAULT 0,
+                encoded_by INTEGER,
+                encoded_at TEXT
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL
+            );
+            INSERT INTO users VALUES (7, 'Admin');
+            INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
+            INSERT INTO student_subjects VALUES
+                (100, 10, 101, 3, 'DROP'),
+                (101, 10, 102, 3, 'Enrolled');
+            INSERT INTO enrollment_requests VALUES
+                (300, 10, 3, 'Subjects Assigned');
+            INSERT INTO enrollments VALUES (400, 10, 3);
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patcher = patch("BE_Grades.connect_db", side_effect=open_test_connection)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for target, value in [
+            ("BE_Grades._validate_registrar", True),
+            ("BE_Grades.registrar_can_access_student", (True, "")),
+            ("BE_Grades._has_eligible_enrollment_request_for_subject", True),
+        ]:
+            mocked = patch(target, return_value=value)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_individual_grade_entry_rejects_drop_subject(self):
+        ok, message = save_and_release_student_subject_grade(100, "2.50", 7)
+        self.assertFalse(ok)
+        self.assertIn("DROP", message)
+        self.assertEqual(self.connection.execute(
+            "SELECT COUNT(*) FROM grades WHERE student_subject_id = 100"
+        ).fetchone()[0], 0)
+
+    def test_batch_save_allows_blank_drop_and_saves_active_subject(self):
+        ok, message = save_all_student_period_grades(
+            10, 3, {"100": "", "101": "2.50"}, 7
+        )
+        self.assertTrue(ok, message)
+        rows = self.connection.execute("""
+            SELECT ss.student_subject_id, g.final_grade, g.is_released
+            FROM student_subjects ss
+            LEFT JOIN grades g ON g.student_subject_id = ss.student_subject_id
+            ORDER BY ss.student_subject_id
+        """).fetchall()
+        self.assertEqual(rows, [(100, None, None), (101, "2.50", 0)])
+
+    def test_batch_save_rejects_grade_submitted_for_drop_subject(self):
+        ok, message = save_all_student_period_grades(
+            10, 3, {"100": "2.50", "101": "2.00"}, 7
+        )
+        self.assertFalse(ok)
+        self.assertIn("DROP", message)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM grades").fetchone()[0], 0
+        )
+
+    def test_batch_release_releases_only_non_drop_subjects(self):
+        self.connection.execute("""
+            INSERT INTO grades (student_subject_id, final_grade, is_released)
+            VALUES (100, '2.00', 0), (101, '2.50', 0)
+        """)
+        self.connection.commit()
+        ok, message = release_all_student_period_grades(10, 3, 7)
+        self.assertTrue(ok, message)
+        rows = self.connection.execute("""
+            SELECT student_subject_id, is_released
+            FROM grades ORDER BY student_subject_id
+        """).fetchall()
+        self.assertEqual(rows, [(100, 0), (101, 1)])
+
+    def test_batch_release_rejects_all_drop_subjects(self):
+        self.connection.execute(
+            "UPDATE student_subjects SET status = 'DROP' WHERE student_subject_id = 101"
+        )
+        self.connection.commit()
+        ok, message = release_all_student_period_grades(10, 3, 7)
+        self.assertFalse(ok)
+        self.assertIn("All assigned subjects", message)
+        self.assertEqual(self.connection.execute(
+            "SELECT COUNT(*) FROM grades WHERE is_released = 1"
+        ).fetchone()[0], 0)
+
+    def test_released_grade_correction_rejects_drop_subject(self):
+        ok, message = correct_released_student_subject_grade(
+            100, "2.50", 7, "Test correction"
+        )
+        self.assertFalse(ok)
+        self.assertIn("DROP", message)
+
 
 
 if __name__ == "__main__":
