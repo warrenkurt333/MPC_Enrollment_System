@@ -863,6 +863,20 @@ def get_completed_curriculum_subject_ids(student_record_id):
         connection.close()
 
 
+def _get_request_period_id(request_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT academic_period_id FROM enrollment_requests WHERE request_id = ?",
+            (request_id,)
+        )
+        row = cursor.fetchone()
+        return row[0] if row else None
+    finally:
+        connection.close()
+
+
 def open_enrollment_verification_window():
     from BE_EnrollmentRequests import (
         get_program_chair_verification_queue,
@@ -944,6 +958,119 @@ def open_enrollment_verification_window():
                     detail, text=f"Academic History: {student_name}",
                     font=("Arial", 21, "bold"), text_color="#352447"
                 ).pack(anchor="w", padx=20, pady=(18, 8))
+                def open_student_documents():
+                    from BE_ProgramChairDocuments import get_program_chair_student_documents
+                    from tkinter import Toplevel
+
+                    docs_ok, docs = get_program_chair_student_documents(
+                        user_id, student_record_id, _get_request_period_id(rid)
+                    )
+                    if not docs_ok:
+                        messagebox.showerror(
+                            "Student Documents", str(docs), parent=detail
+                        )
+                        return
+
+                    docs_window = ctk.CTkToplevel(detail)
+                    docs_window.title(f"Checklist and EAF - {student_name}")
+                    docs_window.geometry("1000x720")
+                    docs_window.minsize(780, 560)
+                    docs_window.configure(fg_color="#F6F3F8")
+                    bring_window_to_front(docs_window)
+
+                    student_info = docs["student"]
+                    ctk.CTkLabel(
+                        docs_window,
+                        text=f"{student_info['full_name']} | {student_info['student_id']}",
+                        font=("Arial", 20, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=20, pady=(18, 3))
+                    ctk.CTkLabel(
+                        docs_window,
+                        text=f"{student_info['program']} • {student_info['year_level']} • Date Enrolled: {docs['enrolled_date'] or 'Not enrolled yet'}",
+                        font=("Arial", 12), text_color="#6B587D"
+                    ).pack(anchor="w", padx=20, pady=(0, 10))
+
+                    doc_tabs = ctk.CTkTabview(docs_window)
+                    doc_tabs.pack(fill="both", expand=True, padx=18, pady=(0, 18))
+                    checklist_tab = doc_tabs.add("Curriculum Checklist")
+                    eaf_tab = doc_tabs.add("EAF")
+
+                    checklist_rows = docs.get("checklist") or []
+                    checklist_frame = ctk.CTkScrollableFrame(
+                        checklist_tab, fg_color="#FFFFFF"
+                    )
+                    checklist_frame.pack(fill="both", expand=True, padx=6, pady=6)
+                    ctk.CTkLabel(
+                        checklist_frame,
+                        text="SUBJECT CODE | SUBJECT | UNITS | YEAR / SEMESTER | GRADE",
+                        font=("Arial", 11, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=10, pady=8)
+                    for row in checklist_rows:
+                        grade = row[9] if len(row) > 9 else None
+                        ctk.CTkLabel(
+                            checklist_frame,
+                            text=f"{row[1]} | {row[2]} | {row[3]} | {row[4]} / {row[5]} | {grade if grade is not None else 'No released grade'}",
+                            font=("Arial", 11), text_color="#352447",
+                            anchor="w", justify="left", wraplength=850
+                        ).pack(fill="x", padx=10, pady=5)
+                    if not checklist_rows:
+                        ctk.CTkLabel(
+                            checklist_frame, text="No curriculum checklist records found.",
+                            font=("Arial", 12), text_color="#777777"
+                        ).pack(anchor="w", padx=10, pady=12)
+
+                    eaf = docs.get("eaf")
+                    if not eaf:
+                        ctk.CTkLabel(
+                            eaf_tab,
+                            text="No EAF has been created for this academic period yet.",
+                            font=("Arial", 13), text_color="#777777"
+                        ).pack(anchor="w", padx=12, pady=16)
+                        return
+
+                    enrollment = eaf["enrollment"]
+                    eaf_frame = ctk.CTkScrollableFrame(
+                        eaf_tab, fg_color="#FFFFFF"
+                    )
+                    eaf_frame.pack(fill="both", expand=True, padx=6, pady=6)
+                    ctk.CTkLabel(
+                        eaf_frame,
+                        text=f"{eaf['eaf_number']} | {enrollment[6]} / {enrollment[7]} | Status: {enrollment[11] or 'Not Started'}",
+                        font=("Arial", 14, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(12, 5))
+                    ctk.CTkLabel(
+                        eaf_frame, text="ASSESSED SUBJECTS",
+                        font=("Arial", 12, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(8, 3))
+                    for subject in eaf.get("subjects") or []:
+                        ctk.CTkLabel(
+                            eaf_frame,
+                            text=f"{subject[1]} - {subject[2]} | {subject[3]} units | Instructor: {subject[4]}",
+                            font=("Arial", 11), text_color="#352447",
+                            wraplength=850, justify="left"
+                        ).pack(anchor="w", padx=12, pady=3)
+                    ctk.CTkLabel(
+                        eaf_frame, text="ASSESSMENT FEES",
+                        font=("Arial", 12, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(10, 3))
+                    for fee in eaf.get("fee_items") or []:
+                        ctk.CTkLabel(
+                            eaf_frame,
+                            text=f"{fee[1]} - {fee[2]}: ₱{float(fee[3]):,.2f}",
+                            font=("Arial", 11), text_color="#352447"
+                        ).pack(anchor="w", padx=12, pady=2)
+                    ctk.CTkLabel(
+                        eaf_frame,
+                        text=f"Total Assessment: ₱{float(eaf['total_assessment']):,.2f}",
+                        font=("Arial", 14, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(12, 14))
+
+                create_styled_button(
+                    detail, text="VIEW CURRICULUM CHECKLIST / EAF",
+                    height=36, fg_color="#6B587D",
+                    hover_color="#59436F", command=open_student_documents
+                ).pack(anchor="e", padx=18, pady=(0, 8))
+
                 subject_list = ctk.CTkScrollableFrame(
                     detail, fg_color="#FFFFFF", corner_radius=9
                 )
