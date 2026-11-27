@@ -783,6 +783,21 @@ def build_enrollment_control_page(parent, admin_user_id):
     )
     add_period_button.pack(side="left")
 
+    year_level_frame = ctk.CTkFrame(panel, fg_color="transparent")
+    year_level_frame.pack(fill="x", padx=22, pady=(0, 12))
+    ctk.CTkLabel(
+        year_level_frame, text="YEAR LEVELS ALLOWED TO ENROLL:",
+        font=("Arial", 12, "bold"), text_color=DARK
+    ).pack(anchor="w", pady=(0, 6))
+    year_level_vars = {}
+    for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year"):
+        variable = ctk.BooleanVar(value=False)
+        year_level_vars[year_level] = variable
+        ctk.CTkCheckBox(
+            year_level_frame, text=year_level, variable=variable,
+            font=("Arial", 12), text_color=DARK
+        ).pack(side="left", padx=(0, 18))
+
     status_label = ctk.CTkLabel(
         panel, text="Checking enrollment status...",
         font=("Arial", 22, "bold"), text_color=PURPLE
@@ -815,6 +830,8 @@ def build_enrollment_control_page(parent, admin_user_id):
         is_open = details["is_open"]
         selected_id = details["academic_period_id"]
         periods = details["periods"]
+        for year_level, variable in year_level_vars.items():
+            variable.set(year_level in details.get("year_levels", ()))
         period_options.clear()
         selected_period = next(
             (
@@ -841,8 +858,11 @@ def build_enrollment_control_page(parent, admin_user_id):
             text=f"Last updated: {details['updated_at'] or 'Not recorded'}"
         )
         has_period = selected_period is not None
+        selected_year_levels = [
+            year for year, variable in year_level_vars.items() if variable.get()
+        ]
         open_button.configure(
-            state=("disabled" if is_open or not has_period else "normal")
+            state=("disabled" if is_open or not has_period or not selected_year_levels else "normal")
         )
         close_button.configure(state=("normal" if is_open else "disabled"))
         start_year_entry.configure(state=("disabled" if is_open else "normal"))
@@ -909,7 +929,8 @@ def build_enrollment_control_page(parent, admin_user_id):
             return
         ok, result = set_enrollment_control(
             admin_user_id, is_open,
-            selected_period_id if is_open else None
+            selected_period_id if is_open else None,
+            [year for year, variable in year_level_vars.items() if variable.get()] if is_open else None
         )
         if not ok:
             messagebox.showerror("Unable to Update", str(result), parent=page)
