@@ -207,7 +207,24 @@ def get_curriculum_subjects(program_code, year_level=None, semester=None):
 
         query += """
             ORDER BY
-                cs.year_level,
+                CASE LOWER(TRIM(cs.year_level))
+                    WHEN '1st year' THEN 1
+                    WHEN 'first year' THEN 1
+                    WHEN '2nd year' THEN 2
+                    WHEN 'second year' THEN 2
+                    WHEN '3rd year' THEN 3
+                    WHEN 'third year' THEN 3
+                    WHEN '4th year' THEN 4
+                    WHEN 'fourth year' THEN 4
+                    ELSE 5
+                END,
+                CASE cs.semester
+                    WHEN 'First Semester' THEN 1
+                    WHEN 'Second Semester' THEN 2
+                    WHEN 'Mid-Year Term' THEN 3
+                    WHEN 'Summer' THEN 4
+                    ELSE 5
+                END,
                 cs.display_order,
                 s.subject_code
         """
