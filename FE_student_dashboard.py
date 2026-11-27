@@ -9,7 +9,7 @@ from tkinter import messagebox
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from DB_login import connect_db
-from BE_Curriculum import get_student_curriculum_grades
+from BE_Curriculum import get_student_curriculum_grades, get_student_enrolled_date
 from UI_Styles import create_styled_button
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
@@ -523,7 +523,8 @@ PrintCurriculumButton = create_styled_button(
         full_name,
         student_id,
         program,
-        studentDashboard
+        studentDashboard,
+        get_student_enrolled_date(user_id)
     )
 )
 
