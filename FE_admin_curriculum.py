@@ -267,7 +267,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
             "COREQUISITE (OPTIONAL)", existing[7] if editing else ""
         )
         order_entry = add_entry(
-            "DISPLAY ORDER", existing[8] if editing else "1"
+            "DISPLAY ORDER", existing[8] if editing and existing[8] is not None else "1"
         )
 
         error_label = customtkinter.CTkLabel(
