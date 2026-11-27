@@ -249,6 +249,7 @@ def update_enrollment_record(
     from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
     from BE_ProgramChairBulk import _corequisite_warnings, _ensure_assignment_audit_table
     from BE_Grades import _is_passing_grade
+    from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
     try:
         selected_ids = [int(value) for value in (selected_curriculum_subject_ids or [])]
@@ -283,6 +284,17 @@ def update_enrollment_record(
             return False, "Enrollment record is not in your assigned program."
 
         student_record_id, period_id, status, student_year, program_code = enrollment
+        _ensure_subject_approval_tables(cursor)
+        cursor.execute("""
+            SELECT status FROM enrollment_subject_approvals
+            WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        approval_state = cursor.fetchone()
+        if approval_state:
+            return False, (
+                "This enrollment has already been sent for student approval. "
+                "Subject and section changes are locked."
+            )
         if str(status or "").strip().casefold() != "for assessment":
             return False, "Only enrollments with status 'For Assessment' can be edited. Enrolled records are locked."
 
