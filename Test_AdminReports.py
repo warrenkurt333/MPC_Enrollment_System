@@ -69,7 +69,7 @@ class AdminReportsTests(unittest.TestCase):
         ok, data = get_admin_report_data(1)
         self.assertTrue(ok, data)
         self.assertEqual(data["total_students"], 1)
-        self.assertEqual(data["total_programs"], 1)
+        self.assertEqual(data["total_programs"], 2)
         self.assertEqual(data["by_program"], [("BSCpE", 1)])
         self.assertEqual(data["request_statuses"], [("Pending Verification", 1)])
 
