@@ -86,8 +86,10 @@ def set_student_subject_drop(student_subject_id, registrar_user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        if not _validate_registrar(registrar_user_id, cursor):
-            return False, "Only Registrar or Admin accounts can mark a subject as DROP."
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        actor = cursor.fetchone()
+        if not actor or actor[0] != "Registrar":
+            return False, "Only an authorized Registrar can mark a subject as DROP."
 
         cursor.execute("""
             SELECT student_record_id, academic_period_id, status
