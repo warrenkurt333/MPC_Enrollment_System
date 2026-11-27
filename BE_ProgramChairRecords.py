@@ -20,6 +20,7 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        _ensure_subject_approval_tables(cursor)
         program_id = _chair_program(cursor, chair_user_id)
         if program_id is None:
             return False, "Access denied. Program Chair account not found."
@@ -62,6 +63,7 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
 
 
 def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason=""):
+    from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     reason = str(reason or "").strip()
     connection = connect_db()
     cursor = connection.cursor()
@@ -83,6 +85,12 @@ def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason="
             return False, "Enrollment record is not in your assigned program."
 
         student_record_id, period_id, student_year_level = enrollment
+        cursor.execute("""
+            SELECT 1 FROM enrollment_subject_approvals
+            WHERE enrollment_id = ? AND status IN ('Pending', 'Submitted')
+        """, (enrollment_id,))
+        if cursor.fetchone():
+            return False, "This enrollment has been sent for student approval. Section changes are locked."
         cursor.execute("""
             SELECT section_name, year_level
             FROM program_sections
