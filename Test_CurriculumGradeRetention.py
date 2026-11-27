@@ -40,7 +40,8 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
                 student_record_id INTEGER NOT NULL,
                 curriculum_subject_id INTEGER NOT NULL,
                 academic_period_id INTEGER NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Enrolled'
             );
             CREATE TABLE grades (
                 grade_id INTEGER PRIMARY KEY,
@@ -84,7 +85,10 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
 
     def test_original_5_is_preserved_after_successful_retake(self):
         self.connection.executescript("""
-            INSERT INTO student_subjects VALUES
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 academic_period_id, created_at)
+            VALUES
                 (1001, 10, 101, 1, '2026-01-10 09:00:00'),
                 (1002, 10, 101, 2, '2026-06-10 09:00:00');
             INSERT INTO grades VALUES
@@ -100,8 +104,10 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
 
     def test_single_released_attempt_still_displays_its_grade(self):
         self.connection.executescript("""
-            INSERT INTO student_subjects VALUES
-                (1001, 10, 101, 1, '2026-01-10 09:00:00');
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 academic_period_id, created_at)
+            VALUES (1001, 10, 101, 1, '2026-01-10 09:00:00');
             INSERT INTO grades VALUES (2001, 1001, '3.00', 1);
         """)
         self.connection.commit()
@@ -110,6 +116,40 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
 
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][9], '3.00')
+
+
+    def test_dropped_attempt_is_treated_as_empty(self):
+        self.connection.executescript("""
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 academic_period_id, created_at, status)
+            VALUES (1001, 10, 101, 1, '2026-01-10 09:00:00', 'DROP');
+            INSERT INTO grades VALUES (2001, 1001, '5.00', 1);
+        """)
+        self.connection.commit()
+
+        rows = get_student_curriculum_grades(100, 'BSCpE')
+
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0][9])
+
+    def test_dropped_attempt_does_not_hide_a_separate_valid_attempt(self):
+        self.connection.executescript("""
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 academic_period_id, created_at, status)
+            VALUES
+                (1001, 10, 101, 1, '2026-01-10 09:00:00', 'DROP'),
+                (1002, 10, 101, 2, '2026-06-10 09:00:00', 'Enrolled');
+            INSERT INTO grades VALUES
+                (2001, 1001, '5.00', 1),
+                (2002, 1002, '2.50', 1);
+        """)
+        self.connection.commit()
+
+        rows = get_student_curriculum_grades(100, 'BSCpE')
+
+        self.assertEqual(rows[0][9], '2.50')
 
 
 if __name__ == "__main__":
