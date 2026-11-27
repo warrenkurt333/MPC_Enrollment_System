@@ -655,6 +655,20 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
 
     def test_database_error_rolls_back_assignment_and_audit(self):
         self.connection.execute("""
+            CREATE TABLE program_chair_assignment_audit (
+                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                changed_by INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                subject_ids TEXT NOT NULL,
+                warnings TEXT,
+                override_reason TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        self.connection.commit()
+        self.connection.execute("""
             CREATE TRIGGER fail_bulk_audit
             BEFORE INSERT ON program_chair_assignment_audit
             BEGIN
