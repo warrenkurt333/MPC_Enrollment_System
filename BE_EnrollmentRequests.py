@@ -1294,7 +1294,14 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
                 verification_notes = COALESCE(verification_notes, '')
                     || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
             WHERE request_id = ?
+              AND status IN ('Previous Grades Encoded', 'Program Chair Verified')
         """, (str(notes or "").strip(), str(notes or "").strip(), request_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "This enrollment request changed during verification. "
+                "Refresh the verification queue and try again."
+            )
         connection.commit()
         return True, "Previous academic history verified. Subject assignment is now available."
     except sqlite3.Error as error:
