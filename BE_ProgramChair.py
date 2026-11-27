@@ -386,7 +386,9 @@ def get_program_enrollment_records(user_id):
                     WHERE asa.student_record_id = e.student_record_id
                       AND asa.academic_period_id = e.academic_period_id
                     LIMIT 1
-                ), 'Not Assigned') AS section_name
+                ), 'Not Assigned') AS section_name,
+                e.student_record_id,
+                e.academic_period_id
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
