@@ -783,7 +783,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     end_year_entry.pack(side="left", padx=(0, 8))
     semester_menu = ctk.CTkOptionMenu(
         add_period_frame,
-        values=["First Semester", "Second Semester"],
+        values=["First Semester", "Second Semester", "Summer"],
         width=170, height=36
     )
     semester_menu.pack(side="left", padx=(0, 8))
@@ -792,6 +792,13 @@ def build_enrollment_control_page(parent, admin_user_id):
         fg_color=GOLD, hover_color="#D4AC18", text_color=DARK
     )
     add_period_button.pack(side="left")
+
+    period_selection = {}
+    period_menu = ctk.CTkOptionMenu(
+        panel, values=["No academic periods"], width=300, height=36,
+        command=lambda value: select_academic_period(value)
+    )
+    period_menu.pack(anchor="w", padx=22, pady=(0, 12))
 
     year_level_frame = ctk.CTkFrame(panel, fg_color="transparent")
     year_level_frame.pack(fill="x", padx=22, pady=(0, 12))
@@ -838,11 +845,26 @@ def build_enrollment_control_page(parent, admin_user_id):
     )
     close_button.pack(side="left", padx=6)
 
+    def select_academic_period(label):
+        selected_period_id = period_selection.get(label)
+        if not selected_period_id:
+            return
+        ok, result = set_enrollment_control(admin_user_id, False, selected_period_id)
+        if not ok:
+            messagebox.showerror("Unable to Select Period", str(result), parent=page)
+            refresh_status()
+            return
+        refresh_status()
+
     def refresh_status():
         details = get_enrollment_control_details()
         is_open = details["is_open"]
         selected_id = details["academic_period_id"]
         periods = details["periods"]
+        period_selection.clear()
+        for period_id, school_year, semester in periods:
+            period_selection[f"{school_year} | {semester}"] = period_id
+        period_menu.configure(values=list(period_selection) or ["No academic periods"])
         for year_level, variable in year_level_vars.items():
             variable.set(year_level in details.get("year_levels", ()))
         period_options.clear()
@@ -860,8 +882,10 @@ def build_enrollment_control_page(parent, admin_user_id):
             period_options["selected"] = selected_id
             selected_label = f"{school_year} | {semester}"
             period_label.configure(text=f"Selected period: {selected_label}")
+            period_menu.set(selected_label)
         else:
             period_label.configure(text="Add an academic period before opening enrollment.")
+            period_menu.set("No academic periods")
 
         status_label.configure(
             text=("ENROLLMENT IS OPEN" if is_open else "ENROLLMENT IS CLOSED"),
@@ -882,6 +906,7 @@ def build_enrollment_control_page(parent, admin_user_id):
         end_year_entry.configure(state=("disabled" if is_open else "normal"))
         semester_menu.configure(state=("disabled" if is_open else "normal"))
         add_period_button.configure(state=("disabled" if is_open else "normal"))
+        period_menu.configure(state=("disabled" if is_open else "normal"))
         for checkbox in year_level_frame.winfo_children():
             if isinstance(checkbox, ctk.CTkCheckBox):
                 checkbox.configure(state=("disabled" if is_open else "normal"))
