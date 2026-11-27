@@ -44,6 +44,7 @@ from BE_UserManagement import (
     delete_staff_account
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
+from FE_admin_curriculum import build_admin_curriculum_page
 
 from tkinter import messagebox
 from DB_login import connect_db
@@ -1706,6 +1707,14 @@ def show_enrollment_control_page():
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
 
 
+def show_curriculum_management_page():
+    """Display Admin-only curriculum management."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can manage the curriculum.")
+        return
+    build_admin_curriculum_page(MainContent, MANAGEMENT_USER_ID)
+
+
 
 # Navigation Buttons
 
@@ -1847,6 +1856,19 @@ ProgramChairAccountsButton = create_styled_button(
 )
 ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
 
+CurriculumManagementButton = create_styled_button(
+    master=Sidebar,
+    text="Curriculum Management",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_curriculum_management_page
+)
+CurriculumManagementButton.pack(padx=15, pady=8, fill="x")
+
 PreviousGradesQueueButton = create_styled_button(
     master=Sidebar,
     text="Previous Grades Queue",
@@ -1932,7 +1954,8 @@ if not IS_ADMIN:
         ReportsButton,
         PasswordResetButton,
         RegistrarAccountsButton,
-        ProgramChairAccountsButton
+        ProgramChairAccountsButton,
+        CurriculumManagementButton
     ):
         admin_only_button.pack_forget()
 
