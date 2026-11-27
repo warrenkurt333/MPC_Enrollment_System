@@ -55,12 +55,24 @@ def get_admin_report_data(admin_user_id):
         by_program = cursor.fetchall()
 
         cursor.execute("""
-            SELECT s.year_level, COUNT(*)
+            SELECT
+                CASE LOWER(TRIM(s.year_level))
+                    WHEN 'first year' THEN '1st Year'
+                    WHEN '1st year' THEN '1st Year'
+                    WHEN 'second year' THEN '2nd Year'
+                    WHEN '2nd year' THEN '2nd Year'
+                    WHEN 'third year' THEN '3rd Year'
+                    WHEN '3rd year' THEN '3rd Year'
+                    WHEN 'fourth year' THEN '4th Year'
+                    WHEN '4th year' THEN '4th Year'
+                    ELSE TRIM(s.year_level)
+                END AS normalized_year,
+                COUNT(*)
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE u.role = 'Student'
-            GROUP BY s.year_level
-            ORDER BY s.year_level
+            GROUP BY normalized_year
+            ORDER BY normalized_year
         """)
         by_year_level = cursor.fetchall()
 
