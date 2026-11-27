@@ -22,7 +22,8 @@ OPEN_REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
     "Rejected",
-    "Verified",
+    "Pending Grades",
+    "Verified",  # Legacy status retained only for unfinished pre-migration records.
     "Previous Grades Encoded",
     "Program Chair Verified",
     "For Subject Assignment",
