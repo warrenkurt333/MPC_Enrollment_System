@@ -489,6 +489,205 @@ class BulkOverrideReasonValidationTests(unittest.TestCase):
         self.assertEqual(message, "")
 
 
+class BulkAssignmentIntegrationTests(unittest.TestCase):
+    """Exercise the complete bulk-assignment transaction using isolated SQLite."""
+    def setUp(self):
+        from BE_ProgramChairBulk import bulk_assign_regular_students
+
+        self.assign = bulk_assign_regular_students
+        self.db_uri = f"file:bulk_assignment_integration_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE program_chairs (
+                user_id INTEGER NOT NULL,
+                program_id INTEGER NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                semester TEXT NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                program TEXT NOT NULL,
+                year_level TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                student_type TEXT NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL
+            );
+            INSERT INTO users VALUES (7, 'Program Chair');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO program_chairs VALUES (7, 1);
+            INSERT INTO academic_periods VALUES (3, 'First Semester');
+            INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
+            INSERT INTO enrollment_requests VALUES
+                (300, 10, 3, 'Regular', 'Program Chair Verified');
+        """)
+        self.subject = {
+            "curriculum_subject_id": 101,
+            "subject_code": "CPE101",
+            "subject_title": "Computing 1",
+            "units": 3,
+            "year_level": "1st Year",
+            "semester": "First Semester",
+            "corequisite": "",
+            "prerequisite_status": [],
+        }
+        self.selection_result = {
+            "selected_subjects": [self.subject],
+            "total_units": 3,
+        }
+        self.curriculum = [self.subject]
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patches = [
+            patch("BE_ProgramChairBulk.connect_db", side_effect=open_test_connection),
+            patch("BE_ProgramChairBulk._ensure_request_tables"),
+            patch(
+                "BE_ProgramChairBulk.prepare_subject_selection",
+                return_value=(True, self.selection_result),
+            ),
+            patch(
+                "BE_ProgramChairBulk.get_curriculum_with_prerequisites",
+                return_value=(True, self.curriculum),
+            ),
+        ]
+        for mocked in patches:
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def _assign(self, reason=""):
+        return self.assign(
+            7, 3, "1st Year", [10], [101], reason
+        )
+
+    def _set_warning(self):
+        self.subject["prerequisite_status"] = [{
+            "satisfied": False,
+            "prerequisite": "MATH100",
+        }]
+
+    def test_full_assignment_without_warnings_needs_no_reason(self):
+        ok, result = self._assign()
+        self.assertTrue(ok, result)
+        self.assertEqual(result["student_count"], 1)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            1,
+        )
+        audit = self.connection.execute("""
+            SELECT warnings, override_reason
+            FROM program_chair_assignment_audit
+            WHERE student_record_id = 10
+        """).fetchone()
+        self.assertEqual(audit, ("[]", ""))
+
+    def test_full_assignment_with_warning_and_blank_reason_is_blocked(self):
+        self._set_warning()
+        ok, message = self._assign("   ")
+        self.assertFalse(ok)
+        self.assertIn("Enter an override reason", message)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM student_subjects").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Program Chair Verified",
+        )
+
+    def test_full_assignment_with_warning_and_reason_records_audit(self):
+        self._set_warning()
+        reason = "Approved exception after department review"
+        ok, result = self._assign(reason)
+        self.assertTrue(ok, result)
+        audit = self.connection.execute("""
+            SELECT warnings, override_reason, action, changed_by
+            FROM program_chair_assignment_audit
+            WHERE student_record_id = 10
+        """).fetchone()
+        self.assertIsNotNone(audit)
+        self.assertIn("prerequisite not satisfied", audit[0])
+        self.assertEqual(audit[1], reason)
+        self.assertEqual(audit[2], "BULK SUBJECT ASSIGNMENT")
+        self.assertEqual(audit[3], 7)
+
+    def test_database_error_rolls_back_assignment_and_audit(self):
+        self.connection.execute("""
+            CREATE TRIGGER fail_bulk_audit
+            BEFORE INSERT ON program_chair_assignment_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated audit write failure');
+            END;
+        """)
+        self.connection.commit()
+
+        ok, message = self._assign()
+        self.assertFalse(ok)
+        self.assertIn("simulated audit write failure", message)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM enrollments").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM student_subjects").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Program Chair Verified",
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM program_chair_assignment_audit"
+            ).fetchone()[0],
+            0,
+        )
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
