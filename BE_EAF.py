@@ -252,14 +252,16 @@ def get_eaf_details(user_id, enrollment_id):
             JOIN curriculum_subjects cs
                 ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
-            JOIN enrollment_subject_approvals esa
-              ON esa.enrollment_id = ? AND esa.status = 'Submitted'
-            JOIN enrollment_subject_approval_items esai
+            LEFT JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = ?
+            LEFT JOIN enrollment_subject_approval_items esai
               ON esai.approval_id = esa.approval_id
              AND esai.student_subject_id = ss.student_subject_id
-             AND esai.decision = 'Accepted'
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
               AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
+              AND (esa.approval_id IS NULL OR (
+                  esa.status = 'Submitted' AND esai.decision = 'Accepted'
+              ))
             ORDER BY cs.display_order, sub.subject_code
         """, (enrollment_id, enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
@@ -585,16 +587,18 @@ def get_student_released_eaf(user_id, enrollment_id=None):
             FROM student_subjects ss
             JOIN curriculum_subjects cs ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
-            JOIN enrollment_subject_approvals esa
-              ON esa.enrollment_id = ? AND esa.status = 'Submitted'
-            JOIN enrollment_subject_approval_items esai
+            LEFT JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = ?
+            LEFT JOIN enrollment_subject_approval_items esai
               ON esai.approval_id = esa.approval_id
              AND esai.student_subject_id = ss.student_subject_id
-             AND esai.decision = 'Accepted'
             WHERE ss.student_record_id = ? AND ss.academic_period_id = (
                 SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
             )
               AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
+              AND (esa.approval_id IS NULL OR (
+                  esa.status = 'Submitted' AND esai.decision = 'Accepted'
+              ))
             ORDER BY cs.display_order, sub.subject_code
         """, (enrollment_id, student[0], enrollment_id))
         subjects = cursor.fetchall()
