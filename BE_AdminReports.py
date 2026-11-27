@@ -37,12 +37,20 @@ def get_admin_report_data(admin_user_id):
         total_programs = cursor.fetchone()[0]
 
         cursor.execute("""
-            SELECT s.program, COUNT(*)
+            SELECT
+                CASE UPPER(REPLACE(TRIM(s.program), ' ', ''))
+                    WHEN 'CPE' THEN 'BSCpE'
+                    WHEN 'BSCPE' THEN 'BSCpE'
+                    WHEN 'ECE' THEN 'BSECE'
+                    WHEN 'BSECE' THEN 'BSECE'
+                    ELSE TRIM(s.program)
+                END AS normalized_program,
+                COUNT(*)
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE u.role = 'Student'
-            GROUP BY s.program
-            ORDER BY s.program
+            GROUP BY normalized_program
+            ORDER BY normalized_program
         """)
         by_program = cursor.fetchall()
 
