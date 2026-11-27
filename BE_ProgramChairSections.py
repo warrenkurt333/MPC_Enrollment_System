@@ -252,7 +252,7 @@ def get_section_eligible_students(chair_user_id, section_id):
         }
         matching_year_labels = year_aliases.get(normalized_year, (normalized_year,))
         placeholders = ", ".join("?" for _ in matching_year_labels)
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT s.student_record_id, s.student_id, u.full_name, s.year_level
             FROM enrollments e
             JOIN students s ON s.student_record_id = e.student_record_id
