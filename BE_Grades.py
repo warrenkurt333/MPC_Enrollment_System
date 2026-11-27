@@ -556,12 +556,14 @@ def save_and_release_student_subject_grade(
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can manage grades."
         cursor.execute("""
-            SELECT student_record_id, academic_period_id
+            SELECT student_record_id, academic_period_id, status
             FROM student_subjects WHERE student_subject_id = ?
         """, (student_subject_id,))
         subject_scope = cursor.fetchone()
         if not subject_scope:
             return False, "Student subject record not found."
+        if str(subject_scope[2] or "").strip().upper() == "DROP":
+            return False, "This subject is marked as DROP and cannot receive a grade."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, subject_scope[0],
             academic_period_id=subject_scope[1]
@@ -764,12 +766,14 @@ def correct_released_student_subject_grade(
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can correct grades."
         cursor.execute("""
-            SELECT student_record_id, academic_period_id
+            SELECT student_record_id, academic_period_id, status
             FROM student_subjects WHERE student_subject_id = ?
         """, (student_subject_id,))
         subject_scope = cursor.fetchone()
         if not subject_scope:
             return False, "Student subject record not found."
+        if str(subject_scope[2] or "").strip().upper() == "DROP":
+            return False, "A DROP subject cannot use the grade correction workflow."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, subject_scope[0],
             academic_period_id=subject_scope[1]
