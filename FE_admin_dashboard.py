@@ -2038,18 +2038,6 @@ EAFProcessingButton = create_styled_button(
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
 
-SubjectStatusButton = create_styled_button(
-    master=Sidebar,
-    text="Subject Status / DROP",
-    font=("Arial", 13),
-    height=40,
-    corner_radius=8,
-    fg_color="transparent",
-    hover_color="#503B65",
-    text_color="white",
-    command=show_subject_status_page
-)
-SubjectStatusButton.pack(padx=15, pady=8, fill="x")
 if IS_ADMIN:
     EnrollmentControlButton = create_styled_button(
         master=Sidebar, text="Enrollment Control", font=("Arial", 13),
