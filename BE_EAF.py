@@ -243,6 +243,7 @@ def get_eaf_details(user_id, enrollment_id):
                 ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
+              AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
             ORDER BY cs.display_order, sub.subject_code
         """, (enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
@@ -406,6 +407,7 @@ def release_eaf(user_id, enrollment_id):
         cursor.execute("""
             SELECT COUNT(*) FROM student_subjects
             WHERE student_record_id = ? AND academic_period_id = ?
+              AND UPPER(COALESCE(status, 'Enrolled')) != 'DROP'
         """, (student_record_id, period_id))
         if cursor.fetchone()[0] == 0:
             return False, "No assigned subjects found. Ask the Program Chair to assign subjects first."
@@ -554,6 +556,7 @@ def get_student_released_eaf(user_id, enrollment_id=None):
             WHERE ss.student_record_id = ? AND ss.academic_period_id = (
                 SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
             )
+              AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
             ORDER BY cs.display_order, sub.subject_code
         """, (student[0], enrollment_id))
         subjects = cursor.fetchall()
