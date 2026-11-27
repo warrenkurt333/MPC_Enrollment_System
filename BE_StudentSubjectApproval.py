@@ -120,11 +120,16 @@ def send_enrollment_for_student_approval(chair_user_id, enrollment_id):
             return False, "Only For Assessment enrollments can be sent for student approval."
 
         cursor.execute("""
-            SELECT 1 FROM enrollment_assessments
-            WHERE enrollment_id = ? LIMIT 1
-        """, (enrollment_id,))
+            SELECT 1 FROM sqlite_master
+            WHERE type = 'table' AND name = 'enrollment_assessments'
+        """)
         if cursor.fetchone():
-            return False, "An EAF assessment already exists. This enrollment cannot be sent again."
+            cursor.execute("""
+                SELECT 1 FROM enrollment_assessments
+                WHERE enrollment_id = ? LIMIT 1
+            """, (enrollment_id,))
+            if cursor.fetchone():
+                return False, "An EAF assessment already exists. This enrollment cannot be sent again."
 
         cursor.execute("""
             SELECT asa.section_id, ps.section_name
