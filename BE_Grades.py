@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
+from BE_RegistrarAssignments import registrar_can_access_student
 
 
 def get_student_subjects(student_record_id, academic_period_id=None):
@@ -227,8 +228,8 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
             JOIN programs p
                 ON p.program_id = cs.program_id
             WHERE st.student_record_id = ?
-              AND UPPER(TRIM(st.program)) =
-                  UPPER(TRIM(p.program_code))
+              AND UPPER(REPLACE(TRIM(st.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
         """, (curriculum_subject_id, student_record_id))
 
         student_data = cursor.fetchone()
@@ -476,6 +477,19 @@ def save_and_release_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can manage grades."
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject_scope = cursor.fetchone()
+        if not subject_scope:
+            return False, "Student subject record not found."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, subject_scope[0],
+            academic_period_id=subject_scope[1]
+        )
+        if not permitted:
+            return False, reason
         if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
             return False, "This subject is not part of a verified enrollment request."
 
@@ -524,6 +538,12 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can save grades."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT 1 FROM enrollment_requests er
             JOIN enrollments e
@@ -593,6 +613,12 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can release grades."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT 1 FROM enrollment_requests er
             JOIN enrollments e
@@ -659,6 +685,19 @@ def correct_released_student_subject_grade(
     try:
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can correct grades."
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject_scope = cursor.fetchone()
+        if not subject_scope:
+            return False, "Student subject record not found."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, subject_scope[0],
+            academic_period_id=subject_scope[1]
+        )
+        if not permitted:
+            return False, reason
         if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
             return False, "This subject is not part of a verified enrollment request."
 
@@ -708,12 +747,27 @@ def correct_released_student_subject_grade(
         connection.close()
 
 
-def get_grade_correction_history(student_subject_id):
-    """Return correction history with the name of the Registrar/Admin who made each change."""
+def get_grade_correction_history(student_subject_id, user_id=None):
+    """Return correction history only to Admin or the assigned Registrar."""
+    if user_id is None:
+        return []
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_grade_correction_table(cursor)
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id
+            FROM student_subjects
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        scope = cursor.fetchone()
+        if not scope:
+            return []
+        permitted, _reason = registrar_can_access_student(
+            cursor, user_id, scope[0], academic_period_id=scope[1]
+        )
+        if not permitted:
+            return []
         cursor.execute("""
             SELECT
                 h.previous_grade,
@@ -730,7 +784,6 @@ def get_grade_correction_history(student_subject_id):
         connection.commit()
         return rows
     except Exception as error:
-        connection.rollback()
         print("Error retrieving grade correction history:", error)
         return []
     finally:
@@ -754,9 +807,11 @@ def is_registrar_account(registrar_user_id):
         connection.close()
 
 
-def get_registrar_students(search_term="", academic_period_id=None):
-    """Return only students with an assigned enrollment request for this period."""
-    if academic_period_id is None:
+def get_registrar_students(
+    search_term="", academic_period_id=None, registrar_user_id=None
+):
+    """Return students in the requesting Admin/Registrar's authorized scope."""
+    if academic_period_id is None or registrar_user_id is None:
         return []
     connection = connect_db()
     cursor = connection.cursor()
@@ -767,7 +822,8 @@ def get_registrar_students(search_term="", academic_period_id=None):
                 st.student_id,
                 u.full_name,
                 st.program,
-                st.year_level
+                st.year_level,
+                er.request_id
             FROM students st
             JOIN users u ON u.user_id = st.user_id
             JOIN enrollment_requests er
@@ -793,7 +849,16 @@ def get_registrar_students(search_term="", academic_period_id=None):
             parameters.extend([pattern, pattern, pattern])
         query += " ORDER BY u.full_name COLLATE NOCASE"
         cursor.execute(query, parameters)
-        return cursor.fetchall()
+        rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            permitted, _reason = registrar_can_access_student(
+                cursor, registrar_user_id, row[0],
+                request_id=row[5]
+            )
+            if permitted:
+                visible.append(row[:5])
+        return visible
     except Exception as error:
         print("Error retrieving Registrar student list:", error)
         return []

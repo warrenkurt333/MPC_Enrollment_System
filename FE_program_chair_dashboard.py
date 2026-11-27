@@ -11,6 +11,7 @@ user_id = int(sys.argv[1])
 
 from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
 from DB_login import connect_db
+from BE_RegistrarAssignments import normalize_program_code
 from UI_Styles import create_styled_button
 
 
@@ -26,6 +27,7 @@ def get_program_chair_details(user_id):
             JOIN users u ON pc.user_id = u.user_id
             JOIN programs p ON pc.program_id = p.program_id
             WHERE pc.user_id = ?
+              AND u.role = 'Program Chair'
         """, (user_id,))
 
         return cursor.fetchone()
@@ -34,71 +36,111 @@ def get_program_chair_details(user_id):
         connection.close()
         
         
-def get_total_students(program_code):
+def _get_authorized_chair_program(cursor, chair_user_id, expected_program_code):
+    cursor.execute("""
+        SELECT p.program_code
+        FROM program_chairs pc
+        JOIN programs p ON p.program_id = pc.program_id
+        JOIN users u ON u.user_id = pc.user_id
+        WHERE pc.user_id = ? AND u.role = 'Program Chair'
+    """, (chair_user_id,))
+    assignment = cursor.fetchone()
+    if (
+        not assignment
+        or normalize_program_code(assignment[0])
+        != normalize_program_code(expected_program_code)
+    ):
+        return None
+    return assignment[0]
+
+
+def get_total_students(program_code, chair_user_id=None):
+    if chair_user_id is None:
+        return 0
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return 0
         cursor.execute("""
             SELECT COUNT(*)
             FROM students s
-            WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+            JOIN users u ON u.user_id = s.user_id
+            WHERE u.role = 'Student'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
-        """, (program_code,))
-
-        result = cursor.fetchone()
-        return result[0]
-
+        """, (assigned_program,))
+        return cursor.fetchone()[0]
     finally:
         connection.close()
 
 
-
-def get_enrollment_status_count(program_code, status):
+def get_enrollment_status_count(program_code, status, chair_user_id=None):
+    if chair_user_id is None:
+        return 0
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return 0
         cursor.execute("""
             SELECT COUNT(*)
             FROM enrollments e
-            JOIN students s
-                ON e.student_record_id = s.student_record_id
+            JOIN students s ON e.student_record_id = s.student_record_id
             WHERE UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
               AND LOWER(TRIM(e.status)) = LOWER(TRIM(?))
-        """, (program_code, status))
-
-        result = cursor.fetchone()
-        return result[0]
-
+        """, (assigned_program, status))
+        return cursor.fetchone()[0]
     finally:
         connection.close()
 
 
-def get_program_students(program_code):
+def get_program_students(program_code, chair_user_id=None):
+    """Return all program students only while the caller retains that assignment."""
+    if chair_user_id is None:
+        return []
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
+        assigned_program = _get_authorized_chair_program(
+            cursor, chair_user_id, program_code
+        )
+        if not assigned_program:
+            return []
+        cursor.execute("""
+            SELECT 1 FROM sqlite_master
+            WHERE type = 'table' AND name = 'enrollment_requests'
+        """)
+        has_requests = cursor.fetchone() is not None
+        classification_expression = (
+            "(SELECT er.student_type FROM enrollment_requests er "
+            "WHERE er.student_record_id = s.student_record_id "
+            "ORDER BY er.request_id DESC LIMIT 1)"
+            if has_requests else "'Not Submitted'"
+        )
         cursor.execute("""
             SELECT
                 s.student_id,
                 u.full_name,
                 u.email,
                 s.program,
-                s.year_level
+                s.year_level,
+                COALESCE({}, 'Not Submitted') AS classification
             FROM students s
-            JOIN users u
-                ON s.user_id = u.user_id
+            JOIN users u ON s.user_id = u.user_id
             WHERE u.role = 'Student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
-        """, (program_code,))
-
+        """.format(classification_expression), (assigned_program,))
         return cursor.fetchall()
-
     finally:
         connection.close()
 
@@ -106,8 +148,8 @@ def get_program_students(program_code):
 def open_student_list_window():
     student_window = ctk.CTkToplevel(app)
     student_window.title("Program Chair - Student List")
-    student_window.geometry("1050x650")
-    student_window.minsize(850, 500)
+    student_window.geometry("1100x680")
+    student_window.minsize(900, 560)
     student_window.configure(fg_color="#F6F3F8")
     bring_window_to_front(student_window)
 
@@ -121,16 +163,13 @@ def open_student_list_window():
 
     subtitle = ctk.CTkLabel(
         student_window,
-        text="Search and sort students under your assigned program",
+        text="View all students in your assigned program; filter by year level and enrollment classification.",
         font=("Arial", 13),
         text_color="#6B587D"
     )
     subtitle.pack(anchor="w", padx=25, pady=(0, 15))
 
-    controls = ctk.CTkFrame(
-        student_window,
-        fg_color="transparent"
-    )
+    controls = ctk.CTkFrame(student_window, fg_color="transparent")
     controls.pack(fill="x", padx=20, pady=(0, 12))
     controls.grid_columnconfigure(0, weight=3)
     controls.grid_columnconfigure(1, weight=1)
@@ -138,14 +177,14 @@ def open_student_list_window():
 
     search_entry = ctk.CTkEntry(
         controls,
-        placeholder_text="Search Student ID, name, email, program, or year level...",
+        placeholder_text="Search student ID, name, email, program, year, or classification...",
         height=38
     )
     search_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
 
     sort_menu = ctk.CTkOptionMenu(
         controls,
-        values=["Full Name", "Student ID", "Program", "Year Level"],
+        values=["Full Name", "Student ID", "Program", "Year Level", "Classification"],
         height=38,
         fg_color="#352447",
         button_color="#59436F",
@@ -165,6 +204,28 @@ def open_student_list_window():
     order_menu.grid(row=0, column=2, padx=(8, 0), sticky="ew")
     order_menu.set("Ascending")
 
+    year_filter = ctk.CTkOptionMenu(
+        controls,
+        values=["All Year Levels", "1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
+        height=36,
+        fg_color="#6B587D",
+        button_color="#806D91",
+        button_hover_color="#59436F"
+    )
+    year_filter.grid(row=1, column=1, padx=4, pady=(8, 0), sticky="ew")
+    year_filter.set("All Year Levels")
+
+    classification_filter = ctk.CTkOptionMenu(
+        controls,
+        values=["All Classifications", "Regular", "Irregular", "Transferee", "Not Submitted"],
+        height=36,
+        fg_color="#6B587D",
+        button_color="#806D91",
+        button_hover_color="#59436F"
+    )
+    classification_filter.grid(row=1, column=2, padx=(8, 0), pady=(8, 0), sticky="ew")
+    classification_filter.set("All Classifications")
+
     table = ctk.CTkScrollableFrame(
         student_window,
         fg_color="#FFFFFF",
@@ -173,15 +234,16 @@ def open_student_list_window():
     table.pack(fill="both", expand=True, padx=20, pady=(0, 10))
 
     columns = [
-        ("Student ID", 140),
-        ("Full Name", 220),
-        ("Email", 280),
-        ("Program", 130),
-        ("Year Level", 130)
+        ("Student ID", 115),
+        ("Full Name", 190),
+        ("Email", 230),
+        ("Program", 115),
+        ("Year Level", 115),
+        ("Classification", 140),
     ]
 
     try:
-        students = get_program_students(program_code)
+        students = get_program_students(program_code, user_id)
     except Exception as error:
         messagebox.showerror(
             "Student List Error",
@@ -191,10 +253,7 @@ def open_student_list_window():
         return
 
     result_count = ctk.CTkLabel(
-        student_window,
-        text="",
-        font=("Arial", 11),
-        text_color="#6B587D"
+        student_window, text="", font=("Arial", 11), text_color="#6B587D"
     )
     result_count.pack(anchor="w", padx=25, pady=(0, 12))
 
@@ -202,8 +261,20 @@ def open_student_list_window():
         "Student ID": 0,
         "Full Name": 1,
         "Program": 3,
-        "Year Level": 4
+        "Year Level": 4,
+        "Classification": 5,
     }
+
+    def canonical_year(value):
+        compact = str(value or "").strip().casefold()
+        aliases = {
+            "1st year": "1st Year",
+            "2nd year": "2nd Year",
+            "3rd year": "3rd Year",
+            "4th year": "4th Year",
+            "irregular": "Irregular",
+        }
+        return aliases.get(compact, str(value or "").strip())
 
     def render_students(_value=None):
         for widget in table.winfo_children():
@@ -221,27 +292,39 @@ def open_student_list_window():
                 corner_radius=5
             )
             header.grid(
-                row=0,
-                column=column_index,
-                padx=3,
-                pady=5,
-                sticky="ew"
+                row=0, column=column_index, padx=3, pady=5, sticky="ew"
             )
 
         query = search_entry.get().strip().casefold()
-        filtered_students = [
-            student for student in students
-            if not query or any(
-                query in str(value if value is not None else "").casefold()
-                for value in student
-            )
-        ]
+        selected_year = year_filter.get()
+        selected_classification = classification_filter.get()
+
+        filtered_students = []
+        for student in students:
+            student_year = canonical_year(student[4])
+            student_classification = str(student[5] or "Not Submitted").strip()
+
+            if selected_year != "All Year Levels" and student_year != selected_year:
+                continue
+            if (
+                selected_classification != "All Classifications"
+                and student_classification.casefold() != selected_classification.casefold()
+            ):
+                continue
+            searchable = " ".join(
+                str(value if value is not None else "") for value in student
+            ).casefold()
+            if query and query not in searchable:
+                continue
+            filtered_students.append(student)
 
         sort_index = sort_indexes[sort_menu.get()]
         filtered_students.sort(
-            key=lambda student: str(
-                student[sort_index] if student[sort_index] is not None else ""
-            ).casefold(),
+            key=lambda student: (
+                canonical_year(student[sort_index])
+                if sort_index == 4
+                else str(student[sort_index] or "").casefold()
+            ),
             reverse=(order_menu.get() == "Descending")
         )
 
@@ -250,23 +333,19 @@ def open_student_list_window():
         )
 
         if not filtered_students:
-            empty_label = ctk.CTkLabel(
-                table,
-                text="No matching students found.",
-                font=("Arial", 14),
-                text_color="#6B587D"
-            )
-            empty_label.grid(
-                row=1,
-                column=0,
-                columnspan=len(columns),
-                padx=10,
-                pady=25
+            ctk.CTkLabel(
+                table, text="No matching students found.",
+                font=("Arial", 14), text_color="#6B587D"
+            ).grid(
+                row=1, column=0, columnspan=len(columns), padx=10, pady=25
             )
             return
 
         for row_index, student in enumerate(filtered_students, start=1):
-            for column_index, value in enumerate(student):
+            display_values = list(student)
+            display_values[4] = canonical_year(student[4])
+            display_values[5] = student[5] or "Not Submitted"
+            for column_index, value in enumerate(display_values):
                 cell = ctk.CTkLabel(
                     table,
                     text=str(value if value is not None else ""),
@@ -277,17 +356,17 @@ def open_student_list_window():
                     anchor="w"
                 )
                 cell.grid(
-                    row=row_index,
-                    column=column_index,
-                    padx=3,
-                    pady=2,
-                    sticky="ew"
+                    row=row_index, column=column_index,
+                    padx=3, pady=2, sticky="ew"
                 )
 
     search_entry.bind("<KeyRelease>", render_students)
     sort_menu.configure(command=render_students)
     order_menu.configure(command=render_students)
+    year_filter.configure(command=render_students)
+    classification_filter.configure(command=render_students)
     render_students()
+
 
 def open_enrollment_records_window():
     success, records = get_program_enrollment_records(user_id)
@@ -1199,14 +1278,16 @@ if chair_details is None:
 chair_name, program_code = chair_details
     
     
-total_students = get_total_students(program_code)
+total_students = get_total_students(program_code, user_id)
 for_assessment_count = get_enrollment_status_count(
     program_code,
-    "For Assessment"
+    "For Assessment",
+    user_id
 )
 enrolled_count = get_enrollment_status_count(
     program_code,
-    "Enrolled"
+    "Enrolled",
+    user_id
 )
 
 print("Total Students:", total_students)

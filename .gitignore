@@ -1,4 +1,2 @@
 __pycache__/
 
-# Local automated test database (contains copied records)
-database/Enrollment_automated_test_local.db

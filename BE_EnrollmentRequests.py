@@ -5,6 +5,10 @@ subjects, and grades remain intact during the workflow migration.
 """
 import sqlite3
 from DB_login import connect_db
+from BE_RegistrarAssignments import (
+    registrar_can_access_student,
+    normalize_program_code,
+)
 
 
 STUDENT_TYPES = ("Regular", "Irregular", "Transferee")
@@ -162,8 +166,8 @@ def _ensure_enrollment_control_table(cursor):
     """)
 
 
-def create_academic_period(registrar_user_id, school_year, semester):
-    """Create an academic period for Registrar-managed enrollment."""
+def create_academic_period(admin_user_id, school_year, semester):
+    """Create an academic period; only an Admin may manage enrollment periods."""
     school_year = str(school_year or "").strip()
     semester = str(semester or "").strip()
     allowed_semesters = ("First Semester", "Second Semester", "Summer")
@@ -176,11 +180,11 @@ def create_academic_period(registrar_user_id, school_year, semester):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?", (registrar_user_id,)
+            "SELECT role FROM users WHERE user_id = ?", (admin_user_id,)
         )
         role = cursor.fetchone()
-        if not role or role[0] != "Registrar":
-            return False, "Only the Registrar can add an academic period."
+        if not role or role[0] != "Admin":
+            return False, "Only the Admin can add an academic period."
         cursor.execute("""
             INSERT OR IGNORE INTO academic_periods (school_year, semester)
             VALUES (?, ?)
@@ -256,15 +260,15 @@ def get_enrollment_control_status():
         connection.close()
 
 
-def set_enrollment_control(registrar_user_id, is_open, academic_period_id=None):
-    """Allow Registrar to open/close enrollment for a selected academic period."""
+def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
+    """Allow only Admin to open/close enrollment for a selected academic period."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] != "Registrar":
-            return False, "Only the Registrar can open or close enrollment."
+        if not role or role[0] != "Admin":
+            return False, "Only the Admin can open or close enrollment."
         _ensure_enrollment_control_table(cursor)
         if is_open:
             if not academic_period_id:
@@ -280,7 +284,7 @@ def set_enrollment_control(registrar_user_id, is_open, academic_period_id=None):
             SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
                 academic_period_id = COALESCE(?, academic_period_id)
             WHERE control_id = 1
-        """, (1 if is_open else 0, registrar_user_id, academic_period_id))
+        """, (1 if is_open else 0, admin_user_id, academic_period_id))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
@@ -513,39 +517,104 @@ def submit_student_enrollment_request(
         connection.close()
 
 
-def get_registrar_enrollment_requests(registrar_user_id, status="All"):
-    """Return enrollment requests for Admin/Registrar review."""
+def get_registrar_enrollment_requests(
+    registrar_user_id, status="All", page=1, page_size=10
+):
+    """Return one database-paginated page within the caller's authorized scope."""
+    try:
+        page = max(1, int(page))
+        page_size = min(50, max(1, int(page_size)))
+    except (TypeError, ValueError):
+        return False, "Invalid page settings."
+
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
-        query = """
-            SELECT er.request_id, st.student_record_id, st.student_id,
-                   u.full_name, st.program, st.year_level,
-                   er.student_type, ap.school_year, ap.semester,
-                   er.status, er.submitted_at, er.verification_notes
+
+        where_parts = []
+        params = []
+        if status and status != "All":
+            where_parts.append("er.status = ?")
+            params.append(status)
+
+        if role[0] == "Registrar":
+            cursor.execute("""
+                SELECT p.program_code, ra.slot
+                FROM registrar_assignments ra
+                JOIN programs p ON p.program_id = ra.program_id
+                WHERE ra.user_id = ?
+            """, (registrar_user_id,))
+            assignment = cursor.fetchone()
+            if not assignment:
+                return False, "Access denied. No Registrar program and slot are assigned."
+
+            program_code, assigned_slot = assignment
+            where_parts.append(
+                "UPPER(REPLACE(REPLACE(st.program, ' ', ''), char(9), '')) = ?"
+            )
+            params.append(normalize_program_code(program_code))
+
+            classification_slot = """
+                CASE
+                    WHEN LOWER(TRIM(er.student_type)) = 'irregular'
+                        THEN 'Irregular'
+                    WHEN LOWER(TRIM(er.student_type)) = 'transferee'
+                        THEN 'Transferee'
+                    WHEN LOWER(TRIM(er.student_type)) = 'regular' THEN
+                        CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
+                            WHEN '1styear' THEN '1st Year'
+                            WHEN 'firstyear' THEN '1st Year'
+                            WHEN '1year' THEN '1st Year'
+                            WHEN '2ndyear' THEN '2nd Year'
+                            WHEN 'secondyear' THEN '2nd Year'
+                            WHEN '2year' THEN '2nd Year'
+                            WHEN '3rdyear' THEN '3rd Year'
+                            WHEN 'thirdyear' THEN '3rd Year'
+                            WHEN '3year' THEN '3rd Year'
+                            WHEN '4thyear' THEN '4th Year'
+                            WHEN 'fourthyear' THEN '4th Year'
+                            WHEN '4year' THEN '4th Year'
+                            ELSE NULL
+                        END
+                    ELSE NULL
+                END
+            """
+            where_parts.append(f"({classification_slot}) = ?")
+            params.append(assigned_slot)
+
+        where_sql = (" WHERE " + " AND ".join(where_parts)) if where_parts else ""
+        from_sql = """
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
             JOIN academic_periods ap
                 ON ap.academic_period_id = er.academic_period_id
         """
-        params = []
-        if status and status != "All":
-            query += " WHERE er.status = ?"
-            params.append(status)
-        query += " ORDER BY er.submitted_at DESC, er.request_id DESC"
-        cursor.execute(query, params)
+        cursor.execute("SELECT COUNT(*) " + from_sql + where_sql, params)
+        total = cursor.fetchone()[0]
+        offset = (page - 1) * page_size
+        cursor.execute("""
+            SELECT er.request_id, st.student_record_id, st.student_id,
+                   u.full_name, st.program, st.year_level,
+                   er.student_type, ap.school_year, ap.semester,
+                   er.status, er.submitted_at, er.verification_notes
+        """ + from_sql + where_sql + """
+            ORDER BY er.submitted_at DESC, er.request_id DESC
+            LIMIT ? OFFSET ?
+        """, params + [page_size, offset])
         rows = cursor.fetchall()
         connection.commit()
-        return True, rows
+        return True, {
+            "rows": rows,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -554,15 +623,12 @@ def get_registrar_enrollment_requests(registrar_user_id, status="All"):
 
 
 def get_enrollment_request_details(registrar_user_id, request_id):
-    """Return a request and its claimed/recorded previous-subject details."""
+    """Return request details only when the caller owns its assigned route."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
@@ -577,7 +643,8 @@ def get_enrollment_request_details(registrar_user_id, request_id):
                          AND e.academic_period_id = er.academic_period_id
                        ORDER BY e.enrollment_id DESC
                        LIMIT 1
-                   ) AS enrollment_status
+                   ) AS enrollment_status,
+                   er.student_record_id
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -588,6 +655,11 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         request = cursor.fetchone()
         if not request:
             return False, "Enrollment request not found."
+        allowed, reason = registrar_can_access_student(
+            cursor, registrar_user_id, request[9], request_id=request_id
+        )
+        if not allowed:
+            return False, reason
         cursor.execute("""
             SELECT ers.request_subject_id, ers.previous_student_subject_id,
                    ers.subject_code, ers.subject_title,
@@ -613,7 +685,7 @@ def get_enrollment_request_details(registrar_user_id, request_id):
 def review_enrollment_request(
     registrar_user_id, request_id, decision, notes=""
 ):
-    """Registrar explicitly verifies, requests correction, or rejects a request."""
+    """Review a request only if it belongs to the Registrar's exact assignment."""
     decision = str(decision or "").strip()
     notes = str(notes or "").strip()
     allowed = {
@@ -630,19 +702,22 @@ def review_enrollment_request(
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (registrar_user_id,)
-        )
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Only Admin or Registrar can review requests."
         cursor.execute("""
-            SELECT status FROM enrollment_requests WHERE request_id = ?
+            SELECT student_record_id, status
+            FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         current = cursor.fetchone()
-        if not current or current[0] not in allowed[decision]:
+        if not current or current[1] not in allowed[decision]:
             return False, "This request is not awaiting Registrar review."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, current[0], request_id=request_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = ?, verified_by = ?, verified_at = CURRENT_TIMESTAMP,
@@ -707,7 +782,7 @@ APPROVED_PREVIOUS_GRADES = (
 
 
 def get_registrar_previous_grade_queue(registrar_user_id):
-    """List Registrar-verified requests awaiting previous-grade encoding."""
+    """List only previous-grade requests routed to this Registrar's assignment."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -735,8 +810,15 @@ def get_registrar_previous_grade_queue(registrar_user_id):
             ORDER BY er.submitted_at, er.request_id
         """)
         rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            allowed, _reason = registrar_can_access_student(
+                cursor, registrar_user_id, row[1], request_id=row[0]
+            )
+            if allowed:
+                visible.append(row)
         connection.commit()
-        return True, rows
+        return True, visible
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -756,7 +838,7 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
             return False, "User account not found."
 
         cursor.execute("""
-            SELECT st.program
+            SELECT st.program, st.student_record_id
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             WHERE er.request_id = ?
@@ -765,8 +847,14 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         if not request:
             return False, "Enrollment request not found."
 
-        if role[0] in ("Admin", "Registrar"):
+        if role[0] == "Admin":
             pass
+        elif role[0] == "Registrar":
+            permitted, reason = registrar_can_access_student(
+                cursor, user_id, request[1], request_id=request_id
+            )
+            if not permitted:
+                return False, reason
         elif role[0] == "Program Chair":
             cursor.execute("""
                 SELECT p.program_code
@@ -775,7 +863,11 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
                 WHERE pc.user_id = ?
             """, (user_id,))
             assigned = cursor.fetchone()
-            if not assigned or assigned[0].strip().upper() != request[0].strip().upper():
+            if (
+                not assigned
+                or normalize_program_code(assigned[0])
+                != normalize_program_code(request[0])
+            ):
                 return False, "Access denied. This student is outside your assigned program."
         else:
             return False, "Access denied."
@@ -812,11 +904,17 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Only Registrar or Admin can encode previous grades."
         cursor.execute("""
-            SELECT status FROM enrollment_requests WHERE request_id = ?
+            SELECT student_record_id, status
+            FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[0] not in ("Verified", "Previous Grades Encoded"):
+        if not request or request[1] not in ("Verified", "Previous Grades Encoded"):
             return False, "This request is not ready for previous-grade encoding."
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, request[0], request_id=request_id
+        )
+        if not permitted:
+            return False, reason
         cursor.execute("""
             SELECT request_subject_id, previous_grade
             FROM enrollment_request_subjects WHERE request_id = ?
@@ -884,7 +982,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
                 ON ap.academic_period_id = er.academic_period_id
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
-            WHERE UPPER(st.program) = UPPER(?)
+            WHERE UPPER(REPLACE(TRIM(st.program), ' ', '')) = UPPER(REPLACE(TRIM(?), ' ', ''))
               AND er.status IN ('Previous Grades Encoded', 'Program Chair Verified')
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
@@ -924,7 +1022,7 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
         request = cursor.fetchone()
         if not request or request[0] not in ("Previous Grades Encoded", "Program Chair Verified"):
             return False, "This request is not ready for Program Chair verification."
-        if request[1].strip().upper() != assignment[0].strip().upper():
+        if normalize_program_code(request[1]) != normalize_program_code(assignment[0]):
             return False, "This student is outside your assigned program."
         cursor.execute("""
             UPDATE enrollment_requests

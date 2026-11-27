@@ -1,6 +1,7 @@
 import sqlite3
 
 from DB_login import connect_db
+from BE_RegistrarAssignments import normalize_program_code
 from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
 from BE_Curriculum import get_full_curriculum
@@ -83,6 +84,9 @@ def get_program_chair_curriculum(user_id):
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
+            JOIN users chair
+                ON chair.user_id = pc.user_id
+               AND chair.role = 'Program Chair'
             WHERE pc.user_id = ?
         """, (user_id,))
 
@@ -227,6 +231,9 @@ def save_student_enrollment(
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
+            JOIN users chair
+                ON chair.user_id = pc.user_id
+               AND chair.role = 'Program Chair'
             JOIN students st
                 ON st.student_record_id = ?
             WHERE pc.user_id = ?
@@ -237,7 +244,7 @@ def save_student_enrollment(
         if assignment is None:
             return False, "Program Chair or student not found!"
 
-        if assignment[0].strip().upper() != assignment[1].strip().upper():
+        if normalize_program_code(assignment[0]) != normalize_program_code(assignment[1]):
             return False, "Student does not belong to your assigned program!"
 
         # Verify academic period
@@ -375,6 +382,9 @@ def get_program_enrollment_records(user_id):
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
+            JOIN users chair
+                ON chair.user_id = pc.user_id
+               AND chair.role = 'Program Chair'
             JOIN students st
                 ON UPPER(REPLACE(TRIM(st.program), ' ', '')) =
                    UPPER(REPLACE(TRIM(p.program_code), ' ', ''))

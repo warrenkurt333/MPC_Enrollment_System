@@ -8,6 +8,7 @@ sys.path.append(
 )
 
 from UI_Styles import create_styled_button
+from BE_Login import validate_password_strength
 from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
@@ -42,6 +43,7 @@ from BE_UserManagement import (
     update_staff_account,
     delete_staff_account
 )
+from BE_RegistrarAssignments import REGISTRAR_SLOTS
 
 from tkinter import messagebox
 from DB_login import connect_db
@@ -165,7 +167,7 @@ def show_dashboard_page():
     
 
     
-    total_students, total_programs, year_counts = get_dashboard_counts()
+    total_students, total_programs, year_counts = get_dashboard_counts(MANAGEMENT_USER_ID)
     
     
     CardsContainer = customtkinter.CTkFrame(
@@ -317,7 +319,7 @@ def show_dashboard_page():
         )
         
      # Recent Registered Students
-    recent_students = get_recent_students()
+    recent_students = get_recent_students(MANAGEMENT_USER_ID)
 
     RecentFrame = customtkinter.CTkFrame(
         MainContent,
@@ -514,16 +516,16 @@ def show_students_page():
         add_field_label("PROGRAM")
         ProgramMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["BSIT", "BSCS", "BSHM", "BSED", "BEED"],
+            values=["CPE", "ECE"],
             width=410, height=40
         )
         ProgramMenu.pack(pady=(0, 3))
-        ProgramMenu.set("BSIT")
+        ProgramMenu.set("CPE")
 
         add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
+            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"],
             width=410, height=40
         )
         YearLevelMenu.pack(pady=(0, 3))
@@ -556,8 +558,9 @@ def show_students_page():
                 error_label.configure(text="Please enter a valid school email address.")
                 EmailEntry.focus_set()
                 return
-            if len(password) < 8:
-                error_label.configure(text="Temporary password must be at least 8 characters.")
+            password_ok, password_message = validate_password_strength(password)
+            if not password_ok:
+                error_label.configure(text=password_message)
                 PasswordEntry.focus_set()
                 return
 
@@ -1066,11 +1069,10 @@ def open_program_chair_password_reset():
         new_password = NewPasswordEntry.get()
         confirm_password = ConfirmPasswordEntry.get()
 
-        if len(new_password) < 8:
+        password_ok, password_message = validate_password_strength(new_password)
+        if not password_ok:
             messagebox.showerror(
-                "Invalid Password",
-                "Password must be at least 8 characters!",
-                parent=ResetWindow
+                "Invalid Password", password_message, parent=ResetWindow
             )
             return
 
@@ -1165,9 +1167,9 @@ def show_staff_accounts_page(staff_role):
             ).pack(anchor="w", padx=10, pady=10)
             return
 
-        headers = ["User ID", "Full Name", "Email"]
-        if staff_role == "Program Chair":
-            headers.append("Assigned Program")
+        headers = ["User ID", "Full Name", "Email", "Assigned Program"]
+        if staff_role == "Registrar":
+            headers.append("Assigned Slot")
         headers.append("Actions")
 
         for col, heading in enumerate(headers):
@@ -1185,10 +1187,10 @@ def show_staff_accounts_page(staff_role):
             return
 
         for row_index, account in enumerate(accounts, start=1):
-            user_id, full_name, email, program_code = account
-            values = [user_id, full_name, email]
-            if staff_role == "Program Chair":
-                values.append(program_code or "—")
+            user_id, full_name, email, program_code, registrar_slot = account
+            values = [user_id, full_name, email, program_code or "—"]
+            if staff_role == "Registrar":
+                values.append(registrar_slot or "Unassigned")
 
             for col, value in enumerate(values):
                 customtkinter.CTkLabel(
@@ -1211,7 +1213,10 @@ def show_staff_accounts_page(staff_role):
             ).pack(side="left", padx=3)
 
             create_styled_button(
-                actions, text="DELETE", width=80, height=30,
+                actions,
+                text="DEACTIVATE",
+                width=95,
+                height=30,
                 fg_color="#C0392B", hover_color="#922B21",
                 text_color="white",
                 command=lambda uid=user_id, name=full_name:
@@ -1282,7 +1287,7 @@ def show_staff_accounts_page(staff_role):
 
         program_menu = None
         program_options = {}
-        if staff_role == "Program Chair":
+        if staff_role in ("Registrar", "Program Chair"):
             programs_ok, programs = get_staff_programs(MANAGEMENT_USER_ID)
             if not programs_ok:
                 messagebox.showerror(
@@ -1294,21 +1299,47 @@ def show_staff_accounts_page(staff_role):
                 f"{code} — {name}": code for code, name in programs
             }
             add_staff_label("ASSIGNED PROGRAM")
+            program_values = list(program_options.keys())
+            if staff_role == "Registrar":
+                program_values = ["Select a program"] + program_values
             program_menu = customtkinter.CTkOptionMenu(
                 form,
-                values=list(program_options.keys()) or ["No programs available"],
+                values=program_values or ["No programs available"],
                 width=410, height=40
             )
             program_menu.pack(pady=(0, 3))
             if program_options:
-                selected_label = next(
-                    (label for label, code in program_options.items()
-                     if is_edit and code == account[3]),
-                    next(iter(program_options))
-                )
+                if staff_role == "Registrar":
+                    selected_label = next(
+                        (label for label, code in program_options.items()
+                         if is_edit and code == account[3]),
+                        "Select a program"
+                    )
+                else:
+                    selected_label = next(
+                        (label for label, code in program_options.items()
+                         if is_edit and code == account[3]),
+                        next(iter(program_options))
+                    )
                 program_menu.set(selected_label)
             else:
                 program_menu.set("No programs available")
+
+        registrar_slot_menu = None
+        slot_options = {}
+        if staff_role == "Registrar":
+            slot_options = {slot: slot for slot in REGISTRAR_SLOTS}
+            add_staff_label("ASSIGNED SLOT")
+            registrar_slot_menu = customtkinter.CTkOptionMenu(
+                form, values=["Select a slot"] + list(slot_options.keys()),
+                width=410, height=40
+            )
+            registrar_slot_menu.pack(pady=(0, 3))
+            selected_slot = (
+                account[4] if is_edit and account[4] in slot_options
+                else "Select a slot"
+            )
+            registrar_slot_menu.set(selected_slot)
 
         error_label = customtkinter.CTkLabel(
             form, text="", font=("Arial", 11),
@@ -1324,6 +1355,10 @@ def show_staff_accounts_page(staff_role):
                 program_options.get(program_menu.get())
                 if program_menu is not None else None
             )
+            selected_slot = (
+                slot_options.get(registrar_slot_menu.get())
+                if registrar_slot_menu is not None else None
+            )
 
             if not full_name or not email or (not is_edit and not password):
                 error_label.configure(text="Please complete all required fields.")
@@ -1332,12 +1367,17 @@ def show_staff_accounts_page(staff_role):
                 error_label.configure(text="Please enter a valid school email address.")
                 email_entry.focus_set()
                 return
-            if not is_edit and len(password) < 8:
-                error_label.configure(text="Temporary password must be at least 8 characters.")
-                password_entry.focus_set()
-                return
-            if staff_role == "Program Chair" and not selected_program:
+            if not is_edit:
+                password_ok, password_message = validate_password_strength(password)
+                if not password_ok:
+                    error_label.configure(text=password_message)
+                    password_entry.focus_set()
+                    return
+            if staff_role in ("Registrar", "Program Chair") and not selected_program:
                 error_label.configure(text="Please select an available program.")
+                return
+            if staff_role == "Registrar" and not selected_slot:
+                error_label.configure(text="Please select exactly one Registrar slot.")
                 return
 
             if is_edit:
@@ -1350,12 +1390,12 @@ def show_staff_accounts_page(staff_role):
                     return
                 ok, result = update_staff_account(
                     MANAGEMENT_USER_ID, account[0], staff_role,
-                    full_name, email, selected_program
+                    full_name, email, selected_program, selected_slot
                 )
             else:
                 ok, result = create_staff_account(
                     MANAGEMENT_USER_ID, full_name, email,
-                    password, staff_role, selected_program
+                    password, staff_role, selected_program, selected_slot
                 )
 
             if ok:
@@ -1375,28 +1415,28 @@ def show_staff_accounts_page(staff_role):
         form_window.after(120, name_entry.focus_set)
 
     def confirm_delete_account(user_id, full_name):
-        if not messagebox.askyesno(
-            "Confirm Delete",
-            f"Delete this {staff_role} account?\n\n"
-            f"Name: {full_name}\nUser ID: {user_id}\n\n"
-            "This action cannot be undone. Linked records may prevent deletion."
-        ):
+        dialog_message = (
+            f"Deactivate this {staff_role} account? This frees its assigned "
+            "program/slot while preserving historical enrollment and grade records. "
+            "The account will no longer be able to sign in.\n\n"
+            f"Name: {full_name}\nUser ID: {user_id}"
+        )
+        if not messagebox.askyesno("Confirm Deactivation", dialog_message):
             return
         ok, result = delete_staff_account(
             MANAGEMENT_USER_ID, user_id, staff_role
         )
         if ok:
-            messagebox.showinfo("Deleted", result)
+            messagebox.showinfo("Deactivated", result)
             refresh_account_list()
         else:
-            messagebox.showerror("Unable to Delete", result)
-
+            messagebox.showerror("Unable to Deactivate", result)
     refresh_account_list()
 
 
 
 def show_enrollment_requests_page():
-    """Allow Admin/Registrar to review student-submitted enrollment requests."""
+    """Allow the assigned Registrar to review student-submitted enrollment requests."""
     for widget in MainContent.winfo_children():
         widget.destroy()
 
@@ -1423,6 +1463,29 @@ def show_enrollment_requests_page():
     )
     status_filter.pack(side="left")
     status_filter.set("Pending Verification")
+
+    page_state = {"value": 1}
+    page_size = 10
+    pagination = customtkinter.CTkFrame(MainContent, fg_color="transparent")
+    pagination.pack(fill="x", padx=28, pady=(0, 8))
+    page_info = customtkinter.CTkLabel(
+        pagination, text="Page 1 of 1 | 0 requests",
+        font=("Arial", 12), text_color="#666666"
+    )
+    page_info.pack(side="left")
+
+    previous_page_button = create_styled_button(
+        pagination, text="PREVIOUS", width=105, height=32,
+        fg_color="#59436F", hover_color="#402D5A",
+        command=lambda: change_request_page(-1)
+    )
+    previous_page_button.pack(side="right", padx=(6, 0))
+    next_page_button = create_styled_button(
+        pagination, text="NEXT", width=105, height=32,
+        fg_color="#59436F", hover_color="#402D5A",
+        command=lambda: change_request_page(1)
+    )
+    next_page_button.pack(side="right")
 
     request_list = customtkinter.CTkScrollableFrame(
         MainContent, fg_color="#FFFFFF", corner_radius=12
@@ -1546,18 +1609,44 @@ def show_enrollment_requests_page():
                 font=("Arial", 13), text_color="#777777"
             ).pack(anchor="w", padx=5, pady=8)
 
+    def change_request_page(direction):
+        page_state["value"] = max(1, page_state["value"] + direction)
+        refresh_requests()
+
     def refresh_requests(*_args):
         for widget in request_list.winfo_children():
             widget.destroy()
-        ok, rows = get_registrar_enrollment_requests(
-            MANAGEMENT_USER_ID, status_filter.get()
+        ok, result = get_registrar_enrollment_requests(
+            MANAGEMENT_USER_ID, status_filter.get(),
+            page=page_state["value"], page_size=page_size
         )
         if not ok:
+            page_info.configure(text="Unable to load requests")
+            previous_page_button.configure(state="disabled")
+            next_page_button.configure(state="disabled")
             customtkinter.CTkLabel(
-                request_list, text=str(rows),
+                request_list, text=str(result),
                 font=("Arial", 13), text_color="#B00020"
             ).pack(pady=18)
             return
+
+        rows = result["rows"]
+        total = result["total"]
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page_state["value"] > total_pages:
+            page_state["value"] = total_pages
+            return refresh_requests()
+
+        page_info.configure(
+            text=f"Page {page_state['value']} of {total_pages} | {total} requests"
+        )
+        previous_page_button.configure(
+            state="normal" if page_state["value"] > 1 else "disabled"
+        )
+        next_page_button.configure(
+            state="normal" if page_state["value"] < total_pages else "disabled"
+        )
+
         if not rows:
             customtkinter.CTkLabel(
                 request_list, text="No enrollment requests found.",
@@ -1584,7 +1673,9 @@ def show_enrollment_requests_page():
                 command=lambda rid=row[0]: open_request_review(rid)
             ).pack(side="right", padx=12, pady=10)
 
-    status_filter.configure(command=refresh_requests)
+    status_filter.configure(
+        command=lambda *_args: (page_state.update(value=1), refresh_requests())
+    )
     refresh_requests()
 
 
@@ -1598,7 +1689,7 @@ def show_eaf_processing_page():
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
 def show_enrollment_control_page():
-    """Display manual enrollment controls for the Registrar."""
+    """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
 
 
@@ -1768,13 +1859,14 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
-EnrollmentControlButton = create_styled_button(
-    master=Sidebar, text="Enrollment Control", font=("Arial", 13),
-    height=40, corner_radius=8, fg_color="transparent",
-    hover_color="#503B65", text_color="white",
-    command=show_enrollment_control_page
-)
-EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
+if IS_ADMIN:
+    EnrollmentControlButton = create_styled_button(
+        master=Sidebar, text="Enrollment Control", font=("Arial", 13),
+        height=40, corner_radius=8, fg_color="transparent",
+        hover_color="#503B65", text_color="white",
+        command=show_enrollment_control_page
+    )
+    EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
 
 
 
@@ -1830,14 +1922,17 @@ if not IS_ADMIN:
         ProgramChairAccountsButton
     ):
         admin_only_button.pack_forget()
+
+    # Enrollment Requests belongs in the Registrar workflow, not Admin.
+    EnrollmentButton.pack(padx=15, pady=8, fill="x")
 else:
     # Admin dashboard is focused on account management and reports.
-    # Enrollment operations remain available to the Registrar role.
+    # Enrollment Requests, previous-grade encoding, and EAF processing
+    # are Registrar-only workflows.
     for registrar_workflow_button in (
         EnrollmentButton,
         PreviousGradesQueueButton,
-        EAFProcessingButton,
-        EnrollmentControlButton
+        EAFProcessingButton
     ):
         registrar_workflow_button.pack_forget()
 
