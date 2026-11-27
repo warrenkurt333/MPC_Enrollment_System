@@ -14,6 +14,12 @@ from BE_EnrollmentRequests import (
     get_enrollment_request_grade_subjects,
     save_previous_subject_grades,
 )
+from BE_Grades import (
+    get_registrar_students,
+    get_registrar_academic_periods,
+    get_student_subjects,
+    set_student_subject_drop,
+)
 from EAF_Print import open_eaf_print_preview
 from BE_EAF import (
     FEE_CATEGORIES,
@@ -262,6 +268,176 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def build_subject_status_page(parent, registrar_user_id):
+    """Allow authorized Registrar/Admin users to mark an assigned subject as DROP."""
+    for child in parent.winfo_children():
+        child.destroy()
+
+    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page.pack(fill="both", expand=True)
+    ctk.CTkLabel(
+        page, text="SUBJECT STATUS MANAGEMENT",
+        font=("Arial", 25, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=24, pady=(22, 4))
+    ctk.CTkLabel(
+        page,
+        text="Mark a subject as DROP when officially confirmed by the Registrar. Dropped subjects appear with an empty grade and do not satisfy prerequisites. Released grades cannot be dropped.",
+        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+    ).pack(anchor="w", padx=24, pady=(0, 16))
+
+    panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
+    panel.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+    period_rows = get_registrar_academic_periods()
+    period_labels = {
+        f"{school_year} | {semester}": period_id
+        for period_id, school_year, semester in period_rows
+    }
+    period_menu = ctk.CTkOptionMenu(
+        panel, values=list(period_labels) or ["No academic periods"],
+        width=280, height=36
+    )
+    period_menu.pack(anchor="w", padx=22, pady=(22, 10))
+
+    search_row = ctk.CTkFrame(panel, fg_color="transparent")
+    search_row.pack(fill="x", padx=22, pady=8)
+    search_entry = ctk.CTkEntry(
+        search_row, placeholder_text="Search student ID, name, or program",
+        width=360, height=36
+    )
+    search_entry.pack(side="left", padx=(0, 10))
+    student_menu = ctk.CTkOptionMenu(
+        panel, values=["Select an academic period first"],
+        width=520, height=36
+    )
+    student_menu.pack(anchor="w", padx=22, pady=8)
+    subject_menu = ctk.CTkOptionMenu(
+        panel, values=["Select a student first"],
+        width=650, height=36
+    )
+    subject_menu.pack(anchor="w", padx=22, pady=8)
+    status_label = ctk.CTkLabel(
+        panel, text="Choose an academic period and student.",
+        font=("Arial", 13), text_color=MUTED,
+        wraplength=900, justify="left"
+    )
+    status_label.pack(anchor="w", padx=22, pady=(8, 16))
+    action_row = ctk.CTkFrame(panel, fg_color="transparent")
+    action_row.pack(anchor="w", padx=22, pady=(0, 22))
+    refresh_button = create_styled_button(
+        action_row, text="LOAD STUDENTS", width=150, height=38,
+        fg_color=PURPLE, hover_color="#59436F", text_color=WHITE
+    )
+    refresh_button.pack(side="left", padx=(0, 10))
+    drop_button = create_styled_button(
+        action_row, text="MARK SUBJECT AS DROP", width=210, height=38,
+        fg_color="#A33A3A", hover_color="#812D2D", text_color=WHITE,
+        state="disabled"
+    )
+    drop_button.pack(side="left")
+
+    state = {"students": {}, "subjects": {}, "selected_subject_id": None}
+
+    def load_subjects(*_args):
+        student_record_id = state["students"].get(student_menu.get())
+        state["subjects"].clear()
+        state["selected_subject_id"] = None
+        if not student_record_id:
+            subject_menu.configure(values=["Select a student first"])
+            subject_menu.set("Select a student first")
+            status_label.configure(text="Select a student to view assigned subjects.")
+            drop_button.configure(state="disabled")
+            return
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        labels = []
+        row_by_label = {}
+        for row in rows:
+            label = f"{row[2]} - {row[3]} | Status: {row[8] or 'Unspecified'} | Grade: {row[9] if row[10] else '—'}"
+            state["subjects"][label] = row[0]
+            row_by_label[label] = row
+            labels.append(label)
+        subject_menu.configure(values=labels or ["No assigned subjects"])
+        subject_menu.set(labels[0] if labels else "No assigned subjects")
+        if labels:
+            selected = row_by_label[labels[0]]
+            state["selected_subject_id"] = selected[0]
+            status_label.configure(
+                text=f"Current status: {selected[8] or 'Unspecified'}. "
+                     f"Released grade: {selected[9] if selected[10] else 'None'}."
+            )
+            drop_button.configure(
+                state="disabled" if str(selected[8] or "").strip().upper() == "DROP"
+                or bool(selected[10]) else "normal"
+            )
+        else:
+            status_label.configure(text="No assigned subjects found for this student and period.")
+            drop_button.configure(state="disabled")
+
+    def on_subject_change(value):
+        subject_id = state["subjects"].get(value)
+        state["selected_subject_id"] = subject_id
+        if not subject_id:
+            drop_button.configure(state="disabled")
+            return
+        student_record_id = state["students"].get(student_menu.get())
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        selected = next((row for row in rows if row[0] == subject_id), None)
+        if not selected:
+            drop_button.configure(state="disabled")
+            return
+        status_label.configure(
+            text=f"Current status: {selected[8] or 'Unspecified'}. "
+                 f"Released grade: {selected[9] if selected[10] else 'None'}."
+        )
+        drop_button.configure(
+            state="disabled" if str(selected[8] or "").strip().upper() == "DROP"
+            or bool(selected[10]) else "normal"
+        )
+
+    def load_students():
+        period_id = period_labels.get(period_menu.get())
+        if not period_id:
+            status_label.configure(text="No valid academic period is selected.")
+            return
+        rows = get_registrar_students(
+            search_entry.get().strip(), period_id, registrar_user_id
+        )
+        state["students"].clear()
+        for row in rows:
+            label = f"{row[1]} - {row[2]} ({row[3]}, {row[4]})"
+            state["students"][label] = row[0]
+        labels = list(state["students"])
+        student_menu.configure(values=labels or ["No authorized students found"])
+        student_menu.set(labels[0] if labels else "No authorized students found")
+        load_subjects()
+
+    def mark_drop():
+        subject_id = state.get("selected_subject_id")
+        if not subject_id:
+            return
+        if not messagebox.askyesno(
+            "Confirm DROP",
+            "Mark this subject as DROP? It will be treated as an empty subject "
+            "for the Curriculum Checklist and prerequisite checking.",
+            parent=page
+        ):
+            return
+        ok, result = set_student_subject_drop(subject_id, registrar_user_id)
+        if not ok:
+            messagebox.showerror("Unable to Mark DROP", str(result), parent=page)
+            load_subjects()
+            return
+        messagebox.showinfo("Subject Updated", str(result), parent=page)
+        load_subjects()
+
+    student_menu.configure(command=lambda _value: load_subjects())
+    subject_menu.configure(command=on_subject_change)
+    refresh_button.configure(command=load_students)
+    drop_button.configure(command=mark_drop)
+    if period_labels:
+        period_menu.set(next(iter(period_labels)))
+        load_students()
 
 
 def build_eaf_processing_page(parent, registrar_user_id):
