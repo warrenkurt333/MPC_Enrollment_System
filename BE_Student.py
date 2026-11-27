@@ -29,7 +29,7 @@ def _validate_student_details(full_name, email, program, year_level):
     if not full_name or not email or not program_key or not year_key:
         return False, "Please complete all required fields.", None
 
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return False, "Please enter a valid email address.", None
 
     normalized_program = PROGRAM_ALIASES.get(program_key)
