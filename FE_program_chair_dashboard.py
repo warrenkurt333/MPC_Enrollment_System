@@ -622,6 +622,10 @@ def open_section_students_window(section_id, section_name):
 
 
 def open_enrollment_records_window():
+    from BE_StudentSubjectApproval import (
+        get_enrollment_approval_status,
+        send_enrollment_for_student_approval,
+    )
     success, records = get_program_enrollment_records(user_id)
 
     if not success:
@@ -720,7 +724,25 @@ def open_enrollment_records_window():
         records_window,
         fg_color="transparent"
     )
-    records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+    records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 8))
+
+    page_controls = ctk.CTkFrame(records_window, fg_color="transparent")
+    page_controls.pack(fill="x", padx=20, pady=(0, 12))
+    current_page = {"value": 0}
+    page_label = ctk.CTkLabel(
+        page_controls, text="Page 1 of 1",
+        font=("Arial", 11), text_color="#6B587D"
+    )
+    page_label.pack(side="left")
+    previous_page_button = create_styled_button(
+        page_controls, text="PREVIOUS", height=30,
+        fg_color="#777777", hover_color="#5F5F5F"
+    )
+    previous_page_button.pack(side="right", padx=(8, 0))
+    next_page_button = create_styled_button(
+        page_controls, text="NEXT", height=30
+    )
+    next_page_button.pack(side="right")
 
     def open_enrollment_editor(enrollment_id):
         from BE_ProgramChairRecords import (
@@ -948,8 +970,29 @@ def open_enrollment_records_window():
                 reverse=True
             )
 
-        result_label.configure(
-            text=f"Showing {len(filtered_records)} of {len(records)} enrollment records"
+        page_size = 10
+        page_count = max(1, (len(filtered_records) + page_size - 1) // page_size)
+        current_page["value"] = max(
+            0, min(current_page["value"], page_count - 1)
+        )
+        start_index = current_page["value"] * page_size
+        visible_records = filtered_records[start_index:start_index + page_size]
+        if filtered_records:
+            result_label.configure(
+                text=(
+                    f"Showing {start_index + 1}-{start_index + len(visible_records)} "
+                    f"of {len(filtered_records)} filtered records "
+                    f"({len(records)} total)"
+                )
+            )
+        else:
+            result_label.configure(text=f"Showing 0 of {len(records)} enrollment records")
+        page_label.configure(text=f"Page {current_page['value'] + 1} of {page_count}")
+        previous_page_button.configure(
+            state="normal" if current_page["value"] > 0 else "disabled"
+        )
+        next_page_button.configure(
+            state="normal" if current_page["value"] + 1 < page_count else "disabled"
         )
 
         if not filtered_records:
@@ -961,7 +1004,7 @@ def open_enrollment_records_window():
             ).pack(padx=15, pady=25)
             return
 
-        for record in filtered_records:
+        for record in visible_records:
             (
                 enrollment_id,
                 student_id,
@@ -1029,10 +1072,73 @@ def open_enrollment_records_window():
                 wraplength=980
             ).pack(fill="x", padx=15, pady=(3, 8))
 
+            action_row = ctk.CTkFrame(card, fg_color="transparent")
+            action_row.pack(fill="x", padx=15, pady=(0, 10))
+
+            approval_ok, approval_info = get_enrollment_approval_status(
+                user_id, enrollment_id
+            )
+            approval_state = (
+                approval_info.get("status", "Not Sent")
+                if approval_ok and isinstance(approval_info, dict)
+                else "Unavailable"
+            )
+            if str(status).strip().casefold() == "for assessment":
+                send_button = create_styled_button(
+                    action_row,
+                    text=(
+                        "SEND FOR STUDENT APPROVAL"
+                        if approval_state == "Not Sent"
+                        else (
+                            "AWAITING STUDENT"
+                            if approval_state == "Pending"
+                            else "STUDENT APPROVAL SUBMITTED"
+                        )
+                    ),
+                    height=30,
+                    state="normal" if approval_state == "Not Sent" else "disabled",
+                    command=lambda eid=enrollment_id: send_for_student_approval(eid)
+                )
+                send_button.pack(side="right", padx=(8, 0))
             create_styled_button(
-                card, text="EDIT", height=30,
+                action_row, text="EDIT", height=30,
+                state="normal" if approval_state == "Not Sent" else "disabled",
                 command=lambda eid=enrollment_id: open_enrollment_editor(eid)
-            ).pack(anchor="e", padx=15, pady=(0, 10))
+            ).pack(side="right")
+
+
+    def send_for_student_approval(enrollment_id):
+        confirmed = messagebox.askyesno(
+            "Send for Student Approval",
+            "Send the current subjects and section to the student? "
+            "Subject and section edits will be locked after sending.",
+            parent=records_window
+        )
+        if not confirmed:
+            return
+        sent, result = send_enrollment_for_student_approval(
+            user_id, enrollment_id
+        )
+        if not sent:
+            messagebox.showerror(
+                "Unable to Send for Approval", str(result),
+                parent=records_window
+            )
+            return
+        messagebox.showinfo(
+            "Sent for Student Approval",
+            f"{result['message']}\nSubjects: {result['subject_count']}\n"
+            f"Section: {result['section_name']}",
+            parent=records_window
+        )
+        refresh_records()
+
+    def change_page(delta):
+        current_page["value"] += delta
+        render_records()
+
+    previous_page_button.configure(command=lambda: change_page(-1))
+    next_page_button.configure(command=lambda: change_page(1))
 
     def refresh_records():
         refreshed_ok, refreshed_records = get_program_enrollment_records(user_id)
