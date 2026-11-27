@@ -17,6 +17,7 @@ def _chair_program(cursor, chair_user_id):
 
 
 def get_enrollment_section_options(chair_user_id, enrollment_id):
+    from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     connection = connect_db()
     cursor = connection.cursor()
     try:
