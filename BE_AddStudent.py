@@ -38,6 +38,11 @@ def add_student(student_id, full_name, email, program, year_level, password):
         return False, "Please complete all fields."
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email.strip()):
         return False, "Please enter a valid school email address."
+    if not normalized_program:
+        return False, "Only CPE and ECE programs are allowed."
+    if year_level.strip() not in allowed_year_levels:
+        return False, "Select a valid year level or classification."
+
     password_ok, password_message = validate_password_strength(password)
     if not password_ok:
         return False, password_message
