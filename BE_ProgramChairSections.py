@@ -282,6 +282,7 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
+        _ensure_subject_approval_tables(cursor)
         assignment = _chair_program(cursor, chair_user_id)
         if not assignment:
             return False, "No program is assigned to this Program Chair."
