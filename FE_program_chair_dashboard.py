@@ -2059,7 +2059,7 @@ def open_bulk_subject_assignment_window():
     ).pack(side="left")
 
     reason_entry = ctk.CTkEntry(
-        actions, placeholder_text="Optional override reason for rule warnings",
+        actions, placeholder_text="Required if rule warnings appear (override reason)",
         height=34, width=290
     )
     reason_entry.pack(side="left", padx=8, fill="x", expand=True)
@@ -2083,8 +2083,9 @@ def open_bulk_subject_assignment_window():
             "Confirm Bulk Assignment",
             f"Assign {len(selected_subjects)} selected subject(s) to "
             f"{len(selected_students)} Regular student(s)?\n\n"
-            "Prerequisite/year/semester mismatches will be saved as warnings "
-            "for review. This action creates their For Assessment enrollments.",
+            "Prerequisite/corequisite/year/semester mismatches will be saved as warnings. "
+            "A documented override reason is required if any warning applies. "
+            "This action creates their For Assessment enrollments.",
             parent=window
         )
         if not confirmed:
