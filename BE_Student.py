@@ -1,10 +1,49 @@
-
+import re
 import sqlite3
+
 from DB_login import connect_db
 
 
-def get_all_students():
+PROGRAM_ALIASES = {
+    "CPE": "BSCpE",
+    "BSCPE": "BSCpE",
+    "ECE": "BSECE",
+    "BSECE": "BSECE",
+}
+ALLOWED_YEAR_LEVELS = {
+    "1ST YEAR": "1st Year",
+    "2ND YEAR": "2nd Year",
+    "3RD YEAR": "3rd Year",
+    "4TH YEAR": "4th Year",
+    "IRREGULAR": "Irregular",
+    "TRANSFEREE": "Transferee",
+}
 
+
+def _validate_student_details(full_name, email, program, year_level):
+    full_name = full_name.strip() if isinstance(full_name, str) else ""
+    email = email.strip().lower() if isinstance(email, str) else ""
+    program_key = program.strip().upper() if isinstance(program, str) else ""
+    year_key = year_level.strip().upper() if isinstance(year_level, str) else ""
+
+    if not full_name or not email or not program_key or not year_key:
+        return False, "Please complete all required fields.", None
+
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+        return False, "Please enter a valid email address.", None
+
+    normalized_program = PROGRAM_ALIASES.get(program_key)
+    if normalized_program is None:
+        return False, "Only BSCpE and BSECE programs are allowed.", None
+
+    normalized_year = ALLOWED_YEAR_LEVELS.get(year_key)
+    if normalized_year is None:
+        return False, "Select a valid year level or classification.", None
+
+    return True, "", (full_name, email, normalized_program, normalized_year)
+
+
+def get_all_students():
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -17,20 +56,12 @@ def get_all_students():
                 users.email,
                 students.program,
                 students.year_level
-
             FROM students
-
-            INNER JOIN users
-            ON students.user_id = users.user_id
-
+            INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
-
             ORDER BY users.full_name ASC
         """)
-
-        students = cursor.fetchall()
-
-        return students
+        return cursor.fetchall()
 
     except sqlite3.Error as error:
         print("Database Error:", error)
@@ -41,7 +72,6 @@ def get_all_students():
 
 
 def search_students(keyword):
-
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -54,21 +84,15 @@ def search_students(keyword):
                 users.email,
                 students.program,
                 students.year_level
-
             FROM students
-
-            INNER JOIN users
-            ON students.user_id = users.user_id
-
+            INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
-            AND (
-                students.student_id LIKE ?
-                OR users.full_name LIKE ?
-            )
-
+              AND (
+                    students.student_id LIKE ?
+                    OR users.full_name LIKE ?
+              )
             ORDER BY users.full_name ASC
         """, (f"%{keyword}%", f"%{keyword}%"))
-
         return cursor.fetchall()
 
     except sqlite3.Error as error:
@@ -77,9 +101,16 @@ def search_students(keyword):
 
     finally:
         connection.close()
-        
-def update_student(user_id, full_name, email, program, year_level):
 
+
+def update_student(user_id, full_name, email, program, year_level):
+    valid, message, normalized = _validate_student_details(
+        full_name, email, program, year_level
+    )
+    if not valid:
+        return False, message
+
+    full_name, email, program, year_level = normalized
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -90,18 +121,26 @@ def update_student(user_id, full_name, email, program, year_level):
             WHERE user_id = ? AND role = 'Student'
         """, (full_name, email, user_id))
 
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Student account not found."
+
         cursor.execute("""
             UPDATE students
             SET program = ?, year_level = ?
             WHERE user_id = ?
         """, (program, year_level, user_id))
 
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Student record not found."
+
         connection.commit()
         return True, "Student information updated successfully!"
 
     except sqlite3.IntegrityError:
         connection.rollback()
-        return False, "Email already exists."
+        return False, "Email already exists or conflicts with another record."
 
     except sqlite3.Error as error:
         connection.rollback()
@@ -109,9 +148,9 @@ def update_student(user_id, full_name, email, program, year_level):
 
     finally:
         connection.close()
-        
-def delete_student(user_id):
 
+
+def delete_student(user_id):
     connection = connect_db()
     cursor = connection.cursor()
 
