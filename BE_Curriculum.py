@@ -366,3 +366,32 @@ def get_student_curriculum_grades(user_id, program_code):
 
     finally:
         connection.close()
+
+def get_student_enrolled_date(user_id):
+    """Return the date the student's latest released EAF made the enrollment Enrolled."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT ea.released_at
+            FROM students st
+            JOIN enrollments e
+                ON e.student_record_id = st.student_record_id
+            JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE st.user_id = ?
+              AND e.status = 'Enrolled'
+              AND ea.status = 'Released'
+              AND ea.released_at IS NOT NULL
+            ORDER BY ea.released_at DESC, ea.assessment_id DESC
+            LIMIT 1
+        """, (user_id,))
+        row = cursor.fetchone()
+        if not row or not row[0]:
+            return "Not yet enrolled"
+        return str(row[0]).split(" ")[0]
+    except Exception as error:
+        print("Error retrieving student enrollment date:", error)
+        return "Unavailable"
+    finally:
+        connection.close()
