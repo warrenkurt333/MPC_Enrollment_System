@@ -206,6 +206,13 @@ def build_admin_curriculum_page(parent, admin_user_id):
             font=("Arial", 22, "bold"),
             text_color="#402D5A"
         ).pack(pady=(12, 16))
+        customtkinter.CTkLabel(
+            form,
+            text="Note: Subject code, title, and units are shared when the same subject is used in multiple programs.",
+            font=("Arial", 11),
+            text_color="#755F18",
+            wraplength=440
+        ).pack(pady=(0, 8))
 
         def add_label(text):
             customtkinter.CTkLabel(
