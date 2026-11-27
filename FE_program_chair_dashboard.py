@@ -736,7 +736,8 @@ def open_enrollment_records_window():
                 semester,
                 status,
                 created_at,
-                subjects
+                subjects,
+                section_name
             ) = record
 
             card = ctk.CTkFrame(
@@ -773,6 +774,14 @@ def open_enrollment_records_window():
                 text_color="#6B587D",
                 anchor="w"
             ).pack(fill="x", padx=15, pady=3)
+
+            ctk.CTkLabel(
+                card,
+                text=f"Section: {section_name}",
+                font=("Arial", 11, "bold"),
+                text_color="#6B587D",
+                anchor="w"
+            ).pack(fill="x", padx=15, pady=(3, 2))
 
             ctk.CTkLabel(
                 card,
