@@ -1,7 +1,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
-from BE_RegistrarAssignments import registrar_can_access_student
+from BE_RegistrarAssignments import registrar_can_access_student, normalize_program_code
 from BE_Curriculum import normalize_curriculum_year_level
 
 
@@ -97,7 +97,7 @@ def assign_semester_subjects(
         if student is None:
             return False, "Student not found."
 
-        program_code = student[0]
+        program_code = normalize_program_code(student[0])
 
         normalized_year = normalize_curriculum_year_level(year_level).casefold()
         year_aliases = {
@@ -114,7 +114,7 @@ def assign_semester_subjects(
             FROM curriculum_subjects cs
             JOIN programs p
                 ON cs.program_id = p.program_id
-            WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
+            WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', '')) = ?
               AND LOWER(TRIM(cs.year_level)) IN ({placeholders})
               AND LOWER(TRIM(cs.semester)) = LOWER(TRIM(?))
             ORDER BY cs.display_order
