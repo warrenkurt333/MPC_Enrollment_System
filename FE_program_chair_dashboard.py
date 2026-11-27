@@ -1793,8 +1793,7 @@ navigation_buttons = [
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
-    "Section Management",
-    "EAF Processing"
+    "Section Management"
 ]
 
 navigation_actions = {
