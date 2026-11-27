@@ -463,6 +463,32 @@ class BulkCorequisiteWarningTests(unittest.TestCase):
                 self.assertTrue(any("corequisite not completed" in item for item in warnings))
 
 
+class BulkOverrideReasonValidationTests(unittest.TestCase):
+    def setUp(self):
+        from BE_ProgramChairBulk import _validate_override_reason
+        self.validate = _validate_override_reason
+
+    def test_no_warnings_allows_assignment_without_reason(self):
+        ok, message = self.validate({10: [], 11: []}, "")
+        self.assertTrue(ok)
+        self.assertEqual(message, "")
+
+    def test_warnings_require_nonblank_override_reason(self):
+        ok, message = self.validate(
+            {10: ["CPE101: prerequisite not satisfied"], 11: []}, "   "
+        )
+        self.assertFalse(ok)
+        self.assertIn("Enter an override reason", message)
+
+    def test_warnings_allow_assignment_with_documented_reason(self):
+        ok, message = self.validate(
+            {10: ["CPE101: corequisite not completed"]},
+            "Approved exception after department review"
+        )
+        self.assertTrue(ok)
+        self.assertEqual(message, "")
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
