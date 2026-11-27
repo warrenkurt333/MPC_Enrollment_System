@@ -378,7 +378,15 @@ def get_program_enrollment_records(user_id):
                 COALESCE(
                     GROUP_CONCAT(DISTINCT sub.subject_code || ' - ' || sub.subject_title),
                     'No subjects recorded'
-                ) AS subjects
+                ) AS subjects,
+                COALESCE((
+                    SELECT sec.section_name
+                    FROM student_section_assignments asa
+                    JOIN program_sections sec ON sec.section_id = asa.section_id
+                    WHERE asa.student_record_id = e.student_record_id
+                      AND asa.academic_period_id = e.academic_period_id
+                    LIMIT 1
+                ), 'Not Assigned') AS section_name
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
