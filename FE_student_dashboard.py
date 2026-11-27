@@ -903,6 +903,26 @@ def show_enrollment_page():
         font=("Arial", 15, "bold"), text_color="#352447"
     ).pack(anchor="w", pady=(0, 12))
 
+    # Make Registrar feedback visible beside the correction/resubmission form.
+    if existing and existing[2] in ("For Correction", "Rejected"):
+        feedback_card = customtkinter.CTkFrame(
+            EnrollmentFrame, fg_color="#FFF8E1",
+            corner_radius=10, border_width=1, border_color="#E5BD20"
+        )
+        feedback_card.pack(fill="x", pady=(0, 14))
+        customtkinter.CTkLabel(
+            feedback_card,
+            text=f"RESUBMISSION REQUIRED — Previous status: {existing[2]}",
+            font=("Arial", 15, "bold"), text_color="#352447",
+            anchor="w"
+        ).pack(anchor="w", padx=14, pady=(10, 4))
+        customtkinter.CTkLabel(
+            feedback_card,
+            text=f"Registrar feedback: {existing[4] or 'No reason was provided.'}",
+            font=("Arial", 13), text_color="#6B4E00",
+            justify="left", anchor="w", wraplength=760
+        ).pack(anchor="w", padx=14, pady=(0, 10))
+
     if existing and existing[2] not in ("For Correction", "Rejected"):
         customtkinter.CTkLabel(
             EnrollmentFrame,
@@ -1053,7 +1073,9 @@ def show_enrollment_page():
         show_enrollment_page()
 
     submit_button = create_styled_button(
-        EnrollmentFrame, text="SUBMIT ENROLLMENT REQUEST",
+        EnrollmentFrame,
+        text=("RESUBMIT CORRECTED REQUEST" if existing and existing[2] in
+              ("For Correction", "Rejected") else "SUBMIT ENROLLMENT REQUEST"),
         height=42, fg_color="#E5BD20", hover_color="#CDA719",
         text_color="#111111", command=submit_request
     )
