@@ -370,5 +370,99 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
 
 
 
+class BulkCorequisiteWarningTests(unittest.TestCase):
+    def setUp(self):
+        from BE_ProgramChairBulk import _corequisite_warnings
+        self.check = _corequisite_warnings
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.executescript("""
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER,
+                curriculum_subject_id INTEGER,
+                status TEXT
+            );
+            CREATE TABLE grades (
+                student_subject_id INTEGER,
+                final_grade TEXT,
+                is_released INTEGER
+            );
+        """)
+        self.subject_a = {
+            "curriculum_subject_id": 1,
+            "subject_code": "CPE101",
+            "subject_title": "Computing 1",
+            "corequisite": "CPE102"
+        }
+        self.subject_b = {
+            "curriculum_subject_id": 2,
+            "subject_code": "CPE102",
+            "subject_title": "Computing Lab 1",
+            "corequisite": ""
+        }
+        self.curriculum = [self.subject_a, self.subject_b]
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_concurrently_selected_corequisite_has_no_warning(self):
+        warnings = self.check(
+            self.connection.cursor(), 10, self.subject_a,
+            self.curriculum, {1, 2}
+        )
+        self.assertEqual(warnings, [])
+
+    def test_missing_corequisite_generates_warning(self):
+        warnings = self.check(
+            self.connection.cursor(), 10, self.subject_a,
+            self.curriculum, {1}
+        )
+        self.assertTrue(any("corequisite not completed" in item for item in warnings))
+
+    def test_previously_passed_corequisite_has_no_warning(self):
+        self.connection.execute(
+            "INSERT INTO student_subjects VALUES (20, 10, 2, 'Enrolled')"
+        )
+        self.connection.execute(
+            "INSERT INTO grades VALUES (20, '2.50', 1)"
+        )
+        warnings = self.check(
+            self.connection.cursor(), 10, self.subject_a,
+            self.curriculum, {1}
+        )
+        self.assertEqual(warnings, [])
+
+    def test_dropped_corequisite_does_not_count_as_completed(self):
+        self.connection.execute(
+            "INSERT INTO student_subjects VALUES (20, 10, 2, 'DROP')"
+        )
+        self.connection.execute(
+            "INSERT INTO grades VALUES (20, '2.50', 1)"
+        )
+        warnings = self.check(
+            self.connection.cursor(), 10, self.subject_a,
+            self.curriculum, {1}
+        )
+        self.assertTrue(any("corequisite not completed" in item for item in warnings))
+
+    def test_failed_or_inc_corequisite_does_not_count_as_completed(self):
+        for grade in ("5.00", "4.00", "INC"):
+            with self.subTest(grade=grade):
+                self.connection.execute("DELETE FROM student_subjects")
+                self.connection.execute("DELETE FROM grades")
+                self.connection.execute(
+                    "INSERT INTO student_subjects VALUES (20, 10, 2, 'Enrolled')"
+                )
+                self.connection.execute(
+                    "INSERT INTO grades VALUES (20, ?, 1)", (grade,)
+                )
+                warnings = self.check(
+                    self.connection.cursor(), 10, self.subject_a,
+                    self.curriculum, {1}
+                )
+                self.assertTrue(any("corequisite not completed" in item for item in warnings))
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
