@@ -48,7 +48,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
     program_toolbar = customtkinter.CTkFrame(parent, fg_color="transparent")
     program_toolbar.pack(fill="x", padx=30, pady=(0, 8))
     program_menu = customtkinter.CTkOptionMenu(
-        parent,
+        program_toolbar,
         values=list(program_lookup),
         width=460,
         height=38
