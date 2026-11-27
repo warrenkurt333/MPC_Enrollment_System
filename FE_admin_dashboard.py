@@ -839,17 +839,19 @@ def show_students_page():
             text_color="#352447"
         ).pack()
 
-        EditProgram = customtkinter.CTkEntry(
+        EditProgram = customtkinter.CTkOptionMenu(
             EditScrollFrame,
+            values=["BSCpE", "BSECE"],
             width=300
         )
         EditProgram.pack(pady=5)
-        EditProgram.insert(0, student[4])
+        stored_program = str(student[4]).strip().upper().replace(" ", "")
+        EditProgram.set("BSCpE" if stored_program in ("CPE", "BSCPE") else "BSECE")
 
-        # Year Level
+        # Year Level / Classification
         customtkinter.CTkLabel(
             EditScrollFrame,
-            text="Year Level",
+            text="Year Level / Classification",
             text_color="#352447"
         ).pack()
 
@@ -860,11 +862,22 @@ def show_students_page():
                 "2nd Year",
                 "3rd Year",
                 "4th Year",
-                "Irregular"
-            ]
+                "Irregular",
+                "Transferee"
+            ],
+            width=300
         )
         EditYearLevel.pack(pady=5)
-        EditYearLevel.set(student[5])   
+        stored_year = str(student[5]).strip().lower()
+        year_aliases = {
+            "1st year": "1st Year",
+            "2nd year": "2nd Year",
+            "3rd year": "3rd Year",
+            "4th year": "4th Year",
+            "irregular": "Irregular",
+            "transferee": "Transferee"
+        }
+        EditYearLevel.set(year_aliases.get(stored_year, "1st Year"))   
 
         def save_changes():
 
