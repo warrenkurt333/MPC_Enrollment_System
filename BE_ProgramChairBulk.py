@@ -15,6 +15,17 @@ def _normalize_subject_reference(value):
     return "".join(character for character in str(value or "").upper() if character.isalnum())
 
 
+def _validate_override_reason(all_warnings, override_reason):
+    """Require a documented reason only when at least one student has rule warnings."""
+    has_warnings = any(bool(warnings) for warnings in all_warnings.values())
+    if has_warnings and not str(override_reason or "").strip():
+        return False, (
+            "Rule warnings were found (prerequisite, corequisite, year-level, "
+            "or semester). Enter an override reason before continuing."
+        )
+    return True, ""
+
+
 def _corequisite_warnings(cursor, student_record_id, subject, curriculum, selected_ids):
     """Return missing corequisite warnings; simultaneous selections satisfy one another."""
     text = str(subject.get("corequisite") or "").strip()
@@ -263,14 +274,11 @@ def bulk_assign_regular_students(
                 ))
             all_warnings[student_record_id] = sorted(set(warnings))
 
-        students_with_warnings = [
-            student_id for student_id, warnings in all_warnings.items() if warnings
-        ]
-        if students_with_warnings and not override_reason:
-            return False, (
-                "Rule warnings were found (prerequisite, corequisite, year-level, "
-                "or semester). Enter an override reason before continuing."
-            )
+        override_ok, override_message = _validate_override_reason(
+            all_warnings, override_reason
+        )
+        if not override_ok:
+            return False, override_message
 
         # All students are validated before any enrollment rows are written.
         saved = []
