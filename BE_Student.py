@@ -59,7 +59,8 @@ def get_all_students():
             FROM students
             INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
-            ORDER BY users.full_name ASC
+            ORDER BY users.user_id DESC
+            LIMIT 20
         """)
         return cursor.fetchall()
 
@@ -91,7 +92,8 @@ def search_students(keyword):
                     students.student_id LIKE ?
                     OR users.full_name LIKE ?
               )
-            ORDER BY users.full_name ASC
+            ORDER BY users.user_id DESC
+            LIMIT 20
         """, (f"%{keyword}%", f"%{keyword}%"))
         return cursor.fetchall()
 
