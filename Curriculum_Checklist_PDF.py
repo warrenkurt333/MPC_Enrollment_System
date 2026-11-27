@@ -4,20 +4,6 @@ import html
 import os
 from tkinter import filedialog, messagebox
 
-from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import mm
-from reportlab.platypus import (
-    SimpleDocTemplate,
-    Paragraph,
-    Spacer,
-    Table,
-    TableStyle,
-)
-
-
 def export_curriculum_checklist_pdf(
     subjects,
     student_name,
@@ -31,6 +17,27 @@ def export_curriculum_checklist_pdf(
     code at 1, title at 2, units at 3, year at 4, semester at 5,
     prerequisite at 6, corequisite at 7, released grade at 9.
     """
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import (
+            SimpleDocTemplate,
+            Paragraph,
+            Spacer,
+            Table,
+            TableStyle,
+        )
+    except ImportError:
+        messagebox.showerror(
+            "PDF Export Unavailable",
+            "ReportLab is required. Install it with: python -m pip install reportlab",
+            parent=parent,
+        )
+        return None
+
     if not subjects:
         messagebox.showinfo(
             "Curriculum Checklist",
