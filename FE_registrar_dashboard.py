@@ -46,7 +46,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
-        text="Encode grades for previous subjects after Registrar verification. These grades remain UNRELEASED until enrollment is confirmed.",
+        text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
         font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
@@ -62,9 +62,18 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     grade_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
     ctk.CTkLabel(
-        queue_panel, text="VERIFIED ENROLLMENT REQUESTS",
+        queue_panel, text="PREVIOUS GRADES QUEUE",
         font=("Arial", 17, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=14, pady=(16, 10))
+    queue_filter = ctk.CTkOptionMenu(
+        queue_panel,
+        values=["All", "Pending Grades", "Previous Grades Encoded"],
+        width=220, height=34, fg_color=PURPLE,
+        button_color=PURPLE,
+        command=lambda _value: refresh_queue()
+    )
+    queue_filter.set("All")
+    queue_filter.pack(anchor="w", padx=14, pady=(0, 8))
     queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color="#F7F5F9")
     queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
@@ -145,21 +154,20 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         if not ok:
             messagebox.showerror("Unable to Load Subjects", str(subjects), parent=page)
             return
-        missing = [
-            f"{item[1]} — {item[2]}"
-            for item in subjects
-            if grade_values.get(item[0]) not in APPROVED_PREVIOUS_GRADES
-        ]
-        if missing:
+        supplied_count = sum(
+            1 for item in subjects
+            if grade_values.get(item[0]) in APPROVED_PREVIOUS_GRADES
+        )
+        if not supplied_count:
             messagebox.showwarning(
-                "Incomplete Grades",
-                "Select a valid grade for every previous subject:\n\n" + "\n".join(missing[:12]),
+                "No Grades Entered",
+                "Select at least one available grade. Leave grades that are still to follow blank.",
                 parent=page
             )
             return
         if not messagebox.askyesno(
             "Confirm Previous Grades",
-            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\n\nSave these grades as UNRELEASED? They will be sent to Program Chair for verification and will not appear as official grades yet.",
+            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\nGrades entered now: {supplied_count}\nStill to follow: {len(subjects) - supplied_count}\n\nSave the available grades as UNRELEASED? Missing grades will remain in Pending Grades.",
             parent=page
         ):
             return
@@ -172,6 +180,8 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         messagebox.showinfo("Previous Grades Saved", str(message), parent=page)
         refresh_queue()
         load_request(request)
+        if "remain in Pending Grades" not in str(message):
+            save_button.configure(state="disabled")
 
     save_button.configure(command=save_grades)
 
@@ -182,13 +192,18 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         if not ok:
             ctk.CTkLabel(queue_list, text=str(requests), text_color="#B00020").pack(padx=10, pady=10)
             return
-        if not requests:
+        selected_status = queue_filter.get()
+        visible_requests = [
+            request for request in requests
+            if selected_status == "All" or request[9] == selected_status
+        ]
+        if not visible_requests:
             ctk.CTkLabel(
-                queue_list, text="No Registrar-verified requests are waiting for previous-grade encoding.",
+                queue_list, text=f"No requests found for {selected_status}.",
                 font=("Arial", 13), text_color=MUTED, wraplength=300
             ).pack(padx=12, pady=18)
             return
-        for request in requests:
+        for request in visible_requests:
             request_id, student_record_id, student_id, full_name, program, year_level, student_type, school_year, semester, status, subject_count, graded_count = request
             label = (
                 f"{full_name}\n{student_id} • {program} • {student_type}\n"
