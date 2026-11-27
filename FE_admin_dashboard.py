@@ -1836,11 +1836,6 @@ def show_eaf_processing_page():
     """Display EAF assessment and release in the shared dashboard."""
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
-def show_subject_status_page():
-    """Display Registrar subject status management."""
-    build_subject_status_page(MainContent, MANAGEMENT_USER_ID)
-
-
 def show_enrollment_control_page():
     """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
