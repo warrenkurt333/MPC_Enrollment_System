@@ -67,6 +67,34 @@ def _authorized_registrar(cursor, user_id):
     return bool(row and row[0] in ("Admin", "Registrar"))
 
 
+def _program_chair_can_view_enrollment(cursor, user_id, student_record_id):
+    """Allow read-only EAF viewing only inside the Chair's assigned program."""
+    cursor.execute("""
+        SELECT p.program_code
+        FROM program_chairs pc
+        JOIN programs p ON p.program_id = pc.program_id
+        JOIN users u ON u.user_id = pc.user_id
+        WHERE pc.user_id = ? AND u.role = 'Program Chair'
+    """, (user_id,))
+    assignment = cursor.fetchone()
+    if not assignment:
+        return False, "Access denied. Program Chair account not found."
+    cursor.execute("""
+        SELECT st.program
+        FROM students st
+        WHERE st.student_record_id = ?
+    """, (student_record_id,))
+    student = cursor.fetchone()
+    if not student:
+        return False, "Student record not found."
+    if (
+        str(student[0] or "").replace(" ", "").strip().casefold()
+        != str(assignment[0] or "").replace(" ", "").strip().casefold()
+    ):
+        return False, "Access denied. Student is outside your assigned program."
+    return True, ""
+
+
 def _money(value, field_name):
     try:
         amount = Decimal(str(value).strip() or "0")
@@ -167,7 +195,11 @@ def get_eaf_details(user_id, enrollment_id):
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
-        if not _authorized_registrar(cursor, user_id):
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?", (user_id,)
+        )
+        role_row = cursor.fetchone()
+        if not role_row or role_row[0] not in ("Admin", "Registrar", "Program Chair"):
             return False, "Access denied."
         cursor.execute("""
             SELECT e.enrollment_id, e.student_record_id, st.student_id,
@@ -190,10 +222,15 @@ def get_eaf_details(user_id, enrollment_id):
         enrollment = cursor.fetchone()
         if not enrollment:
             return False, "Enrollment record not found."
-        allowed, reason = registrar_can_access_student(
-            cursor, user_id, enrollment[1],
-            academic_period_id=enrollment[15]
-        )
+        if role_row[0] == "Program Chair":
+            allowed, reason = _program_chair_can_view_enrollment(
+                cursor, user_id, enrollment[1]
+            )
+        else:
+            allowed, reason = registrar_can_access_student(
+                cursor, user_id, enrollment[1],
+                academic_period_id=enrollment[15]
+            )
         if not allowed:
             return False, reason
 
