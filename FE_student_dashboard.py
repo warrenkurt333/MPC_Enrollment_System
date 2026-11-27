@@ -12,7 +12,7 @@ from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades
 from UI_Styles import create_styled_button
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
-from EAF_Print import open_eaf_print_preview
+from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 
 
 if len(sys.argv) < 2:
@@ -1211,6 +1211,12 @@ def show_enrollment_status_page():
             text_color="#111111",
             command=lambda: open_eaf_print_preview(eaf_data)
         ).pack(anchor="w", pady=8)
+        create_styled_button(
+            EnrollmentStatusFrame, text="SAVE CURRENT EAF AS PDF",
+            height=38, fg_color="#352447", hover_color="#49365F",
+            text_color="#FFFFFF",
+            command=lambda: export_eaf_pdf(eaf_data, EnrollmentStatusFrame)
+        ).pack(anchor="w", pady=(0, 8))
 
 def show_released_eaf_page():
     _hide_student_pages()
@@ -1264,6 +1270,12 @@ def show_released_eaf_page():
             text_color="#111111",
             command=lambda: open_eaf_print_preview(data)
         ).pack(anchor="w", pady=(4, 14))
+        create_styled_button(
+            EAFFrame, text="SAVE CURRENT EAF AS PDF",
+            height=38, fg_color="#352447", hover_color="#49365F",
+            text_color="#FFFFFF",
+            command=lambda: export_eaf_pdf(data, EAFFrame)
+        ).pack(anchor="w", pady=(0, 14))
 
     customtkinter.CTkLabel(
         EAFFrame, text="Recent Released EAFs",
@@ -1328,7 +1340,25 @@ def show_released_eaf_page():
                 height=32, fg_color="#352447",
                 hover_color="#49365F", text_color="#FFFFFF",
                 command=open_recent_eaf
-            ).pack(anchor="e", padx=12, pady=(0, 8))
+            ).pack(side="left", padx=(12, 6), pady=(0, 8))
+            def save_recent_eaf_pdf(target_enrollment_id=enrollment_id):
+                detail_ok, detail_data = get_student_released_eaf(
+                    user_id, target_enrollment_id
+                )
+                if not detail_ok or not detail_data:
+                    messagebox.showerror(
+                        "Unable to Export EAF",
+                        str(detail_data) if not detail_ok else "This released EAF could not be found.",
+                        parent=studentDashboard
+                    )
+                    return
+                export_eaf_pdf(detail_data, studentDashboard)
+
+            create_styled_button(
+                recent_card, text="SAVE PDF",
+                height=32, fg_color="#E5BD20", hover_color="#CDA719",
+                text_color="#111111", command=save_recent_eaf_pdf
+            ).pack(side="right", padx=12, pady=(0, 8))
 
 
 # Show Dashboard Page
