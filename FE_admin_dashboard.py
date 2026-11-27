@@ -300,7 +300,8 @@ def show_dashboard_page():
         "2nd year",
         "3rd year",
         "4th year",
-        "irregular"
+        "irregular",
+        "transferee"
     ]
         
     for year in year_levels:
