@@ -24,7 +24,8 @@ def _admin_authorized(cursor, admin_user_id):
 
 
 def _validate_subject_fields(
-    subject_code, subject_title, units, year_level, semester, display_order
+    subject_code, subject_title, units, year_level, semester, display_order,
+    prerequisite=None, corequisite=None
 ):
     if not isinstance(subject_code, str) or not isinstance(subject_title, str):
         return False, "Subject code and title must be text.", None
@@ -147,7 +148,8 @@ def add_admin_curriculum_subject(
     display_order=1,
 ):
     valid, message, values = _validate_subject_fields(
-        subject_code, subject_title, units, year_level, semester, display_order
+        subject_code, subject_title, units, year_level, semester, display_order,
+        prerequisite, corequisite
     )
     if not valid:
         return False, message
@@ -241,7 +243,8 @@ def update_admin_curriculum_subject(
     display_order=1,
 ):
     valid, message, values = _validate_subject_fields(
-        subject_code, subject_title, units, year_level, semester, display_order
+        subject_code, subject_title, units, year_level, semester, display_order,
+        prerequisite, corequisite
     )
     if not valid:
         return False, message
