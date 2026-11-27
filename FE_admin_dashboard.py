@@ -13,6 +13,7 @@ from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
     build_enrollment_control_page,
+    build_subject_status_page,
 )
 from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
@@ -1835,6 +1836,11 @@ def show_eaf_processing_page():
     """Display EAF assessment and release in the shared dashboard."""
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
+def show_subject_status_page():
+    """Display Registrar subject status management."""
+    build_subject_status_page(MainContent, MANAGEMENT_USER_ID)
+
+
 def show_enrollment_control_page():
     """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
@@ -2036,6 +2042,19 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
+
+SubjectStatusButton = create_styled_button(
+    master=Sidebar,
+    text="Subject Status / DROP",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_subject_status_page
+)
+SubjectStatusButton.pack(padx=15, pady=8, fill="x")
 if IS_ADMIN:
     EnrollmentControlButton = create_styled_button(
         master=Sidebar, text="Enrollment Control", font=("Arial", 13),
