@@ -348,10 +348,15 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year
             UPDATE enrollment_control
             SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
                 academic_period_id = COALESCE(?, academic_period_id),
-                year_levels = CASE WHEN ? = 1 THEN ? ELSE year_levels END
+                year_levels = CASE
+                    WHEN ? = 1 THEN ?
+                    WHEN ? IS NOT NULL THEN ''
+                    ELSE year_levels
+                END
             WHERE control_id = 1
         """, (1 if is_open else 0, admin_user_id, academic_period_id,
-              1 if is_open else 0, "|".join(selected_years or ())))
+              1 if is_open else 0, "|".join(selected_years or ()),
+              academic_period_id if not is_open else None))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
