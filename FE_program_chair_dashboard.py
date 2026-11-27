@@ -383,10 +383,14 @@ def open_section_management_window():
     if not ok:
         messagebox.showerror("Section Management", str(setup), parent=app)
         return
+    setup["year_levels"] = [
+        level for level in setup["year_levels"]
+        if str(level).strip().casefold() != "mid-year"
+    ]
     if not setup["periods"] or not setup["year_levels"]:
         messagebox.showinfo(
             "Section Management",
-            "Please make sure your program has academic periods and curriculum year levels.",
+            "Please make sure your program has academic periods and First Year to Fourth Year curriculum levels.",
             parent=app
         )
         return
@@ -435,10 +439,10 @@ def open_section_management_window():
     )
     year_menu.grid(row=1, column=1, padx=12, pady=(0, 14), sticky="ew")
 
-    section_name_entry = ctk.CTkEntry(
-        create_frame, placeholder_text="Section name (e.g. 4A)", height=36, width=220
+    section_number_entry = ctk.CTkEntry(
+        create_frame, placeholder_text="Section number (e.g. 1)", height=36, width=220
     )
-    section_name_entry.grid(row=1, column=2, padx=12, pady=(0, 14), sticky="ew")
+    section_number_entry.grid(row=1, column=2, padx=12, pady=(0, 14), sticky="ew")
     for column_index in range(4):
         create_frame.grid_columnconfigure(column_index, weight=1)
 
@@ -506,11 +510,11 @@ def open_section_management_window():
     def create_section():
         period_id = period_labels[selected_period_label.get()]
         success, message = create_program_section(
-            user_id, period_id, year_menu.get(), section_name_entry.get()
+            user_id, period_id, year_menu.get(), section_number_entry.get()
         )
         if success:
             messagebox.showinfo("Section Management", message, parent=window)
-            section_name_entry.delete(0, "end")
+            section_number_entry.delete(0, "end")
             refresh_sections()
         else:
             messagebox.showerror("Section Management", message, parent=window)
