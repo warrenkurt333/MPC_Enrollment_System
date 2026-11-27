@@ -251,6 +251,15 @@ class RegistrarAssignmentTests(unittest.TestCase):
                     school_year TEXT NOT NULL,
                     semester TEXT NOT NULL
                 );
+                CREATE TABLE enrollment_requests (
+                    request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_record_id INTEGER NOT NULL,
+                    academic_period_id INTEGER NOT NULL,
+                    student_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    verification_notes TEXT
+                );
             """)
             cursor.execute(
                 "INSERT INTO users(user_id, role, full_name) VALUES (2, 'Registrar', 'Test Registrar')"
