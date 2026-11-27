@@ -28,6 +28,10 @@ class PendingGradesTests(unittest.TestCase):
                 school_year TEXT NOT NULL,
                 semester TEXT NOT NULL
             );
+            -- Minimal referenced table required by the production foreign key.
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY
+            );
         """)
         self.anchor.execute(
             "INSERT INTO users (user_id, role) VALUES (1, 'Admin')"
