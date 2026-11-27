@@ -1,6 +1,7 @@
 import sqlite3
 
 from DB_login import connect_db
+from BE_Curriculum import normalize_curriculum_year_level
 
 
 def _chair_program(cursor, chair_user_id):
@@ -24,7 +25,7 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
             return False, "Access denied. Program Chair account not found."
 
         cursor.execute("""
-            SELECT e.student_record_id, e.academic_period_id
+            SELECT e.student_record_id, e.academic_period_id, s.year_level
             FROM enrollments e
             JOIN students s ON s.student_record_id = e.student_record_id
             JOIN programs p ON UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
@@ -41,7 +42,11 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
             WHERE program_id = ? AND academic_period_id = ?
             ORDER BY section_name
         """, (program_id, enrollment[1]))
-        sections = cursor.fetchall()
+        student_year = normalize_curriculum_year_level(enrollment[2]).casefold()
+        sections = [
+            row for row in cursor.fetchall()
+            if normalize_curriculum_year_level(row[2]).casefold() == student_year
+        ]
         cursor.execute("""
             SELECT sec.section_id, sec.section_name
             FROM student_section_assignments asa
@@ -66,7 +71,7 @@ def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason="
             return False, "Access denied. Program Chair account not found."
 
         cursor.execute("""
-            SELECT e.student_record_id, e.academic_period_id
+            SELECT e.student_record_id, e.academic_period_id, s.year_level
             FROM enrollments e
             JOIN students s ON s.student_record_id = e.student_record_id
             JOIN programs p ON UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
@@ -77,15 +82,23 @@ def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason="
         if not enrollment:
             return False, "Enrollment record is not in your assigned program."
 
-        student_record_id, period_id = enrollment
+        student_record_id, period_id, student_year_level = enrollment
         cursor.execute("""
-            SELECT section_name
+            SELECT section_name, year_level
             FROM program_sections
             WHERE section_id = ? AND program_id = ? AND academic_period_id = ?
         """, (section_id, program_id, period_id))
         new_section = cursor.fetchone()
         if not new_section:
             return False, "Selected section does not belong to your program and this academic period."
+        if (
+            normalize_curriculum_year_level(student_year_level).casefold()
+            != normalize_curriculum_year_level(new_section[1]).casefold()
+        ):
+            return False, (
+                "Student year level does not match the selected section. "
+                "Choose a section for the student's current year level."
+            )
 
         cursor.execute("""
             SELECT asa.assignment_id, asa.section_id, sec.section_name
