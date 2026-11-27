@@ -846,7 +846,7 @@ def show_students_page():
         )
         EditProgram.pack(pady=5)
         stored_program = str(student[4]).strip().upper().replace(" ", "")
-        EditProgram.set("BSCpE" if stored_program in ("CPE", "BSCPE") else "BSECE")
+        EditProgram.set("BSECE" if stored_program in ("ECE", "BSECE") else "BSCpE")
 
         # Year Level / Classification
         customtkinter.CTkLabel(
