@@ -722,77 +722,181 @@ def open_enrollment_records_window():
     )
     records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
 
-    def open_section_editor(enrollment_id):
+    def open_enrollment_editor(enrollment_id):
         from BE_ProgramChairRecords import (
-            get_enrollment_section_options,
-            update_enrollment_section
+            get_enrollment_edit_options,
+            update_enrollment_record
         )
-        ok, data = get_enrollment_section_options(user_id, enrollment_id)
+
+        ok, data = get_enrollment_edit_options(user_id, enrollment_id)
         if not ok:
-            messagebox.showerror("Edit Section", str(data), parent=records_window)
-            return
-        sections = data["sections"]
-        if not sections:
-            messagebox.showinfo(
-                "Edit Section",
-                "No sections exist for this student's academic period. Create a section first.",
-                parent=records_window
+            messagebox.showerror(
+                "Edit Enrollment Record", str(data), parent=records_window
             )
             return
 
         editor = ctk.CTkToplevel(records_window)
-        editor.title("Edit Student Section")
-        editor.geometry("480x280")
-        editor.resizable(False, False)
+        editor.title(f"Edit Enrollment #{enrollment_id}")
+        editor.geometry("900x720")
+        editor.minsize(760, 560)
         editor.configure(fg_color="#F6F3F8")
         editor.transient(records_window)
         editor.grab_set()
         bring_window_to_front(editor)
 
         ctk.CTkLabel(
-            editor, text="UPDATE SECTION ASSIGNMENT",
-            font=("Arial", 17, "bold"), text_color="#352447"
-        ).pack(anchor="w", padx=20, pady=(20, 8))
-        labels = [f"{row[1]} ({row[2]})" for row in sections]
-        lookup = {label: row[0] for label, row in zip(labels, sections)}
-        current_id = data["current"][0] if data["current"] else None
-        current_label = next(
-            (label for label, section_id in lookup.items() if section_id == current_id),
-            labels[0]
+            editor, text=f"EDIT ENROLLMENT #{enrollment_id}",
+            font=("Arial", 20, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=22, pady=(18, 4))
+        ctk.CTkLabel(
+            editor,
+            text=(
+                "Update the student's subject assignments and section. "
+                "Only For Assessment records without an EAF or grade records can be changed."
+            ),
+            font=("Arial", 12), text_color="#6B587D",
+            wraplength=840, justify="left"
+        ).pack(anchor="w", padx=22, pady=(0, 12))
+
+        section_frame = ctk.CTkFrame(editor, fg_color="#FFFFFF", corner_radius=10)
+        section_frame.pack(fill="x", padx=20, pady=(0, 12))
+        ctk.CTkLabel(
+            section_frame, text="SECTION ASSIGNMENT",
+            font=("Arial", 14, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=14, pady=(12, 6))
+
+        section_labels = ["Not Assigned"] + [
+            f"{row[1]} ({row[2]})" for row in data["sections"]
+        ]
+        section_lookup = {"Not Assigned": None}
+        for row in data["sections"]:
+            section_lookup[f"{row[1]} ({row[2]})"] = row[0]
+
+        current_section_id = (
+            data["current_section"][0] if data["current_section"] else None
+        )
+        current_section_label = next(
+            (
+                label for label, section_value in section_lookup.items()
+                if section_value == current_section_id
+            ),
+            "Not Assigned"
         )
         section_menu = ctk.CTkOptionMenu(
-            editor, values=labels, height=38, fg_color="#352447",
-            button_color="#59436F", button_hover_color="#49365F"
+            section_frame, values=section_labels, height=36,
+            fg_color="#352447", button_color="#59436F",
+            button_hover_color="#49365F"
         )
-        section_menu.set(current_label)
-        section_menu.pack(fill="x", padx=20, pady=(8, 12))
-        reason_entry = ctk.CTkEntry(
-            editor, placeholder_text="Reason for change (optional)", height=38
-        )
-        reason_entry.pack(fill="x", padx=20, pady=(0, 14))
+        section_menu.set(current_section_label)
+        section_menu.pack(fill="x", padx=14, pady=(0, 12))
 
-        def save_section():
+        subject_frame = ctk.CTkFrame(editor, fg_color="#FFFFFF", corner_radius=10)
+        subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+        ctk.CTkLabel(
+            subject_frame, text="SUBJECTS",
+            font=("Arial", 14, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=14, pady=(12, 2))
+        ctk.CTkLabel(
+            subject_frame,
+            text="Check subjects to retain or add; uncheck subjects to remove them from this enrollment.",
+            font=("Arial", 11), text_color="#6B587D",
+            wraplength=820, justify="left"
+        ).pack(anchor="w", padx=14, pady=(0, 8))
+
+        subject_scroll = ctk.CTkScrollableFrame(
+            subject_frame, fg_color="#F6F3F8", corner_radius=8
+        )
+        subject_scroll.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+
+        subject_checks = []
+        current_ids = set(data["current_subject_ids"])
+        for subject in data["subjects"]:
+            subject_id = subject["curriculum_subject_id"]
+            prerequisite = subject.get("prerequisite") or "None"
+            corequisite = subject.get("corequisite") or "None"
+            label = (
+                f"{subject['subject_code']} - {subject['subject_title']} "
+                f"({subject['units']} units)\n"
+                f"{subject.get('year_level', '')} | {subject.get('semester', '')}  "
+                f"| Prerequisite: {prerequisite} | Corequisite: {corequisite}"
+            )
+            checkbox = ctk.CTkCheckBox(
+                subject_scroll, text=label, font=("Arial", 11),
+                text_color="#352447", fg_color="#352447",
+                hover_color="#59436F", wraplength=790
+            )
+            if subject_id in current_ids:
+                checkbox.select()
+            checkbox.pack(anchor="w", fill="x", padx=10, pady=6)
+            subject_checks.append((subject, checkbox))
+
+        reason_entry = ctk.CTkEntry(
+            editor,
+            placeholder_text="Reason for changes / rule override (if applicable)",
+            height=36
+        )
+        reason_entry.pack(fill="x", padx=20, pady=(0, 12))
+
+        def save_enrollment_changes():
+            selected_ids = [
+                subject["curriculum_subject_id"]
+                for subject, checkbox in subject_checks
+                if checkbox.get()
+            ]
+            if not selected_ids:
+                messagebox.showwarning(
+                    "Edit Enrollment Record",
+                    "At least one subject must remain assigned.",
+                    parent=editor
+                )
+                return
+
             if not messagebox.askyesno(
-                "Confirm Section Change",
-                f"Assign this student to {section_menu.get()}?",
+                "Confirm Enrollment Update",
+                "Save the selected subjects and section for this enrollment?",
                 parent=editor
             ):
                 return
-            saved, message = update_enrollment_section(
-                user_id, enrollment_id, lookup[section_menu.get()],
+
+            save_button.configure(state="disabled", text="Saving...")
+            editor.update_idletasks()
+            saved, result = update_enrollment_record(
+                user_id,
+                enrollment_id,
+                selected_ids,
+                section_lookup[section_menu.get()],
                 reason_entry.get().strip()
             )
+            save_button.configure(state="normal", text="SAVE CHANGES")
             if not saved:
-                messagebox.showerror("Edit Section", str(message), parent=editor)
+                messagebox.showerror(
+                    "Edit Enrollment Record", str(result), parent=editor
+                )
                 return
-            messagebox.showinfo("Edit Section", str(message), parent=editor)
+
+            messagebox.showinfo(
+                "Enrollment Updated",
+                f"{result['message']}\n"
+                f"Subjects added: {result['added_count']}\n"
+                f"Subjects removed: {result['removed_count']}\n"
+                f"Section: {result['section_name']}",
+                parent=editor
+            )
             editor.destroy()
             refresh_records()
 
+        action_row = ctk.CTkFrame(editor, fg_color="transparent")
+        action_row.pack(fill="x", padx=20, pady=(0, 16))
         create_styled_button(
-            editor, text="SAVE SECTION", height=38,
-            command=save_section
-        ).pack(anchor="e", padx=20, pady=(0, 18))
+            action_row, text="CANCEL", height=38,
+            fg_color="#777777", hover_color="#5F5F5F",
+            command=editor.destroy
+        ).pack(side="right", padx=(8, 0))
+        save_button = create_styled_button(
+            action_row, text="SAVE CHANGES", height=38,
+            command=save_enrollment_changes
+        )
+        save_button.pack(side="right")
 
     def render_records(_value=None):
         for widget in records_frame.winfo_children():
@@ -926,8 +1030,8 @@ def open_enrollment_records_window():
             ).pack(fill="x", padx=15, pady=(3, 8))
 
             create_styled_button(
-                card, text="EDIT SECTION", height=30,
-                command=lambda eid=enrollment_id: open_section_editor(eid)
+                card, text="EDIT", height=30,
+                command=lambda eid=enrollment_id: open_enrollment_editor(eid)
             ).pack(anchor="e", padx=15, pady=(0, 10))
 
     def refresh_records():
