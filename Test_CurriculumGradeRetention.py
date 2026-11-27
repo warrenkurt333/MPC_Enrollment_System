@@ -1,0 +1,116 @@
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from BE_Curriculum import get_student_curriculum_grades
+
+
+class CurriculumGradeRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:curriculum_grade_retention_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                program TEXT NOT NULL
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL,
+                units INTEGER NOT NULL
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                subject_id INTEGER NOT NULL,
+                year_level TEXT NOT NULL,
+                semester TEXT NOT NULL,
+                prerequisite TEXT,
+                corequisite TEXT,
+                display_order INTEGER
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY,
+                request_id INTEGER NOT NULL,
+                previous_grade_released INTEGER,
+                subject_code TEXT NOT NULL,
+                previous_grade TEXT
+            );
+
+            INSERT INTO students VALUES (10, 100, 'BSCpE');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO subjects VALUES (1, 'CPE101', 'Intro to Computing', 3);
+            INSERT INTO curriculum_subjects VALUES (
+                101, 1, 1, '1st Year', 'First Semester', NULL, NULL, 1
+            );
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patcher = patch(
+            "BE_Curriculum.connect_db",
+            side_effect=open_test_connection
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_original_5_is_preserved_after_successful_retake(self):
+        self.connection.executescript("""
+            INSERT INTO student_subjects VALUES
+                (1001, 10, 101, 1, '2026-01-10 09:00:00'),
+                (1002, 10, 101, 2, '2026-06-10 09:00:00');
+            INSERT INTO grades VALUES
+                (2001, 1001, '5.00', 1),
+                (2002, 1002, '2.50', 1);
+        """)
+        self.connection.commit()
+
+        rows = get_student_curriculum_grades(100, 'BSCpE')
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][9], '5.00')
+
+    def test_single_released_attempt_still_displays_its_grade(self):
+        self.connection.executescript("""
+            INSERT INTO student_subjects VALUES
+                (1001, 10, 101, 1, '2026-01-10 09:00:00');
+            INSERT INTO grades VALUES (2001, 1001, '3.00', 1);
+        """)
+        self.connection.commit()
+
+        rows = get_student_curriculum_grades(100, 'BSCpE')
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][9], '3.00')
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
