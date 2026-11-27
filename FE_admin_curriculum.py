@@ -2,6 +2,7 @@ import customtkinter
 from tkinter import messagebox
 
 from UI_Styles import create_styled_button
+from BE_Curriculum import normalize_curriculum_year_level
 from BE_AdminCurriculum import (
     YEAR_LEVELS,
     SEMESTERS,
@@ -239,7 +240,8 @@ def build_admin_curriculum_page(parent, admin_user_id):
             height=38
         )
         year_menu.pack(pady=(0, 3))
-        year_menu.set(existing[4] if editing and existing[4] in YEAR_LEVELS else YEAR_LEVELS[0])
+        year_value = normalize_curriculum_year_level(existing[4]) if editing else YEAR_LEVELS[0]
+        year_menu.set(year_value if year_value in YEAR_LEVELS else YEAR_LEVELS[0])
 
         add_label("SEMESTER / TERM")
         semester_menu = customtkinter.CTkOptionMenu(
