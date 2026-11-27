@@ -657,6 +657,24 @@ class BulkAssignmentIntegrationTests(unittest.TestCase):
         self.assertEqual(audit[2], "BULK SUBJECT ASSIGNMENT")
         self.assertEqual(audit[3], 7)
 
+    def test_assignment_updates_only_the_latest_verified_request(self):
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id, student_type, status)
+            VALUES (299, 10, 3, 'Regular', 'Program Chair Verified')
+        """)
+        self.connection.commit()
+
+        ok, result = self._assign()
+        self.assertTrue(ok, result)
+        statuses = dict(self.connection.execute("""
+            SELECT request_id, status
+            FROM enrollment_requests
+            WHERE student_record_id = 10 AND academic_period_id = 3
+        """).fetchall())
+        self.assertEqual(statuses[299], "Program Chair Verified")
+        self.assertEqual(statuses[300], "Subjects Assigned")
+
     def test_database_error_rolls_back_assignment_and_audit(self):
         self.connection.execute("""
             CREATE TABLE program_chair_assignment_audit (
