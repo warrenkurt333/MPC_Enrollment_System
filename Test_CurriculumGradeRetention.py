@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from BE_Curriculum import get_student_curriculum_grades
+from BE_Grades import set_student_subject_drop
 
 
 class CurriculumGradeRetentionTests(unittest.TestCase):
@@ -150,6 +151,67 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
         rows = get_student_curriculum_grades(100, 'BSCpE')
 
         self.assertEqual(rows[0][9], '2.50')
+
+
+class SubjectDropBackendTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:subject_drop_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                program TEXT,
+                year_level TEXT
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL
+            );
+            INSERT INTO users VALUES (7, 'Admin');
+            INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
+            INSERT INTO student_subjects VALUES (100, 10, 101, 3, 'For Assessment');
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patcher = patch("BE_Grades.connect_db", side_effect=open_test_connection)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_marks_only_the_selected_subject_as_drop(self):
+        ok, message = set_student_subject_drop(100, 7)
+        self.assertTrue(ok, message)
+        row = self.connection.execute(
+            "SELECT status FROM student_subjects WHERE student_subject_id = 100"
+        ).fetchone()
+        self.assertEqual(row[0], "DROP")
+
+    def test_released_grade_cannot_be_marked_as_drop(self):
+        self.connection.execute(
+            "INSERT INTO grades VALUES (1, 100, '2.50', 1)"
+        )
+        self.connection.commit()
+        ok, message = set_student_subject_drop(100, 7)
+        self.assertFalse(ok)
+        self.assertIn("released grade", message.lower())
+        row = self.connection.execute(
+            "SELECT status FROM student_subjects WHERE student_subject_id = 100"
+        ).fetchone()
+        self.assertEqual(row[0], "For Assessment")
 
 
 if __name__ == "__main__":
