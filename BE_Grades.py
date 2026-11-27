@@ -727,6 +727,8 @@ def correct_released_student_subject_grade(
             return False, "Only an already released grade can use the correction workflow."
 
         previous_grade = str(existing[1]).strip().upper()
+        if previous_grade == "5.00":
+            return False, "A released grade of 5.00 is final and cannot be corrected."
         if previous_grade == grade_value:
             return False, "The corrected grade is the same as the current grade."
 
