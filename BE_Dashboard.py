@@ -53,9 +53,15 @@ def _registrar_student_filter(scope):
     else:
         conditions.extend([
             f"LOWER(TRIM({latest_type})) = 'regular'",
-            "LOWER(REPLACE(TRIM(s.year_level), ' ', '')) = ?",
+            """CASE LOWER(TRIM(s.year_level))
+                WHEN 'first year' THEN '1st year'
+                WHEN 'second year' THEN '2nd year'
+                WHEN 'third year' THEN '3rd year'
+                WHEN 'fourth year' THEN '4th year'
+                ELSE LOWER(TRIM(s.year_level))
+            END = ?""",
         ])
-        parameters.append(scope["slot"].lower().replace(" ", ""))
+        parameters.append(scope["slot"].lower())
 
     return " AND ".join(conditions), parameters
 
@@ -83,9 +89,19 @@ def get_dashboard_counts(user_id=None):
             """)
             total_programs = cursor.fetchone()[0]
             cursor.execute("""
-                SELECT LOWER(TRIM(year_level)), COUNT(*)
-                FROM students
-                GROUP BY LOWER(TRIM(year_level))
+                SELECT
+                    CASE LOWER(TRIM(s.year_level))
+                        WHEN 'first year' THEN '1st year'
+                        WHEN 'second year' THEN '2nd year'
+                        WHEN 'third year' THEN '3rd year'
+                        WHEN 'fourth year' THEN '4th year'
+                        ELSE LOWER(TRIM(s.year_level))
+                    END AS normalized_year,
+                    COUNT(*)
+                FROM students s
+                JOIN users u ON u.user_id = s.user_id
+                WHERE u.role = 'Student'
+                GROUP BY normalized_year
             """)
             return total_students, total_programs, dict(cursor.fetchall())
 
@@ -102,11 +118,19 @@ def get_dashboard_counts(user_id=None):
         total_students = cursor.fetchone()[0]
 
         cursor.execute(f"""
-            SELECT LOWER(TRIM(s.year_level)), COUNT(*)
+            SELECT
+                CASE LOWER(TRIM(s.year_level))
+                    WHEN 'first year' THEN '1st year'
+                    WHEN 'second year' THEN '2nd year'
+                    WHEN 'third year' THEN '3rd year'
+                    WHEN 'fourth year' THEN '4th year'
+                    ELSE LOWER(TRIM(s.year_level))
+                END AS normalized_year,
+                COUNT(*)
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE u.role = 'Student' AND {where_sql}
-            GROUP BY LOWER(TRIM(s.year_level))
+            GROUP BY normalized_year
         """, parameters)
         year_counts = dict(cursor.fetchall())
         return total_students, 1, year_counts
