@@ -91,10 +91,10 @@ def search_students(keyword):
               AND (
                     students.student_id LIKE ?
                     OR users.full_name LIKE ?
+                    OR users.email LIKE ?
               )
             ORDER BY users.user_id DESC
-            LIMIT 20
-        """, (f"%{keyword}%", f"%{keyword}%"))
+        """, (f"%{keyword}%", f"%{keyword}%", f"%{keyword}%"))
         return cursor.fetchall()
 
     except sqlite3.Error as error:
