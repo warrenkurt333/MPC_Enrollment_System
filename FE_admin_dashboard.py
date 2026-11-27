@@ -1476,7 +1476,7 @@ def show_enrollment_requests_page():
         controls,
         values=[
             "All", "Pending Verification", "For Correction",
-            "Verified", "Rejected"
+            "Pending Grades", "Rejected"
         ],
         width=240, height=38,
         fg_color="#402D5A", button_color="#59436F"
@@ -1613,7 +1613,7 @@ def show_enrollment_requests_page():
         actions.pack(fill="x", padx=20, pady=(0, 16))
         if request[4] in ("Pending Verification", "For Correction"):
             for decision, color in (
-                ("Verified", "#287A45"),
+                ("Pending Grades", "#287A45"),
                 ("For Correction", "#B7791F"),
                 ("Rejected", "#9B3030")
             ):
