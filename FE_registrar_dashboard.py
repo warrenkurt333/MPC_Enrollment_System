@@ -137,7 +137,9 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 row, values=["Select grade"] + list(APPROVED_PREVIOUS_GRADES),
                 width=118, height=36, fg_color=PURPLE,
                 button_color=PURPLE,
-                command=lambda value, sid=subject_id: grade_values.__setitem__(sid, value)
+                command=lambda value, sid=subject_id: grade_values.__setitem__(
+                    sid, "" if value == "Select grade" else value
+                )
             )
             menu.set(saved_grade if saved_grade else "Select grade")
             grade_values[subject_id] = saved_grade or ""
