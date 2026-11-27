@@ -248,6 +248,7 @@ def update_enrollment_record(
     import json
     from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
     from BE_ProgramChairBulk import _corequisite_warnings, _ensure_assignment_audit_table
+    from BE_Grades import _is_passing_grade
 
     try:
         selected_ids = [int(value) for value in (selected_curriculum_subject_ids or [])]
@@ -357,9 +358,6 @@ def update_enrollment_record(
         """, (period_id,))
         period_row = cursor.fetchone()
         period_semester = str(period_row[0] or "").strip().casefold() if period_row else ""
-        curriculum_lookup = {
-            item["curriculum_subject_id"]: item for item in curriculum
-        }
         for subject in prepared["selected_subjects"]:
             for prerequisite in subject.get("prerequisite_status") or []:
                 if prerequisite.get("satisfied") is not True:
@@ -383,6 +381,27 @@ def update_enrollment_record(
 
         removed_ids = existing_ids - selected_set
         added_ids = selected_set - existing_ids
+
+        # A released passing subject is completed and cannot be assigned again.
+        if has_grades and added_ids:
+            cursor.execute("""
+                SELECT ss.curriculum_subject_id, g.final_grade
+                FROM student_subjects ss
+                JOIN grades g ON g.student_subject_id = ss.student_subject_id
+                WHERE ss.student_record_id = ?
+                  AND g.is_released = 1
+                  AND UPPER(COALESCE(ss.status, '')) <> 'DROP'
+            """, (student_record_id,))
+            completed_ids = {
+                row[0] for row in cursor.fetchall()
+                if _is_passing_grade(row[1])
+            }
+            already_completed = sorted(added_ids & completed_ids)
+            if already_completed:
+                return False, (
+                    "A subject with a released passing grade cannot be added again. "
+                    f"Completed curriculum subject ID(s): {already_completed}"
+                )
         # Do not silently reactivate subjects previously marked DROP by the Registrar.
         cursor.execute("""
             SELECT curriculum_subject_id FROM student_subjects
