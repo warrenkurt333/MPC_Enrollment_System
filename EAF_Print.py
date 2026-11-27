@@ -140,3 +140,201 @@ th {{ background:#eee; }}
         file.write(html_doc)
     webbrowser.open("file://" + os.path.abspath(path))
     return path
+
+
+def export_eaf_pdf(data, parent=None):
+    """Export an EAF directly to a user-selected PDF file."""
+    from tkinter import filedialog, messagebox
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+    )
+
+    enrollment = data["enrollment"]
+    if len(enrollment) >= 15:
+        student_id, student_name = enrollment[2], enrollment[3]
+        program, year_level = enrollment[4], enrollment[5]
+        school_year, semester = enrollment[6], enrollment[7]
+        program_name = enrollment[9]
+        upon, balance = float(enrollment[12] or 0), float(enrollment[13] or 0)
+        document_date = enrollment[14] or ""
+    else:
+        student_id, student_name = enrollment[1], enrollment[2]
+        program, year_level = enrollment[3], enrollment[4]
+        school_year, semester = enrollment[5], enrollment[6]
+        program_name = enrollment[8]
+        upon, balance = float(enrollment[10] or 0), float(enrollment[11] or 0)
+        document_date = enrollment[12] or ""
+
+    default_name = f"{data.get('eaf_number', 'MPC_EAF')}.pdf"
+    output_path = filedialog.asksaveasfilename(
+        parent=parent, title="Save EAF as PDF", initialfile=default_name,
+        defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")]
+    )
+    if not output_path:
+        return None
+
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        name="EAFTitle", parent=styles["Title"], fontName="Helvetica-Bold",
+        fontSize=15, leading=18, alignment=TA_CENTER, spaceAfter=3
+    ))
+    styles.add(ParagraphStyle(
+        name="EAFSmall", parent=styles["BodyText"], fontSize=8, leading=10
+    ))
+    styles.add(ParagraphStyle(
+        name="EAFSection", parent=styles["Heading3"], fontSize=10,
+        leading=12, spaceBefore=8, spaceAfter=4
+    ))
+    styles.add(ParagraphStyle(
+        name="EAFRight", parent=styles["BodyText"], alignment=TA_RIGHT
+    ))
+
+    def safe(value):
+        return html.escape(str(value if value is not None else ""))
+
+    def money(value):
+        return f"₱{float(value or 0):,.2f}"
+
+    story = [
+        Paragraph("MPC", styles["EAFTitle"]),
+        Paragraph("ENROLLMENT ASSESSMENT FORM", styles["EAFTitle"]),
+        Paragraph("REGISTRATION FORM", styles["EAFSmall"]),
+        Spacer(1, 7 * mm),
+    ]
+    metadata = [
+        [Paragraph(f"<b>EAF Number:</b> {safe(data.get('eaf_number'))}", styles["BodyText"]),
+         Paragraph(f"<b>Date Released:</b> {safe(document_date)}", styles["BodyText"])],
+        [Paragraph(f"<b>School Year:</b> {safe(school_year)}", styles["BodyText"]),
+         Paragraph(f"<b>Semester:</b> {safe(semester)}", styles["BodyText"])],
+        [Paragraph(f"<b>Student ID:</b> {safe(student_id)}", styles["BodyText"]),
+         Paragraph(f"<b>Student Name:</b> {safe(student_name)}", styles["BodyText"])],
+        [Paragraph(f"<b>Program:</b> {safe(program_name or program)}", styles["BodyText"]),
+         Paragraph(f"<b>Year / Section:</b> {safe(year_level)} / __________", styles["BodyText"])],
+    ]
+    meta_table = Table(metadata, colWidths=[88 * mm, 88 * mm])
+    meta_table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.extend([meta_table, Paragraph("SUBJECT ASSESSMENT", styles["EAFSection"])])
+
+    subject_data = [["Code", "Subject", "Description", "Units", "Inst/Prof", "Schedule / Room", "Section"]]
+    for row in data.get("subjects", []):
+        if len(row) >= 5:
+            code, title, units, instructor = row[1], row[2], row[3], row[4]
+        else:
+            code, title, units, instructor = row[0], row[1], row[2], row[3]
+        subject_data.append([
+            Paragraph(safe(code), styles["EAFSmall"]),
+            Paragraph(safe(title), styles["EAFSmall"]), "",
+            safe(units), Paragraph(safe(instructor or "To be announced"), styles["EAFSmall"]),
+            "", ""
+        ])
+    if len(subject_data) == 1:
+        subject_data.append(["No subject records", "", "", "", "", "", ""])
+    subject_table = Table(
+        subject_data, repeatRows=1,
+        colWidths=[19 * mm, 45 * mm, 25 * mm, 13 * mm, 35 * mm, 30 * mm, 17 * mm]
+    )
+    subject_table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAEAEA")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, 0), 7),
+        ("FONTSIZE", (0, 1), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("ALIGN", (3, 1), (3, -1), "CENTER"),
+    ]))
+    story.extend([subject_table, Paragraph("ASSESSMENT OF FEES", styles["EAFSection"])])
+
+    fee_groups = {}
+    for item in data.get("fee_items", []):
+        if len(item) >= 4:
+            category, description, amount = item[1], item[2], float(item[3] or 0)
+        else:
+            category, description, amount = item[0], item[1], float(item[2] or 0)
+        fee_groups.setdefault(category, []).append((description, amount))
+    fee_data = [["Fee Category", "Description", "Amount"]]
+    total = 0.0
+    for category, items in fee_groups.items():
+        amount = sum(value for _, value in items)
+        total += amount
+        fee_data.append([
+            Paragraph(safe(category), styles["EAFSmall"]),
+            Paragraph(safe(", ".join(str(label) for label, _ in items)), styles["EAFSmall"]),
+            money(amount)
+        ])
+    if len(fee_data) == 1:
+        fee_data.append(["No fee records", "", money(0)])
+    fee_table = Table(fee_data, colWidths=[42 * mm, 105 * mm, 37 * mm], repeatRows=1)
+    fee_table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAEAEA")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    totals = Table([
+        ["Total Assessment", money(total)],
+        ["Upon Enrollment", money(upon)],
+        ["Balance Payable", money(balance)],
+    ], colWidths=[42 * mm, 40 * mm], hAlign="RIGHT")
+    totals.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+    ]))
+    story.extend([
+        fee_table, Spacer(1, 3 * mm), totals,
+        Paragraph("PROCESSING / CLEARANCE", styles["EAFSection"]),
+        Table([
+            ["Library: ____________________", "Guidance Office: ____________________"],
+            ["Medical (for 1st Year Students): ____________________", ""],
+        ], colWidths=[90 * mm, 90 * mm], style=[
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+            ("SPAN", (0, 1), (1, 1)),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ]),
+        Spacer(1, 15 * mm),
+        Table([
+            ["____________________________", "____________________________"],
+            ["Student's Signature", "Processed By"],
+            ["", ""],
+            ["____________________________", "____________________________"],
+            ["Registrar / Authorized Signature", "ENROLLED / Date"],
+        ], colWidths=[90 * mm, 90 * mm], style=[
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ]),
+        Spacer(1, 5 * mm),
+        Paragraph(
+            "This EAF / Registration Form is official only when released by the Registrar.",
+            styles["EAFSmall"]
+        ),
+    ])
+
+    try:
+        document = SimpleDocTemplate(
+            output_path, pagesize=A4, rightMargin=12 * mm, leftMargin=12 * mm,
+            topMargin=12 * mm, bottomMargin=12 * mm,
+            title=f"MPC EAF {data.get('eaf_number', '')}"
+        )
+        document.build(story)
+    except Exception as exc:
+        messagebox.showerror("PDF Export Failed", str(exc), parent=parent)
+        return None
+
+    messagebox.showinfo(
+        "PDF Export Complete", f"EAF PDF saved successfully:\n{output_path}",
+        parent=parent
+    )
+    return output_path
