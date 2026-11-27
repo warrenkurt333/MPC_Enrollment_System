@@ -9,6 +9,19 @@ PASSWORD_ITERATIONS = 300000
 SECURITY_ANSWER_ITERATIONS = 300000
 
 
+def validate_password_strength(password):
+    """Require 8+ characters with uppercase, lowercase, and a digit."""
+    if not isinstance(password, str) or len(password) < 8:
+        return False, "Password must be at least 8 characters long."
+    if not any(character.isupper() for character in password):
+        return False, "Password must contain at least one uppercase letter (A-Z)."
+    if not any(character.islower() for character in password):
+        return False, "Password must contain at least one lowercase letter (a-z)."
+    if not any(character.isdigit() for character in password):
+        return False, "Password must contain at least one number (0-9)."
+    return True, ""
+
+
 def hash_password(password):
     salt = os.urandom(16)
     hashed = hashlib.pbkdf2_hmac(
@@ -63,6 +76,7 @@ def login_user(email, password):
                 security_answer_hash
             FROM users
             WHERE email = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
         """, (email.strip().lower(),))
 
         user = cursor.fetchone()
@@ -140,8 +154,9 @@ def complete_first_login(user_id, new_password, question, answer):
     ]):
         return False, "Please complete all first-login setup fields."
 
-    if len(new_password) < 8:
-        return False, "Your new password must be at least 8 characters long."
+    password_ok, password_message = validate_password_strength(new_password)
+    if not password_ok:
+        return False, password_message
 
     if len(answer.strip()) < 2:
         return False, "Your security answer must contain at least 2 characters."
@@ -242,8 +257,9 @@ def reset_account_password(email, answer, new_password):
     ]):
         return False, "Please complete all fields."
 
-    if len(new_password) < 8:
-        return False, "Your new password must be at least 8 characters long."
+    password_ok, password_message = validate_password_strength(new_password)
+    if not password_ok:
+        return False, password_message
 
     connection = connect_db()
     cursor = connection.cursor()

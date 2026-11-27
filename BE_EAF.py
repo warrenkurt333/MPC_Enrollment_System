@@ -8,6 +8,7 @@ import sqlite3
 from decimal import Decimal, InvalidOperation
 
 from DB_login import connect_db
+from BE_RegistrarAssignments import registrar_can_access_student
 from BE_EnrollmentRequests import _ensure_request_tables
 
 
@@ -82,7 +83,7 @@ def _money(value, field_name):
 
 
 def get_registrar_eaf_queue(user_id):
-    """Return subject-assigned enrollments awaiting EAF release."""
+    """Return only EAF work routed to the Registrar's assigned slot."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -92,7 +93,8 @@ def get_registrar_eaf_queue(user_id):
         cursor.execute("""
             SELECT e.enrollment_id, st.student_id, u.full_name,
                    st.program, st.year_level, ap.school_year, ap.semester,
-                   e.status, COALESCE(ea.status, 'Not Started') AS eaf_status
+                   e.status, COALESCE(ea.status, 'Not Started') AS eaf_status,
+                   e.student_record_id, e.academic_period_id
             FROM enrollments e
             JOIN students st ON st.student_record_id = e.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -104,8 +106,15 @@ def get_registrar_eaf_queue(user_id):
             ORDER BY e.created_at, e.enrollment_id
         """)
         rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            allowed, _reason = registrar_can_access_student(
+                cursor, user_id, row[9], academic_period_id=row[10]
+            )
+            if allowed:
+                visible.append(row[:9])
         connection.commit()
-        return True, rows
+        return True, visible
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -114,7 +123,7 @@ def get_registrar_eaf_queue(user_id):
 
 
 def get_registrar_recent_released_eafs(user_id, limit=10):
-    """Return the ten most recently released EAFs for Registrar/Admin review."""
+    """Return recent released EAFs within the caller's assigned program and slot."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -124,7 +133,8 @@ def get_registrar_recent_released_eafs(user_id, limit=10):
         cursor.execute("""
             SELECT e.enrollment_id, st.student_id, u.full_name,
                    st.program, st.year_level, ap.school_year, ap.semester,
-                   e.status, ea.status AS eaf_status, ea.released_at
+                   e.status, ea.status AS eaf_status, ea.released_at,
+                   e.student_record_id, e.academic_period_id
             FROM enrollment_assessments ea
             JOIN enrollments e ON e.enrollment_id = ea.enrollment_id
             JOIN students st ON st.student_record_id = e.student_record_id
@@ -133,11 +143,17 @@ def get_registrar_recent_released_eafs(user_id, limit=10):
                 ON ap.academic_period_id = e.academic_period_id
             WHERE ea.status = 'Released' AND e.status = 'Enrolled'
             ORDER BY ea.released_at DESC, ea.assessment_id DESC
-            LIMIT ?
-        """, (max(1, min(int(limit), 10)),))
+        """)
         rows = cursor.fetchall()
+        visible = []
+        for row in rows:
+            allowed, _reason = registrar_can_access_student(
+                cursor, user_id, row[10], academic_period_id=row[11]
+            )
+            if allowed:
+                visible.append(row[:10])
         connection.commit()
-        return True, rows
+        return True, visible[:max(1, min(int(limit), 10))]
     except (sqlite3.Error, TypeError, ValueError) as error:
         connection.rollback()
         return False, f"Unable to load recent released EAFs: {error}"
@@ -146,7 +162,7 @@ def get_registrar_recent_released_eafs(user_id, limit=10):
 
 
 def get_eaf_details(user_id, enrollment_id):
-    """Return student, academic-period, assigned-subject, and fee details."""
+    """Return EAF details only for Admin or the assigned Registrar slot."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -158,7 +174,7 @@ def get_eaf_details(user_id, enrollment_id):
                    u.full_name, st.program, st.year_level, ap.school_year,
                    ap.semester, e.status, p.program_name,
                    ea.assessment_id, ea.status, ea.upon_enrollment,
-                   ea.balance_payable, ea.released_at
+                   ea.balance_payable, ea.released_at, e.academic_period_id
             FROM enrollments e
             JOIN students st ON st.student_record_id = e.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -174,6 +190,12 @@ def get_eaf_details(user_id, enrollment_id):
         enrollment = cursor.fetchone()
         if not enrollment:
             return False, "Enrollment record not found."
+        allowed, reason = registrar_can_access_student(
+            cursor, user_id, enrollment[1],
+            academic_period_id=enrollment[15]
+        )
+        if not allowed:
+            return False, reason
 
         cursor.execute("""
             SELECT ss.student_subject_id, sub.subject_code,
@@ -183,12 +205,9 @@ def get_eaf_details(user_id, enrollment_id):
             JOIN curriculum_subjects cs
                 ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
-            WHERE ss.student_record_id = ? AND ss.academic_period_id = (
-                SELECT academic_period_id FROM enrollments
-                WHERE enrollment_id = ?
-            )
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
             ORDER BY cs.display_order, sub.subject_code
-        """, (enrollment[1], enrollment_id))
+        """, (enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
 
         items = []
@@ -201,15 +220,19 @@ def get_eaf_details(user_id, enrollment_id):
             """, (enrollment[10],))
             items = cursor.fetchall()
 
-        total = sum((Decimal(str(item[3])) for item in items), Decimal("0"))
+        total = sum(
+            (Decimal(str(item[3])) for item in items),
+            Decimal("0")
+        )
         connection.commit()
         return True, {
-            "enrollment": enrollment,
+            "enrollment": enrollment[:15],
             "subjects": subjects,
             "fee_items": items,
             "total_assessment": total.quantize(Decimal("0.01")),
             "eaf_number": (
-                f"MPC-EAF-{enrollment[10]:06d}" if enrollment[10] else "Assigned on save"
+                f"MPC-EAF-{enrollment[10]:06d}"
+                if enrollment[10] else "Assigned on save"
             ),
         }
     except sqlite3.Error as error:
@@ -243,11 +266,17 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
         if not _authorized_registrar(cursor, user_id):
             return False, "Access denied."
         cursor.execute("""
-            SELECT status FROM enrollments WHERE enrollment_id = ?
+            SELECT status, student_record_id, academic_period_id
+            FROM enrollments WHERE enrollment_id = ?
         """, (enrollment_id,))
         enrollment = cursor.fetchone()
         if not enrollment:
             return False, "Enrollment record not found."
+        permitted, reason = registrar_can_access_student(
+            cursor, user_id, enrollment[1], academic_period_id=enrollment[2]
+        )
+        if not permitted:
+            return False, reason
         if enrollment[0] != "For Assessment":
             return False, "Only enrollments marked For Assessment can be edited."
 
@@ -329,6 +358,11 @@ def release_eaf(user_id, enrollment_id):
         if not row:
             return False, "Save the EAF assessment before releasing it."
         student_record_id, period_id, enrollment_status, assessment_id, eaf_status = row
+        permitted, reason = registrar_can_access_student(
+            cursor, user_id, student_record_id, academic_period_id=period_id
+        )
+        if not permitted:
+            return False, reason
         if enrollment_status != "For Assessment" or eaf_status != "Draft":
             return False, "Only a saved Draft EAF for a For Assessment enrollment can be released."
 
