@@ -115,6 +115,7 @@ def create_program_section(chair_user_id, academic_period_id, year_level, sectio
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
+        _ensure_subject_approval_tables(cursor)
         assignment = _chair_program(cursor, chair_user_id)
         if not assignment:
             return False, "No program is assigned to this Program Chair."
@@ -276,6 +277,7 @@ def get_section_eligible_students(chair_user_id, section_id):
 
 
 def assign_student_to_section(chair_user_id, section_id, student_record_id):
+    from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -309,6 +311,18 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         student = cursor.fetchone()
         if student is None:
             return False, "Only students enrolled in your program for this academic period can be assigned."
+
+        cursor.execute("""
+            SELECT 1
+            FROM enrollments e
+            JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = e.enrollment_id
+            WHERE e.student_record_id = ? AND e.academic_period_id = ?
+              AND esa.status IN ('Pending', 'Submitted')
+            LIMIT 1
+        """, (student_record_id, academic_period_id))
+        if cursor.fetchone():
+            return False, "This enrollment has been sent for student approval. Section changes are locked."
 
         if (
             normalize_curriculum_year_level(student[0]).casefold()
