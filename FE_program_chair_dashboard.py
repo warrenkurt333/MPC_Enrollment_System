@@ -1214,6 +1214,11 @@ def get_academic_periods():
 
 
 def get_completed_curriculum_subject_ids(student_record_id):
+    """Return curriculum subjects passed in recorded grades or reported history.
+
+    A passing previous grade (1.00-3.00) counts even before Registrar release
+    or before the previous subject is linked to student_subjects.
+    """
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -1226,7 +1231,47 @@ def get_completed_curriculum_subject_ids(student_record_id):
             WHERE ss.student_record_id = ?
               AND CAST(g.final_grade AS REAL) BETWEEN 1.0 AND 3.0
         """, (student_record_id,))
-        return {row[0] for row in cursor.fetchall()}
+        completed_ids = {row[0] for row in cursor.fetchall()}
+
+        # Previous subjects can exist in the enrollment request before they
+        # are converted into student_subjects. Match their subject codes to
+        # this student's program curriculum; release status is intentionally
+        # not required for a passing previous grade.
+        cursor.execute("""
+            SELECT DISTINCT cs.curriculum_subject_id
+            FROM curriculum_subjects cs
+            JOIN subjects sub
+                ON sub.subject_id = cs.subject_id
+            JOIN programs p
+                ON p.program_id = cs.program_id
+            JOIN students st
+                ON st.student_record_id = ?
+            WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+                  UPPER(REPLACE(TRIM(st.program), ' ', ''))
+              AND UPPER(TRIM(sub.subject_code)) IN (
+                  SELECT UPPER(TRIM(ers.subject_code))
+                  FROM enrollment_request_subjects ers
+                  JOIN enrollment_requests er
+                      ON er.request_id = ers.request_id
+                  WHERE er.student_record_id = ?
+                    AND CAST(ers.previous_grade AS REAL) BETWEEN 1.0 AND 3.0
+
+                  UNION
+
+                  SELECT UPPER(TRIM(rss.subject_code))
+                  FROM enrollment_request_revision_subjects rss
+                  JOIN enrollment_request_revision_history rh
+                      ON rh.revision_history_id = rss.revision_history_id
+                  WHERE rh.request_id IN (
+                      SELECT request_id
+                      FROM enrollment_requests
+                      WHERE student_record_id = ?
+                  )
+                    AND CAST(rss.previous_grade AS REAL) BETWEEN 1.0 AND 3.0
+              )
+        """, (student_record_id, student_record_id, student_record_id))
+        completed_ids.update(row[0] for row in cursor.fetchall())
+        return completed_ids
     finally:
         connection.close()
 
