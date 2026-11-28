@@ -908,7 +908,7 @@ def show_enrollment_page():
         show_enrollment_status_page()
         return
     if not context.get("enrollment_open", False) and (
-        not existing or existing[2] in ("For Correction", "Rejected")
+        not existing or existing[2] not in ("For Correction", "Rejected")
     ):
         customtkinter.CTkLabel(
             EnrollmentFrame, text="ENROLLMENT IS CURRENTLY CLOSED",
