@@ -76,6 +76,54 @@ class StudentClassificationTests(unittest.TestCase):
         self.assertIn("previous_school_year", columns)
         self.assertIn("previous_semester", columns)
 
+    def test_subject_code_lookup_ignores_case(self):
+        self.connection.execute("""
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO subjects VALUES (1, 'CPE101', 'Introduction to Computing')"
+        )
+        found = workflow._find_catalog_subject(
+            self.connection.cursor(),
+            workflow._normalize_subject_code("cpe101")
+        )
+        self.assertIsNotNone(found)
+        self.assertEqual(found[1], "CPE101")
+
+    def test_subject_code_lookup_trims_outer_spaces(self):
+        self.connection.execute("""
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO subjects VALUES (1, 'CPE101', 'Introduction to Computing')"
+        )
+        code = workflow._normalize_subject_code("  CPE101  ")
+        found = workflow._find_catalog_subject(self.connection.cursor(), code)
+        self.assertIsNotNone(found)
+        self.assertEqual(found[2], "Introduction to Computing")
+
+    def test_unknown_subject_code_is_not_found_in_catalog(self):
+        self.connection.execute("""
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL
+            )
+        """)
+        found = workflow._find_catalog_subject(
+            self.connection.cursor(),
+            workflow._normalize_subject_code("UNKNOWN999")
+        )
+        self.assertIsNone(found)
+
     def test_all_subjects_released_and_passed_means_regular(self):
         self.add_subject(101, grade="1.75")
         self.add_subject(102, grade="3.00")
