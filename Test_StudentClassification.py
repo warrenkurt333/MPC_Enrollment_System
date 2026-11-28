@@ -50,12 +50,12 @@ class StudentClassificationTests(unittest.TestCase):
             self.connection.cursor(), 10, 20
         )
 
-    def test_no_previous_enrollment_is_transferee(self):
+    def test_no_previous_enrollment_is_irregular_pending_history_verification(self):
         self.assertEqual(
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, 99
             ),
-            ("Transferee", False),
+            ("Irregular", False),
         )
 
     def test_all_subjects_released_and_passed_means_regular(self):
