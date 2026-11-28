@@ -1201,7 +1201,7 @@ def get_student_enrollment_request_status(user_id):
 # Registrar and Program Chair can review history, including transferee subjects.
 APPROVED_PREVIOUS_GRADES = (
     "1.00", "1.25", "1.50", "1.75", "2.00", "2.25",
-    "2.50", "2.75", "3.00", "4.00", "5.00", "INC"
+    "2.50", "2.75", "3.00", "4.00", "5.00", "INC", "DROP"
 )
 
 
