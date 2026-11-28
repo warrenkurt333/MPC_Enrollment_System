@@ -628,7 +628,8 @@ def submit_student_enrollment_request(
         # Recompute classification during submission; do not trust the form.
         required_student_type, has_previous_enrolled = (
             _determine_previous_term_classification(
-                cursor, student[0], previous_period[0] if previous_period else None
+                cursor, student[0], previous_period[0] if previous_period else None,
+                student[2]
             )
         )
         if student_type != required_student_type:
