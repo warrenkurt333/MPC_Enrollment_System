@@ -412,9 +412,9 @@ def _find_student_curriculum_subject(cursor, program_code, subject_code):
 
 
 def _determine_previous_term_classification(cursor, student_record_id, period_id):
-    """Classify a returning student from the immediately preceding enrolled term."""
+    """Classify from the prior term; default to Regular when no prior data exists."""
     if not period_id:
-        return "Irregular", False
+        return "Regular", False
 
     cursor.execute("""
         SELECT enrollment_id
@@ -427,7 +427,8 @@ def _determine_previous_term_classification(cursor, student_record_id, period_id
     """, (student_record_id, period_id))
     enrollment = cursor.fetchone()
     if not enrollment:
-        return "Irregular", False
+        # New students/no prior enrollment data start as Regular by default.
+        return "Regular", False
 
     cursor.execute("""
         SELECT ss.status, g.final_grade, g.is_released
