@@ -759,7 +759,7 @@ def submit_student_enrollment_request(
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
-            """, (student_type, request_id))
+            """, (stored_student_type, request_id))
             cursor.execute(
                 "DELETE FROM enrollment_request_subjects WHERE request_id = ?",
                 (request_id,)
@@ -769,7 +769,7 @@ def submit_student_enrollment_request(
                 INSERT INTO enrollment_requests
                     (student_record_id, academic_period_id, student_type)
                 VALUES (?, ?, ?)
-            """, (student[0], current_period[0], student_type))
+            """, (student[0], current_period[0], stored_student_type))
             request_id = cursor.lastrowid
 
         cursor.executemany("""
