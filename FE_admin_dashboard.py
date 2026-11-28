@@ -62,6 +62,24 @@ customtkinter.set_default_color_theme("blue")
 
 mainDashboard = customtkinter.CTk()
 
+
+def bring_admin_window_to_front(window, parent):
+    """Keep Admin child windows above their owning dashboard/window."""
+    window.transient(parent)
+
+    def raise_window():
+        try:
+            if window.winfo_exists():
+                window.lift()
+                window.focus_force()
+        except tkinter.TclError:
+            pass
+
+    # Schedule after Tk has mapped the new window; this is more reliable
+    # than calling lift() immediately after constructing CTkToplevel.
+    window.after(100, raise_window)
+
+
 if len(sys.argv) < 2:
     raise SystemExit("Management login session is required.")
 
@@ -470,6 +488,7 @@ def show_students_page():
     def open_create_student_window():
 
         CreateWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(CreateWindow, mainDashboard)
         CreateWindow.title("Create Student Account")
         CreateWindow.geometry("520x720")
         CreateWindow.minsize(500, 650)
@@ -685,6 +704,7 @@ def show_students_page():
     def show_student_details(student):
 
         DetailsWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(DetailsWindow, mainDashboard)
 
         DetailsWindow.title("Student Details")
         DetailsWindow.geometry("450x400")
@@ -794,6 +814,7 @@ def show_students_page():
     def open_edit_student(student):
 
         EditWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(EditWindow, mainDashboard)
 
         EditWindow.title("Edit Student")
         EditWindow.geometry("450x500")
@@ -1034,6 +1055,7 @@ def open_program_chair_password_reset():
         return
 
     ResetWindow = customtkinter.CTkToplevel(mainDashboard)
+    bring_admin_window_to_front(ResetWindow, mainDashboard)
     ResetWindow.title("Reset Program Chair Password")
     ResetWindow.geometry("480x430")
     ResetWindow.configure(fg_color="#F6F3F8")
@@ -1261,6 +1283,7 @@ def show_staff_accounts_page(staff_role):
         is_edit = account is not None
         form_title = "Update" if is_edit else "Create"
         form_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(form_window, mainDashboard)
         form_window.title(f"{form_title} {staff_role} Account")
         form_window.geometry("520x650")
         form_window.minsize(500, 560)
@@ -1533,6 +1556,7 @@ def show_enrollment_requests_page():
 
         request = data["request"]
         review_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(review_window, mainDashboard)
         review_window.title(f"Review Enrollment Request #{request_id}")
         review_window.geometry("850x650")
         review_window.minsize(700, 520)
@@ -1575,6 +1599,7 @@ def show_enrollment_requests_page():
                 return
             student = documents["student"]
             curriculum_window = customtkinter.CTkToplevel(review_window)
+            bring_admin_window_to_front(curriculum_window, review_window)
             curriculum_window.title("Student Curriculum Checklist")
             curriculum_window.geometry("900x650")
             curriculum_window.transient(review_window)
@@ -1638,6 +1663,7 @@ def show_enrollment_requests_page():
                 )
                 return
             eaf_window = customtkinter.CTkToplevel(review_window)
+            bring_admin_window_to_front(eaf_window, review_window)
             eaf_window.title("Student EAF / Registration Form")
             eaf_window.geometry("460x210")
             eaf_window.transient(review_window)
