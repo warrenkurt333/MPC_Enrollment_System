@@ -966,7 +966,7 @@ def show_enrollment_page():
         font=("Arial", 14, "bold"), text_color="#3B2854"
     ).pack(anchor="w", pady=(0, 5))
     allowed_types = list(context.get(
-        "allowed_student_types", ("Regular", "Irregular", "Transferee")
+        "allowed_student_types", ("Regular", "Irregular")
     ))
     initial_type = context.get("required_student_type") or allowed_types[0]
     type_menu = customtkinter.CTkOptionMenu(
@@ -993,108 +993,114 @@ def show_enrollment_page():
         )
     else:
         previous_label = "No previous academic period is recorded."
-    if context.get("required_student_type") == "Irregular":
+    if context.get("requires_manual_subject_history"):
         previous_label += (
-            "\nYour previous Transferee enrollment is now recorded. "
-            "You are classified as Irregular for this enrollment."
+            "\nNo previous subject records were found. List every subject you "
+            "previously took so the Registrar can verify your academic history."
         )
     customtkinter.CTkLabel(
         EnrollmentFrame, text=previous_label,
-        font=("Arial", 13), text_color="#777080"
+        font=("Arial", 13), text_color="#777080",
+        wraplength=760, justify="left"
     ).pack(anchor="w", pady=(0, 10))
 
     rows_frame = customtkinter.CTkScrollableFrame(
-        EnrollmentFrame, fg_color="#FFFFFF", height=300, corner_radius=10
+        EnrollmentFrame, fg_color="#FFFFFF", height=340, corner_radius=10
     )
     rows_frame.pack(fill="both", expand=True, pady=(0, 12))
     manual_rows = []
-
-    add_subject_button = None
-
-    def render_subject_fields(*_args):
-        if type_menu.get() == "Transferee":
-            add_subject_button.pack(anchor="w", pady=(0, 10))
-        else:
-            add_subject_button.pack_forget()
-        for child in rows_frame.winfo_children():
-            child.destroy()
-        manual_rows.clear()
-        selected_type = type_menu.get()
-        if selected_type in ("Regular", "Irregular"):
-            prior = context["previous_subjects"]
-            if not prior:
-                customtkinter.CTkLabel(
-                    rows_frame,
-                    text="No previous subject records found. Please contact the Registrar for manual verification.",
-                    font=("Arial", 13), text_color="#B00020",
-                    wraplength=650
-                ).pack(anchor="w", padx=12, pady=15)
-                return
-            for subject in prior:
-                line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
-                line.pack(fill="x", padx=10, pady=7)
-                customtkinter.CTkLabel(
-                    line,
-                    text=f"{subject[1]} - {subject[2]}",
-                    font=("Arial", 13, "bold"), text_color="#3B2854",
-                    anchor="w", wraplength=360
-                ).pack(side="left", fill="x", expand=True, padx=(0, 10))
-                instructor = customtkinter.CTkEntry(
-                    line, placeholder_text="Previous instructor name",
-                    width=240, height=36
-                )
-                instructor.pack(side="right")
-                manual_rows.append({
-                    "previous_student_subject_id": subject[0],
-                    "instructor_widget": instructor
-                })
-        else:
-            customtkinter.CTkLabel(
-                rows_frame,
-                text="Enter the subjects you previously took. Instructor names are not required for transferees.",
-                font=("Arial", 13), text_color="#6B587D",
-                wraplength=650
-            ).pack(anchor="w", padx=10, pady=(10, 5))
-            add_manual_subject_row()
+    manual_mode = bool(context.get("requires_manual_subject_history"))
 
     def add_manual_subject_row():
         line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
-        line.pack(fill="x", padx=10, pady=6)
+        line.pack(fill="x", padx=10, pady=7)
         code_entry = customtkinter.CTkEntry(
-            line, placeholder_text="Subject code", width=150, height=36
+            line, placeholder_text="Subject code", width=145, height=34
         )
-        code_entry.pack(side="left", padx=(0, 8))
+        code_entry.pack(side="left", padx=(0, 7))
         title_entry = customtkinter.CTkEntry(
-            line, placeholder_text="Previous subject title", height=36
+            line, placeholder_text="Subject title", height=34
         )
-        title_entry.pack(side="left", fill="x", expand=True)
+        title_entry.pack(side="left", fill="x", expand=True, padx=(0, 7))
+        details = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
+        details.pack(fill="x", padx=10, pady=(0, 7))
+        instructor_entry = customtkinter.CTkEntry(
+            details, placeholder_text="Instructor full name", width=210, height=34
+        )
+        instructor_entry.pack(side="left", padx=(0, 7))
+        school_year_entry = customtkinter.CTkEntry(
+            details, placeholder_text="School Year (e.g. 2024-2025)",
+            width=190, height=34
+        )
+        school_year_entry.pack(side="left", padx=(0, 7))
+        semester_menu = customtkinter.CTkOptionMenu(
+            details,
+            values=["First Semester", "Second Semester", "Summer"],
+            width=155, height=34, fg_color="#3B2854",
+            button_color="#59436F"
+        )
+        semester_menu.set("First Semester")
+        semester_menu.pack(side="left")
         manual_rows.append({
             "subject_code_widget": code_entry,
-            "subject_title_widget": title_entry
+            "subject_title_widget": title_entry,
+            "instructor_widget": instructor_entry,
+            "school_year_widget": school_year_entry,
+            "semester_widget": semester_menu,
         })
 
     add_subject_button = create_styled_button(
-        EnrollmentFrame, text="Add Previous Subject", height=34,
+        EnrollmentFrame, text="ADD SUBJECT", height=34,
         fg_color="#3B2854", hover_color="#49365F",
         command=add_manual_subject_row
     )
-    type_menu.configure(command=render_subject_fields)
-    render_subject_fields()
+
+    if manual_mode:
+        customtkinter.CTkLabel(
+            rows_frame,
+            text="Required for every subject: subject code, subject title, instructor, school year, and semester.",
+            font=("Arial", 12), text_color="#6B587D",
+            wraplength=720, justify="left"
+        ).pack(anchor="w", padx=10, pady=(10, 4))
+        add_subject_button.pack(anchor="w", pady=(0, 10))
+        add_manual_subject_row()
+    else:
+        for subject in context.get("previous_subjects", []):
+            line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
+            line.pack(fill="x", padx=10, pady=7)
+            customtkinter.CTkLabel(
+                line,
+                text=f"{subject[1]} - {subject[2]}",
+                font=("Arial", 13, "bold"), text_color="#3B2854",
+                anchor="w", wraplength=360
+            ).pack(side="left", fill="x", expand=True, padx=(0, 10))
+            instructor = customtkinter.CTkEntry(
+                line, placeholder_text="Previous instructor name",
+                width=240, height=36
+            )
+            instructor.pack(side="right")
+            manual_rows.append({
+                "previous_student_subject_id": subject[0],
+                "instructor_widget": instructor
+            })
 
     def submit_request():
         selected_type = type_menu.get()
         entries = []
-        if selected_type in ("Regular", "Irregular"):
+        if manual_mode:
             for row in manual_rows:
                 entries.append({
-                    "previous_student_subject_id": row["previous_student_subject_id"],
-                    "instructor": row["instructor_widget"].get().strip()
+                    "subject_code": row["subject_code_widget"].get().strip(),
+                    "subject_title": row["subject_title_widget"].get().strip(),
+                    "instructor": row["instructor_widget"].get().strip(),
+                    "school_year": row["school_year_widget"].get().strip(),
+                    "semester": row["semester_widget"].get().strip(),
                 })
         else:
             for row in manual_rows:
                 entries.append({
-                    "subject_code": row["subject_code_widget"].get().strip(),
-                    "subject_title": row["subject_title_widget"].get().strip()
+                    "previous_student_subject_id": row["previous_student_subject_id"],
+                    "instructor": row["instructor_widget"].get().strip()
                 })
         confirmed = messagebox.askyesno(
             "Confirm Enrollment Request",
@@ -1111,7 +1117,7 @@ def show_enrollment_page():
             return
         messagebox.showinfo(
             "Request Submitted",
-            f"Enrollment request #{result['request_id']} submitted.\nStatus: Pending Verification",
+            f"Enrollment request #{result['request_id']} submitted.\\nStatus: Pending Verification",
             parent=studentDashboard
         )
         show_enrollment_page()
