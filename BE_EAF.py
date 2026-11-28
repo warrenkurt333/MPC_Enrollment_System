@@ -495,7 +495,7 @@ def release_eaf(user_id, enrollment_id):
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status IN ('Verified', 'Subjects Assigned',
+              AND status IN ('Verified', 'Subjects Assigned', 'Grades Encoded',
                              'Program Chair Verified', 'Previous Grades Encoded')
         """, (student_record_id, period_id))
         cursor.execute("""
