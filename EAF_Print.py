@@ -44,7 +44,7 @@ def open_eaf_print_preview(data):
             f"<td>{esc(code)}</td><td>{esc(title)}</td>"
             f"<td></td><td class='center'>{esc(units)}</td>"
             f"<td>{esc(instructor or 'To be announced')}</td>"
-            "<td></td><td></td>"
+            f"<td></td><td>{esc(section_name)}</td>"
             "</tr>"
         )
     subject_rows = "".join(subject_rows_list) or (
@@ -234,7 +234,7 @@ def export_eaf_pdf(data, parent=None):
             Paragraph(safe(code), styles["EAFSmall"]),
             Paragraph(safe(title), styles["EAFSmall"]), "",
             safe(units), Paragraph(safe(instructor or "To be announced"), styles["EAFSmall"]),
-            "", ""
+            "", safe(data.get("section_name") or "__________")
         ])
     if len(subject_data) == 1:
         subject_data.append(["No subject records", "", "", "", "", "", ""])
