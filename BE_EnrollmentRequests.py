@@ -862,6 +862,9 @@ def get_registrar_enrollment_requests(
 
             classification_slot = """
                 CASE
+                    WHEN er.student_classification IN
+                        ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                        THEN er.student_classification
                     WHEN LOWER(TRIM(er.student_type)) = 'irregular'
                         THEN 'Irregular'
                     WHEN LOWER(TRIM(er.student_type)) = 'transferee'
@@ -902,21 +905,20 @@ def get_registrar_enrollment_requests(
         cursor.execute("""
             SELECT er.request_id, st.student_record_id, st.student_id,
                    u.full_name, st.program, st.year_level,
-                   er.student_type, ap.school_year, ap.semester,
+                   CASE
+                       WHEN er.student_classification IN
+                           ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                           THEN er.student_classification
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
+                       ELSE st.year_level
+                   END AS student_classification,
+                   ap.school_year, ap.semester,
                    er.status, er.submitted_at, er.verification_notes
         """ + from_sql + where_sql + """
             ORDER BY er.submitted_at DESC, er.request_id DESC
             LIMIT ? OFFSET ?
         """, params + [page_size, offset])
         rows = cursor.fetchall()
-        rows = [
-            (
-                row[:6] + (normalize_year_level(row[5]) or row[5],) + row[7:]
-                if str(row[6]).strip().casefold() == "regular"
-                else row
-            )
-            for row in rows
-        ]
         connection.commit()
         return True, {
             "rows": rows,
@@ -943,7 +945,14 @@ def get_enrollment_request_details(registrar_user_id, request_id):
             return False, "Access denied."
         cursor.execute("""
             SELECT er.request_id, st.student_id, u.full_name,
-                   er.student_type, er.status, er.verification_notes,
+                   CASE
+                       WHEN er.student_classification IN
+                           ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                           THEN er.student_classification
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
+                       ELSE st.year_level
+                   END AS student_classification,
+                   er.status, er.verification_notes,
                    ap.school_year, ap.semester,
                    (
                        SELECT e.status
@@ -953,8 +962,7 @@ def get_enrollment_request_details(registrar_user_id, request_id):
                        ORDER BY e.enrollment_id DESC
                        LIMIT 1
                    ) AS enrollment_status,
-                   er.student_record_id,
-                   st.year_level
+                   er.student_record_id
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -965,9 +973,6 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         request = cursor.fetchone()
         if not request:
             return False, "Enrollment request not found."
-        if str(request[3]).strip().casefold() == "regular":
-            display_type = normalize_year_level(request[10]) or request[10]
-            request = request[:3] + (display_type,) + request[4:10]
         allowed, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[9], request_id=request_id
         )
