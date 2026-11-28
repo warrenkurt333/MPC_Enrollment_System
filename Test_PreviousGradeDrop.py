@@ -73,6 +73,45 @@ class PreviousGradeDropTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(status, "Previous Grades Encoded")
 
+    def test_encoded_drop_can_be_replaced_with_any_approved_grade(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Previous Grades Encoded' "
+            "WHERE request_id = 20"
+        )
+        self.connection.execute(
+            "UPDATE enrollment_request_subjects SET previous_grade = 'DROP' "
+            "WHERE request_subject_id = 101"
+        )
+        success, message = self.save({"101": "INC", "102": ""})
+        self.assertTrue(success, message)
+        grade = self.connection.execute(
+            "SELECT previous_grade FROM enrollment_request_subjects "
+            "WHERE request_subject_id = 101"
+        ).fetchone()[0]
+        self.assertEqual(grade, "INC")
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 20"
+        ).fetchone()[0]
+        self.assertEqual(status, "Previous Grades Encoded")
+
+    def test_encoded_non_drop_grade_cannot_be_changed(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Previous Grades Encoded' "
+            "WHERE request_id = 20"
+        )
+        self.connection.execute(
+            "UPDATE enrollment_request_subjects SET previous_grade = '2.00' "
+            "WHERE request_subject_id = 101"
+        )
+        success, message = self.save({"101": "3.00", "102": ""})
+        self.assertFalse(success)
+        self.assertIn("only subjects currently marked drop", message.lower())
+        grade = self.connection.execute(
+            "SELECT previous_grade FROM enrollment_request_subjects "
+            "WHERE request_subject_id = 101"
+        ).fetchone()[0]
+        self.assertEqual(grade, "2.00")
+
     def test_drop_is_saved_but_missing_grades_remain_pending(self):
         success, message = self.save({"101": "DROP", "102": ""})
         self.assertTrue(success, message)
