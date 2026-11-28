@@ -1173,8 +1173,12 @@ def show_enrollment_status_page():
     for widget in EnrollmentStatusFrame.winfo_children():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
+    status_content = customtkinter.CTkScrollableFrame(
+        status_content, fg_color="transparent", corner_radius=0
+    )
+    status_content.pack(fill="both", expand=True)
     customtkinter.CTkLabel(
-        EnrollmentStatusFrame, text="Enrollment Status",
+        status_content, text="Enrollment Status",
         font=("Arial", 26, "bold"), text_color="#3B2854"
     ).pack(anchor="w", pady=(10, 18))
 
@@ -1196,7 +1200,7 @@ def show_enrollment_status_page():
             f"Review Notes: {status[5] or 'None'}"
         )
     status_card = customtkinter.CTkFrame(
-        EnrollmentStatusFrame, fg_color="#FFFFFF",
+        status_content, fg_color="#FFFFFF",
         corner_radius=12, border_width=1, border_color="#E7BD35"
     )
     status_card.pack(fill="x", pady=8)
@@ -1213,13 +1217,13 @@ def show_enrollment_status_page():
     approval_ok, approval_data = get_student_subject_approval(user_id)
     if not approval_ok:
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame, text=str(approval_data),
+            status_content, text=str(approval_data),
             font=("Arial", 13), text_color="#B00020",
             wraplength=850
         ).pack(anchor="w", pady=(12, 5))
     elif approval_data:
         approval_card = customtkinter.CTkFrame(
-            EnrollmentStatusFrame, fg_color="#FFFFFF",
+            status_content, fg_color="#FFFFFF",
             corner_radius=12, border_width=1, border_color="#E7BD35"
         )
         approval_card.pack(fill="x", pady=(14, 8))
@@ -1325,19 +1329,19 @@ def show_enrollment_status_page():
             ).pack(anchor="w", padx=16, pady=(4, 14))
 
     customtkinter.CTkLabel(
-        EnrollmentStatusFrame, text="Previous Subjects and Grades",
+        status_content, text="Previous Subjects and Grades",
         font=("Arial", 18, "bold"), text_color="#3B2854"
     ).pack(anchor="w", pady=(18, 8))
     history_rows = get_student_enrollment_history_grades(user_id)
     if not history_rows:
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame,
+            status_content,
             text="No previous-subject grade records are available yet.",
             font=("Arial", 13), text_color="#777080"
         ).pack(anchor="w", pady=5)
     else:
         history_frame = customtkinter.CTkScrollableFrame(
-            EnrollmentStatusFrame, fg_color="#FFFFFF", height=230,
+            status_content, fg_color="#FFFFFF", height=230,
             corner_radius=10
         )
         history_frame.pack(fill="both", expand=True, pady=(0, 12))
@@ -1369,7 +1373,7 @@ def show_enrollment_status_page():
     eaf_ok, eaf_data = get_student_released_eaf(user_id)
     if not eaf_ok:
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame, text=str(eaf_data),
+            status_content, text=str(eaf_data),
             font=("Arial", 13), text_color="#B00020",
             wraplength=850
         ).pack(anchor="w", pady=5)
@@ -1380,7 +1384,7 @@ def show_enrollment_status_page():
     ):
         released_enrollment = eaf_data["enrollment"]
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame, text="Current Registration Form / EAF",
+            status_content, text="Current Registration Form / EAF",
             font=("Arial", 18, "bold"), text_color="#3B2854"
         ).pack(anchor="w", pady=(18, 8))
         eaf_summary = (
@@ -1390,21 +1394,21 @@ def show_enrollment_status_page():
             f"Total Subjects: {len(eaf_data['subjects'])}  |  Fee Items: {len(eaf_data['fee_items'])}"
         )
         customtkinter.CTkLabel(
-            EnrollmentStatusFrame, text=eaf_summary,
+            status_content, text=eaf_summary,
             font=("Arial", 14), text_color="#3B2854",
             justify="left", anchor="w"
         ).pack(anchor="w", pady=8)
         create_styled_button(
-            EnrollmentStatusFrame, text="OPEN / PRINT CURRENT EAF",
+            status_content, text="OPEN / PRINT CURRENT EAF",
             height=42, fg_color="#E7BD35", hover_color="#D4A91E",
             text_color="#111111",
             command=lambda: open_eaf_print_preview(eaf_data)
         ).pack(anchor="w", pady=8)
         create_styled_button(
-            EnrollmentStatusFrame, text="SAVE CURRENT EAF AS PDF",
+            status_content, text="SAVE CURRENT EAF AS PDF",
             height=38, fg_color="#3B2854", hover_color="#49365F",
             text_color="#FFFFFF",
-            command=lambda: export_eaf_pdf(eaf_data, EnrollmentStatusFrame)
+            command=lambda: export_eaf_pdf(eaf_data, status_content)
         ).pack(anchor="w", pady=(0, 8))
 
 def show_released_eaf_page():
