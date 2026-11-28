@@ -1729,7 +1729,7 @@ def open_subject_selection_window():
 
     recommendation_description = ctk.CTkLabel(
         recommendation_panel,
-        text="Based on current year level, selected semester, released passing grades, and prerequisites.",
+        text="Based on current year level, selected semester, passing grades (including unreleased previous grades), and prerequisites.",
         font=("Arial", 11),
         text_color="#6B587D",
         wraplength=850,
@@ -1969,7 +1969,7 @@ def open_subject_selection_window():
             ]
 
             if is_completed:
-                reason = "COMPLETED - released passing grade"
+                reason = "COMPLETED - passing grade on record (release not required)"
             elif subject["curriculum_subject_id"] in recommended_subject_ids:
                 reason = "RECOMMENDED"
             else:
