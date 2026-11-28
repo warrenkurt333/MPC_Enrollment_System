@@ -111,6 +111,8 @@ def create_program_section(chair_user_id, academic_period_id, year_level, sectio
         return False, "Enter a valid positive section number (e.g. 1)."
     section_name = f"{year_prefix}-{int(section_number)}"
 
+    from BE_StudentSubjectApproval import _ensure_subject_approval_tables
+
     connection = connect_db()
     cursor = connection.cursor()
     try:
