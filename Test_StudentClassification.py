@@ -58,6 +58,12 @@ class StudentClassificationTests(unittest.TestCase):
             ),
             ("1st Year", False),
         )
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                self.connection.cursor(), 10, 99, "4th Year"
+            ),
+            ("1st Year", False),
+        )
 
     def test_no_previous_period_defaults_to_first_year(self):
         self.assertEqual(
