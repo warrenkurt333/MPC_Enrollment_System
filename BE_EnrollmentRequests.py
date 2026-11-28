@@ -887,6 +887,14 @@ def get_registrar_enrollment_requests(
             LIMIT ? OFFSET ?
         """, params + [page_size, offset])
         rows = cursor.fetchall()
+        rows = [
+            (
+                row[:6] + (normalize_year_level(row[5]) or row[5],) + row[7:]
+                if str(row[6]).strip().casefold() == "regular"
+                else row
+            )
+            for row in rows
+        ]
         connection.commit()
         return True, {
             "rows": rows,
@@ -923,7 +931,8 @@ def get_enrollment_request_details(registrar_user_id, request_id):
                        ORDER BY e.enrollment_id DESC
                        LIMIT 1
                    ) AS enrollment_status,
-                   er.student_record_id
+                   er.student_record_id,
+                   st.year_level
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = st.user_id
@@ -934,6 +943,9 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         request = cursor.fetchone()
         if not request:
             return False, "Enrollment request not found."
+        if str(request[3]).strip().casefold() == "regular":
+            display_type = normalize_year_level(request[10]) or request[10]
+            request = request[:3] + (display_type,) + request[4:10]
         allowed, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[9], request_id=request_id
         )
