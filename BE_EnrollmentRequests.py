@@ -902,7 +902,8 @@ def get_enrollment_request_details(registrar_user_id, request_id):
             SELECT ers.request_subject_id, ers.previous_student_subject_id,
                    ers.subject_code, ers.subject_title,
                    ers.student_reported_instructor,
-                   COALESCE(previous_ss.instructor_name, '')
+                   COALESCE(previous_ss.instructor_name, ''),
+                   ers.previous_school_year, ers.previous_semester
             FROM enrollment_request_subjects ers
             LEFT JOIN student_subjects previous_ss
                 ON previous_ss.student_subject_id =
