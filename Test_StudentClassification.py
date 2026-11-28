@@ -1,0 +1,91 @@
+"""Regression tests for automatic student classification from prior-term grades."""
+import sqlite3
+import unittest
+
+import BE_EnrollmentRequests as workflow
+
+
+class StudentClassificationTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.executescript("""
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL
+            );
+            INSERT INTO enrollments VALUES (1, 10, 20, 'Enrolled');
+        """)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def add_subject(self, subject_id, status="Enrolled", grade="2.00", released=1):
+        self.connection.execute(
+            "INSERT INTO student_subjects VALUES (?, 10, 20, ?)",
+            (subject_id, status),
+        )
+        if grade is not None:
+            self.connection.execute(
+                "INSERT INTO grades (student_subject_id, final_grade, is_released) "
+                "VALUES (?, ?, ?)",
+                (subject_id, grade, released),
+            )
+
+    def classify(self):
+        return workflow._determine_previous_term_classification(
+            self.connection.cursor(), 10, 20
+        )
+
+    def test_no_previous_enrollment_is_transferee(self):
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                self.connection.cursor(), 10, 99
+            ),
+            ("Transferee", False),
+        )
+
+    def test_all_subjects_released_and_passed_means_regular(self):
+        self.add_subject(101, grade="1.75")
+        self.add_subject(102, grade="3.00")
+        self.assertEqual(self.classify(), ("Regular", True))
+
+    def test_failed_or_inc_grade_means_irregular(self):
+        self.add_subject(101, grade="2.00")
+        self.add_subject(102, grade="5.00")
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+    def test_missing_or_unreleased_grade_means_irregular(self):
+        self.add_subject(101, grade="2.00")
+        self.add_subject(102, grade=None)
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+        self.connection.execute("DELETE FROM student_subjects")
+        self.connection.execute("DELETE FROM grades")
+        self.add_subject(103, grade="2.00", released=0)
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+    def test_dropped_subject_or_empty_load_means_irregular(self):
+        self.add_subject(101, status="DROP", grade=None)
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+        self.connection.execute("DELETE FROM student_subjects")
+        self.connection.execute("DELETE FROM grades")
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+
+if __name__ == "__main__":
+    unittest.main()
