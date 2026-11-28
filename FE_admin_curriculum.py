@@ -1,4 +1,5 @@
 import customtkinter
+import tkinter
 from tkinter import messagebox
 
 from UI_Styles import create_styled_button
@@ -13,7 +14,7 @@ def bring_admin_window_to_front(window, parent):
             if window.winfo_exists():
                 window.lift()
                 window.focus_force()
-        except customtkinter.TclError:
+        except tkinter.TclError:
             pass
 
     window.after(100, raise_window)
