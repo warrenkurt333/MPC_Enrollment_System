@@ -218,7 +218,7 @@ def open_student_list_window():
 
     classification_filter = ctk.CTkOptionMenu(
         controls,
-        values=["All Classifications", "Regular", "Irregular", "Transferee", "Not Submitted"],
+        values=["All Classifications", "Regular", "Irregular", "Not Submitted"],
         height=36,
         fg_color="#6B587D",
         button_color="#806D91",
@@ -2063,7 +2063,7 @@ def open_bulk_subject_assignment_window():
     ).pack(anchor="w", padx=22, pady=(18, 4))
     ctk.CTkLabel(
         window,
-        text="Assign one subject set to verified Regular students in the same year level. Irregular and Transferee students remain on individual assignment.",
+        text="Assign one subject set to verified Regular students in the same year level. Irregular students remain on individual assignment.",
         font=("Arial", 12),
         text_color="#6B587D",
         wraplength=1050,
