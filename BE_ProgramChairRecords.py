@@ -342,6 +342,21 @@ def update_enrollment_record(
         """, (student_record_id, period_id))
         existing_rows = cursor.fetchall()
         existing_ids = {row[1] for row in existing_rows}
+        if not existing_ids:
+            return False, (
+                "Assign at least one subject through Subject Assignment before editing this enrollment record."
+            )
+
+        cursor.execute("""
+            SELECT 1
+            FROM student_section_assignments
+            WHERE student_record_id = ? AND academic_period_id = ?
+            LIMIT 1
+        """, (student_record_id, period_id))
+        if cursor.fetchone() is None:
+            return False, (
+                "Assign the student to a section through Section Assignment before editing this enrollment record."
+            )
 
         # Preserve grade history: any subject with a grade record is immutable here.
         cursor.execute("""
