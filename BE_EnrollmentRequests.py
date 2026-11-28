@@ -366,6 +366,52 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year
         connection.close()
 
 
+def _is_released_passing_grade(value):
+    """Return True only for a released numeric grade from 1.00 to 3.00."""
+    try:
+        from decimal import Decimal, InvalidOperation
+        grade = Decimal(str(value).strip())
+        return grade.is_finite() and Decimal("1.00") <= grade <= Decimal("3.00")
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+
+
+def _determine_previous_term_classification(cursor, student_record_id, period_id):
+    """Classify a returning student from the immediately preceding enrolled term."""
+    if not period_id:
+        return "Transferee", False
+
+    cursor.execute("""
+        SELECT enrollment_id
+        FROM enrollments
+        WHERE student_record_id = ?
+          AND academic_period_id = ?
+          AND status = 'Enrolled'
+        ORDER BY enrollment_id DESC
+        LIMIT 1
+    """, (student_record_id, period_id))
+    enrollment = cursor.fetchone()
+    if not enrollment:
+        return "Transferee", False
+
+    cursor.execute("""
+        SELECT ss.status, g.final_grade, g.is_released
+        FROM student_subjects ss
+        LEFT JOIN grades g
+            ON g.student_subject_id = ss.student_subject_id
+        WHERE ss.student_record_id = ?
+          AND ss.academic_period_id = ?
+    """, (student_record_id, period_id))
+    subjects = cursor.fetchall()
+    completed_all = bool(subjects) and all(
+        str(status or "").strip().upper() != "DROP"
+        and bool(is_released)
+        and _is_released_passing_grade(grade)
+        for status, grade, is_released in subjects
+    )
+    return ("Regular" if completed_all else "Irregular"), True
+
+
 def get_student_enrollment_context(user_id):
     """Return current period, previous period, and student's prior subjects."""
     connection = connect_db()
@@ -423,19 +469,12 @@ def get_student_enrollment_context(user_id):
                     """, (student[0], previous_period[0]))
                     previous_subjects = cursor.fetchall()
 
-        if (
-            has_previous_enrolled
-            and previous_enrollment_type == "Transferee"
-            and previous_subjects
-        ):
-            required_student_type = "Irregular"
-            allowed_student_types = ("Irregular",)
-        elif not has_previous_enrolled:
-            required_student_type = "Transferee"
-            allowed_student_types = ("Transferee",)
-        else:
-            required_student_type = None
-            allowed_student_types = ("Regular", "Irregular")
+        required_student_type, has_previous_enrolled = (
+            _determine_previous_term_classification(
+                cursor, student[0], previous_period[0] if previous_period else None
+            )
+        )
+        allowed_student_types = (required_student_type,)
 
         cursor.execute("""
             SELECT request_id, student_type, status, submitted_at,
@@ -546,52 +585,16 @@ def submit_student_enrollment_request(
         if student_year not in permitted_years:
             return False, "Enrollment is not open for your current year level."
 
-        # Classification is enforced by the backend, not just the form.
-        has_previous_enrolled = False
-        previous_enrollment_type = None
-        if previous_period:
-            cursor.execute("""
-                SELECT e.enrollment_id, er.student_type,
-                       COUNT(ss.student_subject_id)
-                FROM enrollments e
-                LEFT JOIN enrollment_requests er
-                    ON er.student_record_id = e.student_record_id
-                   AND er.academic_period_id = e.academic_period_id
-                LEFT JOIN student_subjects ss
-                    ON ss.student_record_id = e.student_record_id
-                   AND ss.academic_period_id = e.academic_period_id
-                WHERE e.student_record_id = ?
-                  AND e.academic_period_id = ?
-                  AND e.status = 'Enrolled'
-                GROUP BY e.enrollment_id, er.student_type
-                ORDER BY e.enrollment_id DESC
-                LIMIT 1
-            """, (student[0], previous_period[0]))
-            prior_enrollment = cursor.fetchone()
-            if prior_enrollment:
-                has_previous_enrolled = True
-                previous_enrollment_type = prior_enrollment[1]
-                if (
-                    previous_enrollment_type == "Transferee"
-                    and prior_enrollment[2]
-                ):
-                    required_student_type = "Irregular"
-                else:
-                    required_student_type = None
-            else:
-                required_student_type = "Transferee"
-        else:
-            required_student_type = "Transferee"
-
-        if required_student_type and student_type != required_student_type:
+        # Recompute classification during submission; do not trust the form.
+        required_student_type, has_previous_enrolled = (
+            _determine_previous_term_classification(
+                cursor, student[0], previous_period[0] if previous_period else None
+            )
+        )
+        if student_type != required_student_type:
             return False, (
                 f"Your classification for this enrollment is "
                 f"{required_student_type}. Please follow the displayed classification."
-            )
-        if not required_student_type and student_type == "Transferee":
-            return False, (
-                "Transferee classification is only for students without "
-                "an enrolled record in the previous academic period."
             )
 
         prepared = []
