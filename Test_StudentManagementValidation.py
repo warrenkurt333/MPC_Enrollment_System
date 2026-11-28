@@ -65,6 +65,9 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_legacy_transferee_year_level_is_displayed_as_irregular(self):
         self.connection.execute(
+            "ALTER TABLE students ADD COLUMN student_id TEXT"
+        )
+        self.connection.execute(
             "UPDATE students SET year_level = 'Transferee' WHERE user_id = 2"
         )
         self.connection.commit()
