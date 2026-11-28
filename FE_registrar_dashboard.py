@@ -141,7 +141,11 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
             row.pack(fill="x", padx=5, pady=5)
             ctk.CTkLabel(
                 row,
-                text=f"{code} — {title}\nPrevious instructor: {instructor or 'Not provided'}",
+                text=(
+                    f"{code} — {title}\n"
+                    f"Term: {school_year or 'Not provided'} / {semester or 'Not provided'}\n"
+                    f"Previous instructor: {instructor or 'Not provided'}"
+                ),
                 font=("Arial", 13), text_color=DARK,
                 anchor="w", justify="left"
             ).pack(side="left", fill="x", expand=True, padx=10, pady=10)
