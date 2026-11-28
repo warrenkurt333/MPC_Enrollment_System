@@ -2,6 +2,22 @@ import customtkinter
 from tkinter import messagebox
 
 from UI_Styles import create_styled_button
+
+
+def bring_admin_window_to_front(window, parent):
+    """Raise Admin curriculum dialogs after Tk maps their windows."""
+    window.transient(parent)
+
+    def raise_window():
+        try:
+            if window.winfo_exists():
+                window.lift()
+                window.focus_force()
+        except customtkinter.TclError:
+            pass
+
+    window.after(100, raise_window)
+
 from BE_Curriculum import normalize_curriculum_year_level
 from BE_AdminCurriculum import (
     YEAR_LEVELS,
@@ -74,6 +90,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
     def open_program_form(existing=None):
         editing = existing is not None
         window = customtkinter.CTkToplevel(parent)
+        bring_admin_window_to_front(window, parent.winfo_toplevel())
         window.title("Edit Program" if editing else "Add Program")
         window.geometry("440x300")
         window.transient(parent.winfo_toplevel())
@@ -256,6 +273,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
     def open_subject_form(existing=None):
         editing = existing is not None
         form_window = customtkinter.CTkToplevel(parent)
+        bring_admin_window_to_front(form_window, parent.winfo_toplevel())
         form_window.title("Edit Curriculum Subject" if editing else "Add Curriculum Subject")
         form_window.geometry("560x720")
         form_window.minsize(520, 650)
