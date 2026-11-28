@@ -577,9 +577,6 @@ def submit_student_enrollment_request(
     entries = subject_entries
     if any(not isinstance(item, dict) for item in entries):
         return False, "Each previous-subject entry must be a valid form entry."
-    if student_type == "Transferee" and not entries:
-        return False, "Add at least one previous subject before submitting."
-
     connection = connect_db()
     cursor = connection.cursor()
     try:
