@@ -1180,10 +1180,14 @@ def get_program_students_for_selection(program_code, academic_period_id):
             FROM students s
             JOIN users u ON s.user_id = u.user_id
             JOIN enrollment_requests er
-                ON er.student_record_id = s.student_record_id
-               AND er.academic_period_id = ?
-               AND er.status = 'Program Chair Verified'
-            WHERE u.role = 'Student'
+                ON er.request_id = (
+                    SELECT MAX(er2.request_id)
+                    FROM enrollment_requests er2
+                    WHERE er2.student_record_id = s.student_record_id
+                      AND er2.academic_period_id = ?
+                )
+            WHERE LOWER(TRIM(u.role)) = 'student'
+              AND LOWER(TRIM(er.status)) = 'program chair verified'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
