@@ -550,21 +550,59 @@ def open_section_management_window():
             messagebox.showerror("Section Management", result, parent=window)
 
     def create_section():
-        period_id = period_labels[selected_period_label.get()]
-        success, message = create_program_section(
-            user_id, period_id, year_menu.get(), section_number_entry.get()
-        )
-        if success:
-            messagebox.showinfo("Section Management", message, parent=window)
-            section_number_entry.delete(0, "end")
-            refresh_sections()
-        else:
-            messagebox.showerror("Section Management", message, parent=window)
+        try:
+            period_label = selected_period_label.get()
+            period_id = period_labels.get(period_label)
+            if period_id is None:
+                messagebox.showerror(
+                    "Section Management",
+                    "Please select a valid academic period.",
+                    parent=window
+                )
+                return
 
-    create_styled_button(
-        create_frame, text="CREATE SECTION", height=36,
-        command=create_section
-    ).grid(row=1, column=3, padx=12, pady=(0, 14), sticky="ew")
+            selected_year = year_menu.get()
+            entered_number = section_number_entry.get().strip()
+            if not entered_number:
+                messagebox.showwarning(
+                    "Section Management",
+                    "Enter a section number first (e.g. 1).",
+                    parent=window
+                )
+                section_number_entry.focus_set()
+                return
+
+            success, message = create_program_section(
+                user_id, period_id, selected_year, entered_number
+            )
+            if success:
+                messagebox.showinfo("Section Management", message, parent=window)
+                section_number_entry.delete(0, "end")
+                refresh_sections()
+            else:
+                messagebox.showerror("Section Management", str(message), parent=window)
+        except Exception as error:
+            print("CREATE SECTION ERROR:", repr(error))
+            messagebox.showerror(
+                "Section Management",
+                f"Unable to create section: {error}",
+                parent=window
+            )
+
+    create_button = ctk.CTkButton(
+        create_frame,
+        text="CREATE SECTION",
+        height=36,
+        command=create_section,
+        fg_color="#352447",
+        hover_color="#59436F",
+        text_color="#FFFFFF",
+        font=("Arial", 12, "bold"),
+        corner_radius=8
+    )
+    create_button.grid(
+        row=1, column=3, padx=12, pady=(0, 14), sticky="ew"
+    )
     create_frame.grid_columnconfigure(3, weight=1)
 
     period_menu.configure(command=lambda _value: refresh_sections())
