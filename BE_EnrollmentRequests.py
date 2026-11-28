@@ -35,6 +35,7 @@ def _ensure_request_tables(cursor):
             academic_period_id INTEGER NOT NULL,
             student_type TEXT NOT NULL
                 CHECK (student_type IN ('Regular', 'Irregular')),
+            student_classification TEXT,
             status TEXT NOT NULL DEFAULT 'Pending Verification',
             submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
             verified_by INTEGER,
@@ -71,6 +72,15 @@ def _ensure_request_tables(cursor):
                 ON DELETE SET NULL
         )
     """)
+    # Store the student's displayed classification separately from the
+    # legacy Regular/Irregular workflow flag used by older records.
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    request_columns = {row[1] for row in cursor.fetchall()}
+    if "student_classification" not in request_columns:
+        cursor.execute(
+            "ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT"
+        )
+
     # Add grade fields safely to databases created before this workflow update.
     cursor.execute("PRAGMA table_info(enrollment_request_subjects)")
     existing_columns = {row[1] for row in cursor.fetchall()}
@@ -102,6 +112,7 @@ def _ensure_request_tables(cursor):
             request_id INTEGER NOT NULL,
             revision_number INTEGER NOT NULL,
             student_type TEXT NOT NULL,
+            student_classification TEXT,
             status TEXT NOT NULL,
             submitted_at TEXT,
             verified_by INTEGER,
@@ -134,6 +145,14 @@ def _ensure_request_tables(cursor):
                 ) ON DELETE CASCADE
         )
     """)
+
+    cursor.execute("PRAGMA table_info(enrollment_request_revision_history)")
+    revision_columns = {row[1] for row in cursor.fetchall()}
+    if "student_classification" not in revision_columns:
+        cursor.execute(
+            "ALTER TABLE enrollment_request_revision_history "
+            "ADD COLUMN student_classification TEXT"
+        )
 
     cursor.execute("PRAGMA table_info(enrollment_request_revision_subjects)")
     revision_columns = {row[1] for row in cursor.fetchall()}
@@ -549,8 +568,8 @@ def get_student_enrollment_context(user_id):
 def _archive_enrollment_request_revision(cursor, request_id):
     """Snapshot the current request and its subjects before a resubmission."""
     cursor.execute("""
-        SELECT student_type, status, submitted_at, verified_by,
-               verified_at, verification_notes
+        SELECT student_type, student_classification, status, submitted_at,
+               verified_by, verified_at, verification_notes
         FROM enrollment_requests
         WHERE request_id = ?
     """, (request_id,))
@@ -566,9 +585,9 @@ def _archive_enrollment_request_revision(cursor, request_id):
     revision_number = cursor.fetchone()[0]
     cursor.execute("""
         INSERT INTO enrollment_request_revision_history
-            (request_id, revision_number, student_type, status,
-             submitted_at, verified_by, verified_at, verification_notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (request_id, revision_number, student_type, student_classification,
+             status, submitted_at, verified_by, verified_at, verification_notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (request_id, revision_number, *request))
     history_id = cursor.lastrowid
 
@@ -755,12 +774,13 @@ def submit_student_enrollment_request(
             _archive_enrollment_request_revision(cursor, request_id)
             cursor.execute("""
                 UPDATE enrollment_requests
-                SET student_type = ?, status = 'Pending Verification',
+                SET student_type = ?, student_classification = ?,
+                    status = 'Pending Verification',
                     submitted_at = CURRENT_TIMESTAMP,
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
-            """, (stored_student_type, request_id))
+            """, (stored_student_type, student_type, request_id))
             cursor.execute(
                 "DELETE FROM enrollment_request_subjects WHERE request_id = ?",
                 (request_id,)
@@ -768,9 +788,10 @@ def submit_student_enrollment_request(
         else:
             cursor.execute("""
                 INSERT INTO enrollment_requests
-                    (student_record_id, academic_period_id, student_type)
-                VALUES (?, ?, ?)
-            """, (student[0], current_period[0], stored_student_type))
+                    (student_record_id, academic_period_id, student_type,
+                     student_classification)
+                VALUES (?, ?, ?, ?)
+            """, (student[0], current_period[0], stored_student_type, student_type))
             request_id = cursor.lastrowid
 
         cursor.executemany("""
