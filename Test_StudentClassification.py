@@ -93,7 +93,7 @@ class StudentClassificationTests(unittest.TestCase):
                 subject_title TEXT NOT NULL
             );
             INSERT INTO programs VALUES (1, 'BSCpE');
-            INSERT INTO subjects VALUES (1, 'MATH1', 'College Mathematics 1');
+            INSERT INTO subjects VALUES (1, 'MATH 1', 'Calculus 1');
             INSERT INTO subjects VALUES (2, 'CPE101', 'Introduction to Computing');
             INSERT INTO curriculum_subjects VALUES (1, 1, 1);
         """)
@@ -106,17 +106,26 @@ class StudentClassificationTests(unittest.TestCase):
             workflow._normalize_subject_code("math1")
         )
         self.assertIsNotNone(found)
-        self.assertEqual(found[1], "MATH1")
-        self.assertEqual(found[2], "College Mathematics 1")
+        self.assertEqual(found[1], "MATH 1")
+        self.assertEqual(found[2], "Calculus 1")
 
     def test_curriculum_subject_lookup_trims_outer_spaces(self):
         self.create_curriculum_catalog()
-        code = workflow._normalize_subject_code("  MATH1  ")
+        code = workflow._normalize_subject_code("  MATH 1  ")
         found = workflow._find_student_curriculum_subject(
             self.connection.cursor(), "BSCpE", code
         )
         self.assertIsNotNone(found)
-        self.assertEqual(found[1], "MATH1")
+        self.assertEqual(found[1], "MATH 1")
+
+    def test_curriculum_subject_lookup_ignores_internal_spaces(self):
+        self.create_curriculum_catalog()
+        code = workflow._normalize_subject_code("MATH1")
+        found = workflow._find_student_curriculum_subject(
+            self.connection.cursor(), "BSCpE", code
+        )
+        self.assertIsNotNone(found)
+        self.assertEqual(found[1], "MATH 1")
 
     def test_subject_outside_students_curriculum_is_not_valid(self):
         self.create_curriculum_catalog()
