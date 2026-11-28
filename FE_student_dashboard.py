@@ -797,7 +797,6 @@ def open_printable_curriculum_window():
                     subject[7] if subject[7] else "",
                     ""
                 ]
-
                 for column, value in enumerate(values):
                     customtkinter.CTkLabel(
                         master=table_frame,
@@ -1011,6 +1010,18 @@ def show_enrollment_page():
     manual_rows = []
     manual_mode = bool(context.get("requires_manual_subject_history"))
 
+    def delete_manual_subject_row(row_data):
+        if len(manual_rows) <= 1:
+            messagebox.showinfo(
+                "Subject Entry",
+                "At least one subject row is required.",
+                parent=studentDashboard
+            )
+            return
+        row_data["line_widget"].destroy()
+        row_data["details_widget"].destroy()
+        manual_rows.remove(row_data)
+
     def add_manual_subject_row():
         line = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
         line.pack(fill="x", padx=10, pady=7)
@@ -1041,13 +1052,23 @@ def show_enrollment_page():
         )
         semester_menu.set("First Semester")
         semester_menu.pack(side="left")
-        manual_rows.append({
+        row_data = {
+            "line_widget": line,
+            "details_widget": details,
             "subject_code_widget": code_entry,
             "subject_title_widget": title_entry,
             "instructor_widget": instructor_entry,
             "school_year_widget": school_year_entry,
             "semester_widget": semester_menu,
-        })
+        }
+        manual_rows.append(row_data)
+        delete_button = create_styled_button(
+            line, text="DELETE", height=32,
+            fg_color="#8B3030", hover_color="#702424",
+            text_color="#FFFFFF",
+            command=lambda target=row_data: delete_manual_subject_row(target)
+        )
+        delete_button.pack(side="right", padx=(7, 0))
 
     add_subject_button = create_styled_button(
         EnrollmentFrame, text="ADD SUBJECT", height=34,
