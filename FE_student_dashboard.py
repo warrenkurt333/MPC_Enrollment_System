@@ -965,7 +965,7 @@ def show_enrollment_page():
         font=("Arial", 14, "bold"), text_color="#3B2854"
     ).pack(anchor="w", pady=(0, 5))
     allowed_types = list(context.get(
-        "allowed_student_types", ("Regular", "Irregular")
+        "allowed_student_types", ("1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular")
     ))
     initial_type = context.get("required_student_type") or allowed_types[0]
     type_menu = customtkinter.CTkOptionMenu(
@@ -980,8 +980,9 @@ def show_enrollment_page():
         customtkinter.CTkLabel(
             EnrollmentFrame,
             text=(
-                "Classification is automatically set based on your "
-                "previous enrolled academic period."
+                "Classification is automatic: new students start as 1st Year; "
+                "students with all previous grades passed follow their saved "
+                "year level; incomplete or failed records are Irregular."
             ),
             font=("Arial", 12), text_color="#777080"
         ).pack(anchor="w", pady=(0, 8))
