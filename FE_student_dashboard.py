@@ -1029,10 +1029,6 @@ def show_enrollment_page():
             line, placeholder_text="Subject code", width=145, height=34
         )
         code_entry.pack(side="left", padx=(0, 7))
-        title_entry = customtkinter.CTkEntry(
-            line, placeholder_text="Subject title", height=34
-        )
-        title_entry.pack(side="left", fill="x", expand=True, padx=(0, 7))
         details = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
         details.pack(fill="x", padx=10, pady=(0, 7))
         instructor_entry = customtkinter.CTkEntry(
@@ -1056,7 +1052,6 @@ def show_enrollment_page():
             "line_widget": line,
             "details_widget": details,
             "subject_code_widget": code_entry,
-            "subject_title_widget": title_entry,
             "instructor_widget": instructor_entry,
             "school_year_widget": school_year_entry,
             "semester_widget": semester_menu,
@@ -1079,7 +1074,7 @@ def show_enrollment_page():
     if manual_mode:
         customtkinter.CTkLabel(
             rows_frame,
-            text="Required for every subject: subject code, subject title, instructor, school year, and semester.",
+            text="Required for every subject: subject code, instructor, school year, and semester.",
             font=("Arial", 12), text_color="#6B587D",
             wraplength=720, justify="left"
         ).pack(anchor="w", padx=10, pady=(10, 4))
@@ -1112,7 +1107,6 @@ def show_enrollment_page():
             for row in manual_rows:
                 entries.append({
                     "subject_code": row["subject_code_widget"].get().strip(),
-                    "subject_title": row["subject_title_widget"].get().strip(),
                     "instructor": row["instructor_widget"].get().strip(),
                     "school_year": row["school_year_widget"].get().strip(),
                     "semester": row["semester_widget"].get().strip(),
