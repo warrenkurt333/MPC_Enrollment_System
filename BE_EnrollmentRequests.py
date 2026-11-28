@@ -396,13 +396,17 @@ def _normalize_subject_code(value):
     return str(value or "").strip().upper()
 
 
-def _find_catalog_subject(cursor, subject_code):
-    """Find a subject by code, ignoring case and outer whitespace."""
-    cursor.execute(
-        "SELECT subject_id, subject_code, subject_title FROM subjects "
-        "WHERE UPPER(TRIM(subject_code)) = ? LIMIT 1",
-        (subject_code,)
-    )
+def _find_student_curriculum_subject(cursor, program_code, subject_code):
+    """Find a subject in the student's own curriculum, like the checklist."""
+    cursor.execute("""
+        SELECT s.subject_id, s.subject_code, s.subject_title
+        FROM programs p
+        JOIN curriculum_subjects cs ON cs.program_id = p.program_id
+        JOIN subjects s ON s.subject_id = cs.subject_id
+        WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
+          AND UPPER(TRIM(s.subject_code)) = ?
+        LIMIT 1
+    """, (program_code, subject_code))
     return cursor.fetchone()
 
 
@@ -696,11 +700,11 @@ def submit_student_enrollment_request(
                 if semester not in ("First Semester", "Second Semester", "Summer"):
                     return False, "Select a valid semester for every previous subject."
 
-                catalog_subject = _find_catalog_subject(cursor, code)
+                catalog_subject = _find_student_curriculum_subject(cursor, student[1], code)
                 if not catalog_subject:
                     return False, (
                         f"Invalid subject code: {code}. Please check the subject "
-                        "code against the official subject catalog before submitting."
+                        "code against your program's Curriculum Checklist before submitting."
                     )
                 official_code = catalog_subject[1]
                 official_title = catalog_subject[2]
