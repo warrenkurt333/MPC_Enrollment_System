@@ -71,6 +71,9 @@ def normalize_student_slot(student_type, year_level):
         return "Irregular"
     if classification == "transferee":
         return "Transferee"
+    direct_year_slot = normalize_year_level(student_type)
+    if direct_year_slot:
+        return direct_year_slot
     if classification == "regular":
         return normalize_year_level(year_level)
     return None
@@ -110,6 +113,16 @@ def get_registrar_assignment(cursor, user_id):
     return cursor.fetchone()
 
 
+def _ensure_student_classification_column(cursor):
+    """Add the optional displayed-classification field to legacy request tables."""
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    columns = {row[1] for row in cursor.fetchall()}
+    if columns and "student_classification" not in columns:
+        cursor.execute(
+            "ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT"
+        )
+
+
 def get_student_routing_details(cursor, student_record_id,
                                 request_id=None, academic_period_id=None):
     """Return student program/year and the relevant submitted classification."""
@@ -123,9 +136,19 @@ def get_student_routing_details(cursor, student_record_id,
         return None
 
     student_type = None
+    _ensure_student_classification_column(cursor)
+    has_classification_column = False
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    has_classification_column = any(
+        row[1] == "student_classification" for row in cursor.fetchall()
+    )
+    selected_classification = (
+        "COALESCE(student_classification, student_type)"
+        if has_classification_column else "student_type"
+    )
     if request_id is not None:
-        cursor.execute("""
-            SELECT student_type
+        cursor.execute(f"""
+            SELECT {selected_classification}
             FROM enrollment_requests
             WHERE request_id = ? AND student_record_id = ?
         """, (request_id, student_record_id))
@@ -133,8 +156,8 @@ def get_student_routing_details(cursor, student_record_id,
         if request:
             student_type = request[0]
     elif academic_period_id is not None:
-        cursor.execute("""
-            SELECT student_type
+        cursor.execute(f"""
+            SELECT {selected_classification}
             FROM enrollment_requests
             WHERE student_record_id = ? AND academic_period_id = ?
             ORDER BY request_id DESC
@@ -208,8 +231,11 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
     )
     has_requests = cursor.fetchone() is not None
     if has_requests:
+        _ensure_student_classification_column(cursor)
         cursor.execute("""
-            SELECT er.request_id, er.student_type, er.status,
+            SELECT er.request_id,
+                   COALESCE(er.student_classification, er.student_type) AS classification,
+                   er.status,
                    st.program, st.year_level
             FROM enrollment_requests er
             JOIN students st ON st.student_record_id = er.student_record_id
