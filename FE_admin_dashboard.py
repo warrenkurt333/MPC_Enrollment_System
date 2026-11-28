@@ -551,7 +551,7 @@ def show_students_page():
         add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"],
+            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
             width=410, height=40
         )
         YearLevelMenu.pack(pady=(0, 3))
@@ -897,8 +897,7 @@ def show_students_page():
                 "2nd Year",
                 "3rd Year",
                 "4th Year",
-                "Irregular",
-                "Transferee"
+                "Irregular"
             ],
             width=300
         )
@@ -914,7 +913,7 @@ def show_students_page():
             "4th year": "4th Year",
             "fourth year": "4th Year",
             "irregular": "Irregular",
-            "transferee": "Transferee"
+            "transferee": "Irregular"
         }
         EditYearLevel.set(year_aliases.get(stored_year, "1st Year"))   
 
