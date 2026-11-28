@@ -661,26 +661,34 @@ def submit_student_enrollment_request(
                 return False, "Add at least one subject you previously took."
             for item in entries:
                 code_value = item.get("subject_code", "")
-                title_value = item.get("subject_title", "")
                 instructor_value = item.get("instructor", "")
                 school_year_value = item.get("school_year", "")
                 semester_value = item.get("semester", "")
                 if not all(isinstance(value, str) for value in (
-                    code_value, title_value, instructor_value,
-                    school_year_value, semester_value
+                    code_value, instructor_value, school_year_value,
+                    semester_value
                 )):
                     return False, "All previous-subject details must be valid text."
-                code, title = code_value.strip(), title_value.strip()
+                code = code_value.strip()
                 instructor = instructor_value.strip()
                 school_year = school_year_value.strip()
                 semester = semester_value.strip()
-                if not code or not title or not instructor or not school_year or not semester:
+                if not code or not instructor or not school_year or not semester:
                     return False, (
-                        "Complete the subject code, subject title, instructor, "
-                        "school year, and semester for every subject."
+                        "Complete the subject code, instructor, school year, "
+                        "and semester for every subject."
                     )
                 if semester not in ("First Semester", "Second Semester", "Summer"):
                     return False, "Select a valid semester for every previous subject."
+
+                # Use the official title when the code exists in the catalog.
+                # Keep the submitted code as a fallback for external subjects.
+                cursor.execute(
+                    "SELECT subject_title FROM subjects WHERE subject_code = ? LIMIT 1",
+                    (code,)
+                )
+                catalog_subject = cursor.fetchone()
+                title = catalog_subject[0] if catalog_subject else code
                 prepared.append((
                     None, code, title, instructor, school_year, semester
                 ))
