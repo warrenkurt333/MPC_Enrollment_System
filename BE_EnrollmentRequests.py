@@ -391,6 +391,21 @@ def _is_released_passing_grade(value):
         return False
 
 
+def _normalize_subject_code(value):
+    """Normalize a student-entered subject code for catalog matching."""
+    return str(value or "").strip().upper()
+
+
+def _find_catalog_subject(cursor, subject_code):
+    """Find a subject by code, ignoring case and outer whitespace."""
+    cursor.execute(
+        "SELECT subject_id, subject_code, subject_title FROM subjects "
+        "WHERE UPPER(TRIM(subject_code)) = ? LIMIT 1",
+        (subject_code,)
+    )
+    return cursor.fetchone()
+
+
 def _determine_previous_term_classification(cursor, student_record_id, period_id):
     """Classify a returning student from the immediately preceding enrolled term."""
     if not period_id:
@@ -669,7 +684,7 @@ def submit_student_enrollment_request(
                     semester_value
                 )):
                     return False, "All previous-subject details must be valid text."
-                code = code_value.strip().upper()
+                code = _normalize_subject_code(code_value)
                 instructor = instructor_value.strip()
                 school_year = school_year_value.strip()
                 semester = semester_value.strip()
@@ -681,17 +696,17 @@ def submit_student_enrollment_request(
                 if semester not in ("First Semester", "Second Semester", "Summer"):
                     return False, "Select a valid semester for every previous subject."
 
-                # Use the official title when the code exists in the catalog.
-                # Keep the submitted code as a fallback for external subjects.
-                cursor.execute(
-                    "SELECT subject_title FROM subjects "
-                    "WHERE UPPER(TRIM(subject_code)) = ? LIMIT 1",
-                    (code,)
-                )
-                catalog_subject = cursor.fetchone()
-                title = catalog_subject[0] if catalog_subject else code
+                catalog_subject = _find_catalog_subject(cursor, code)
+                if not catalog_subject:
+                    return False, (
+                        f"Invalid subject code: {code}. Please check the subject "
+                        "code against the official subject catalog before submitting."
+                    )
+                official_code = catalog_subject[1]
+                official_title = catalog_subject[2]
                 prepared.append((
-                    None, code, title, instructor, school_year, semester
+                    None, official_code, official_title, instructor,
+                    school_year, semester
                 ))
 
         cursor.execute("""
