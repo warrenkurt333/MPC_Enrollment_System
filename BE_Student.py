@@ -16,7 +16,6 @@ ALLOWED_YEAR_LEVELS = {
     "3RD YEAR": "3rd Year",
     "4TH YEAR": "4th Year",
     "IRREGULAR": "Irregular",
-    "TRANSFEREE": "Transferee",
 }
 
 
@@ -55,7 +54,7 @@ def get_all_students():
                 users.full_name,
                 users.email,
                 students.program,
-                students.year_level
+                CASE WHEN UPPER(TRIM(students.year_level)) = 'TRANSFEREE' THEN 'Irregular' ELSE students.year_level END
             FROM students
             INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
@@ -84,7 +83,7 @@ def search_students(keyword):
                 users.full_name,
                 users.email,
                 students.program,
-                students.year_level
+                CASE WHEN UPPER(TRIM(students.year_level)) = 'TRANSFEREE' THEN 'Irregular' ELSE students.year_level END
             FROM students
             INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
