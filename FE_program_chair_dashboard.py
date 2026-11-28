@@ -1503,18 +1503,56 @@ def open_enrollment_verification_window():
     refresh_list()
 
 
+def get_program_verified_periods(program_code):
+    """Return periods that have a latest Program Chair-verified request for this program."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT DISTINCT
+                ap.academic_period_id,
+                ap.school_year,
+                ap.semester
+            FROM academic_periods ap
+            JOIN enrollment_requests er
+                ON er.academic_period_id = ap.academic_period_id
+            JOIN students s
+                ON s.student_record_id = er.student_record_id
+            JOIN users u
+                ON u.user_id = s.user_id
+            WHERE LOWER(TRIM(u.role)) = 'student'
+              AND LOWER(TRIM(er.status)) = 'program chair verified'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+              AND er.request_id = (
+                  SELECT MAX(er2.request_id)
+                  FROM enrollment_requests er2
+                  WHERE er2.student_record_id = er.student_record_id
+                    AND er2.academic_period_id = er.academic_period_id
+              )
+            ORDER BY
+                CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
+                ap.academic_period_id DESC
+        """, (program_code,))
+        return cursor.fetchall()
+    finally:
+        connection.close()
+
+
 def open_subject_selection_window():
     from BE_ProgramChair import (
         get_curriculum_with_prerequisites,
         save_student_enrollment
     )
 
-    periods = get_academic_periods()[:1]
+    # Do not assume the largest period ID is the current period. IDs may
+    # have been created out of chronological order; use verified requests.
+    periods = get_program_verified_periods(program_code)
 
     if not periods:
-        messagebox.showerror(
+        messagebox.showinfo(
             "Subject Selection",
-            "No academic period is available. Please set up an academic period first.",
+            "No students with Program Chair-verified academic histories are ready for subject assignment.",
             parent=app
         )
         return
