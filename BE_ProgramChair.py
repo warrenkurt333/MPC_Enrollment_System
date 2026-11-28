@@ -423,6 +423,7 @@ def get_program_enrollment_records(user_id):
             LEFT JOIN subjects sub
                 ON cs.subject_id = sub.subject_id
             WHERE pc.user_id = ?
+              AND LOWER(TRIM(COALESCE(e.status, ''))) <> 'enrolled'
             GROUP BY
                 e.enrollment_id,
                 st.student_id,
