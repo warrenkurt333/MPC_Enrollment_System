@@ -392,8 +392,8 @@ def _is_released_passing_grade(value):
 
 
 def _normalize_subject_code(value):
-    """Normalize a student-entered subject code for catalog matching."""
-    return str(value or "").strip().upper()
+    """Normalize a subject code, ignoring letter case and internal whitespace."""
+    return "".join(str(value or "").split()).upper()
 
 
 def _find_student_curriculum_subject(cursor, program_code, subject_code):
@@ -403,8 +403,9 @@ def _find_student_curriculum_subject(cursor, program_code, subject_code):
         FROM programs p
         JOIN curriculum_subjects cs ON cs.program_id = p.program_id
         JOIN subjects s ON s.subject_id = cs.subject_id
-        WHERE UPPER(TRIM(p.program_code)) = UPPER(TRIM(?))
-          AND UPPER(TRIM(s.subject_code)) = ?
+        WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
+                  = UPPER(REPLACE(TRIM(?), ' ', ''))
+          AND UPPER(REPLACE(REPLACE(TRIM(s.subject_code), ' ', ''), char(9), '')) = ?
         LIMIT 1
     """, (program_code, subject_code))
     return cursor.fetchone()
