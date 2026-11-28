@@ -1713,6 +1713,8 @@ def show_enrollment_requests_page():
         for subject in data["subjects"]:
             claimed = subject[4] or "Not provided"
             recorded = subject[5] or "No instructor record"
+            school_year = subject[6] or "Not provided"
+            semester = subject[7] or "Not provided"
             card = customtkinter.CTkFrame(
                 subject_frame, fg_color="#FFFFFF", corner_radius=8
             )
@@ -1723,14 +1725,19 @@ def show_enrollment_requests_page():
                 font=("Arial", 14, "bold"), text_color="#352447",
                 anchor="w"
             ).pack(anchor="w", padx=12, pady=(9, 4))
-            if request[3] == "Transferee":
-                verification_text = "Manual subject verification required; no previous instructor is stored in this system."
-            else:
+            verification_text = (
+                f"Student-reported term: {school_year} / {semester}\n"
+                f"Student-reported instructor: {claimed}"
+            )
+            if subject[1] is not None:
                 match = claimed.strip().casefold() == recorded.strip().casefold()
-                verification_text = (
-                    f"Student-reported instructor: {claimed}\n"
-                    f"Recorded previous instructor: {recorded}\n"
-                    f"Name comparison: {'MATCH' if match else 'PLEASE VERIFY'}"
+                verification_text += (
+                    f"\nRecorded previous instructor: {recorded}"
+                    f"\nName comparison: {'MATCH' if match else 'PLEASE VERIFY'}"
+                )
+            else:
+                verification_text += (
+                    "\nManual academic-history verification is required."
                 )
             customtkinter.CTkLabel(
                 card, text=verification_text, font=("Arial", 12),
