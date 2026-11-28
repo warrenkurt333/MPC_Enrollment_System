@@ -1332,8 +1332,13 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[1] != "Pending Grades":
-            return False, "Only requests in Pending Grades can be updated."
+        if not request or request[1] not in (
+            "Pending Grades", "Previous Grades Encoded"
+        ):
+            return False, (
+                "Only requests in Pending Grades or Previous Grades Encoded "
+                "can be updated."
+            )
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[0], request_id=request_id
         )
@@ -1363,28 +1368,60 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             return False, "Enter at least one grade before saving."
         if any(grade not in APPROVED_PREVIOUS_GRADES for grade in supplied.values()):
             return False, "One or more grades are invalid."
+
+        current_grades = {
+            str(row[0]): str(row[1] or "").strip().upper()
+            for row in subjects
+        }
+        if request[1] == "Previous Grades Encoded":
+            # After encoding is complete, only DROP entries remain editable.
+            invalid_changes = [
+                subject_id for subject_id, grade in supplied.items()
+                if current_grades.get(subject_id) != grade
+                and current_grades.get(subject_id) != "DROP"
+            ]
+            if invalid_changes:
+                return False, (
+                    "Only subjects currently marked DROP can be changed after "
+                    "previous grades have been encoded."
+                )
+
+        changed_count = 0
         for subject_id, grade in supplied.items():
+            if current_grades.get(subject_id) == grade:
+                continue
             cursor.execute("""
                 UPDATE enrollment_request_subjects
                 SET previous_grade = ?, grade_encoded_by = ?,
                     grade_encoded_at = CURRENT_TIMESTAMP
                 WHERE request_subject_id = ? AND request_id = ?
             """, (grade, registrar_user_id, int(subject_id), request_id))
+            changed_count += cursor.rowcount
+
         cursor.execute("""
             SELECT COUNT(*) FROM enrollment_request_subjects
             WHERE request_id = ? AND (previous_grade IS NULL OR TRIM(previous_grade) = '')
         """, (request_id,))
         pending_count = cursor.fetchone()[0]
-        next_status = "Pending Grades" if pending_count else "Previous Grades Encoded"
+        next_status = (
+            "Previous Grades Encoded"
+            if request[1] == "Previous Grades Encoded" or not pending_count
+            else "Pending Grades"
+        )
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = ?
             WHERE request_id = ?
         """, (next_status, request_id))
         connection.commit()
+        if request[1] == "Previous Grades Encoded":
+            return True, (
+                f"{changed_count} DROP subject(s) updated. The request remains "
+                "in Previous Grades Encoded for its existing Program Chair workflow."
+            )
         if pending_count:
             return True, (
-                f"{len(supplied)} grade(s) saved. {pending_count} subject(s) "
+                f"{changed_count} grade(s) saved. {pending_count} subject(s) "
                 "remain in Pending Grades; the request stays in the Registrar queue."
             )
         return True, f"All {len(subjects)} previous-subject grade(s) saved as UNRELEASED. Request advanced for Program Chair verification."
