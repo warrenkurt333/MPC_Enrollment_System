@@ -349,3 +349,97 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         return False, f"Database error: {error}"
     finally:
         connection.close()
+
+
+
+def update_program_section(chair_user_id, section_id, section_number):
+    """Rename a section within its existing year level and academic period."""
+    section_number = str(section_number or "").strip()
+    if not section_number.isdigit() or int(section_number) < 1:
+        return False, "Enter a valid positive section number (e.g. 1)."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+
+        cursor.execute("""
+            SELECT academic_period_id, year_level
+            FROM program_sections
+            WHERE section_id = ? AND program_id = ?
+        """, (section_id, program_id))
+        section = cursor.fetchone()
+        if not section:
+            return False, "Section not found in your assigned program."
+
+        year_prefixes = {
+            "first year": "1", "1st year": "1",
+            "second year": "2", "2nd year": "2",
+            "third year": "3", "3rd year": "3",
+            "fourth year": "4", "4th year": "4",
+        }
+        prefix = year_prefixes.get(str(section[1]).strip().casefold())
+        if not prefix:
+            return False, "This section has an unsupported year level."
+        new_name = f"{prefix}-{int(section_number)}"
+
+        cursor.execute("""
+            UPDATE program_sections
+            SET section_name = ?
+            WHERE section_id = ? AND program_id = ?
+        """, (new_name, section_id, program_id))
+        connection.commit()
+        return True, f"Section renamed to {new_name}."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "A section with this name already exists for that year level and academic period."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def delete_program_section(chair_user_id, section_id):
+    """Delete only an empty section; assigned student records are never cascaded."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_section_tables(cursor)
+        assignment = _chair_program(cursor, chair_user_id)
+        if not assignment:
+            return False, "No program is assigned to this Program Chair."
+        program_id, _ = assignment
+
+        cursor.execute("""
+            SELECT section_name
+            FROM program_sections
+            WHERE section_id = ? AND program_id = ?
+        """, (section_id, program_id))
+        section = cursor.fetchone()
+        if not section:
+            return False, "Section not found in your assigned program."
+
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM student_section_assignments
+            WHERE section_id = ?
+        """, (section_id,))
+        if int(cursor.fetchone()[0] or 0) > 0:
+            return False, "This section has assigned students. Remove or reassign students before deleting it."
+
+        cursor.execute("""
+            DELETE FROM program_sections
+            WHERE section_id = ? AND program_id = ?
+        """, (section_id, program_id))
+        connection.commit()
+        return True, f"Section {section[0]} deleted successfully."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
