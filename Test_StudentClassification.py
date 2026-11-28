@@ -73,6 +73,32 @@ class StudentClassificationTests(unittest.TestCase):
             ("1st Year", False),
         )
 
+    def test_latest_enrolled_term_uses_school_year_not_period_id(self):
+        self.connection.executescript("""
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                school_year TEXT NOT NULL,
+                semester TEXT NOT NULL
+            );
+            INSERT INTO academic_periods VALUES
+                (6, '2020-2021', 'First Semester'),
+                (1, '2026-2027', 'First Semester'),
+                (4, '2026-2027', 'Second Semester'),
+                (5, '2027-2028', 'First Semester');
+        """)
+        self.connection.execute(
+            "INSERT INTO enrollments VALUES (2, 10, 6, 'Enrolled')"
+        )
+        self.connection.execute(
+            "INSERT INTO enrollments VALUES (3, 10, 1, 'Enrolled')"
+        )
+        found = workflow._get_latest_student_enrolled_period(
+            self.connection.cursor(),
+            10,
+            (4, "2026-2027", "Second Semester"),
+        )
+        self.assertEqual(found, (1, "2026-2027", "First Semester"))
+
     def test_transferee_is_rejected_as_a_new_classification(self):
         success, message = workflow.submit_student_enrollment_request(
             10, "Transferee", []
