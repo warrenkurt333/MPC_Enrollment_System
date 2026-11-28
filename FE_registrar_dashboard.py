@@ -227,40 +227,6 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 command=lambda item=request: load_request(item)
             ).pack(fill="x", padx=5, pady=5)
 
-        recent_ok, recent_rows = get_registrar_recent_released_eafs(
-            registrar_user_id, 10
-        )
-        if not recent_ok:
-            ctk.CTkLabel(
-                recent_list, text=str(recent_rows),
-                text_color="#A33A3A", wraplength=260
-            ).pack(padx=10, pady=10)
-        elif not recent_rows:
-            ctk.CTkLabel(
-                recent_list, text="No released EAFs yet.",
-                text_color=MUTED, wraplength=250, justify="left"
-            ).pack(padx=10, pady=12)
-        else:
-            for row in recent_rows:
-                released_at = row[9] or "Release date unavailable"
-                ctk.CTkButton(
-                    recent_list,
-                    text=(
-                        f"{row[2]}  |  {row[1]}\\n"
-                        f"{row[3]} | Year {row[4]} | {row[5]} - {row[6]}\\n"
-                        f"Released: {released_at}\\n"
-                        "VIEW / PRINT EAF  →"
-                    ),
-                    font=("Arial", 11, "bold"),
-                    text_color=WHITE,
-                    fg_color="#67547A",
-                    hover_color="#59436F",
-                    anchor="w",
-                    height=82,
-                    corner_radius=8,
-                    command=lambda eid=row[0]: load_eaf(eid)
-                ).pack(fill="x", padx=5, pady=5)
-
     refresh_queue()
 
 
