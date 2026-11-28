@@ -1174,7 +1174,7 @@ def show_enrollment_status_page():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
     status_content = customtkinter.CTkScrollableFrame(
-        status_content, fg_color="transparent", corner_radius=0
+        EnrollmentStatusFrame, fg_color="transparent", corner_radius=0
     )
     status_content.pack(fill="both", expand=True)
     customtkinter.CTkLabel(
