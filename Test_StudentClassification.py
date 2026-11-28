@@ -46,9 +46,9 @@ class StudentClassificationTests(unittest.TestCase):
                 (subject_id, grade, released),
             )
 
-    def classify(self):
+    def classify(self, year_level="1st Year"):
         return workflow._determine_previous_term_classification(
-            self.connection.cursor(), 10, 20
+            self.connection.cursor(), 10, 20, year_level
         )
 
     def test_no_previous_enrollment_defaults_to_first_year_pending_history_verification(self):
