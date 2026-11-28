@@ -63,6 +63,15 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 11)
 
+    def test_legacy_transferee_year_level_is_displayed_as_irregular(self):
+        self.connection.execute(
+            "UPDATE students SET year_level = 'Transferee' WHERE user_id = 2"
+        )
+        self.connection.commit()
+        rows = get_all_students()
+        self.assertEqual(rows[0][0], 2)
+        self.assertEqual(rows[0][5], "Irregular")
+
     def test_student_search_returns_all_matching_records(self):
         self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
         for user_id in range(4, 31):
@@ -88,7 +97,7 @@ class StudentEditValidationTests(unittest.TestCase):
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
             1, "  Updated Student  ", "UPDATED@example.com",
-            "CPE", "transferee"
+            "CPE", "Irregular"
         )
         self.assertTrue(success, message)
         row = self.connection.execute("""
