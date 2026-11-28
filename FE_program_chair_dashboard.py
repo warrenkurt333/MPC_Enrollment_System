@@ -843,7 +843,6 @@ def open_enrollment_records_window():
         editor.minsize(760, 560)
         editor.configure(fg_color="#F6F3F8")
         editor.transient(records_window)
-        editor.grab_set()
         bring_window_to_front(editor)
 
         ctk.CTkLabel(
@@ -938,7 +937,7 @@ def open_enrollment_records_window():
             checkbox = ctk.CTkCheckBox(
                 subject_scroll, text=label, font=("Arial", 11),
                 text_color="#352447", fg_color="#352447",
-                hover_color="#59436F", wraplength=790
+                hover_color="#59436F"
             )
             if subject_id in current_ids:
                 checkbox.select()
@@ -1012,6 +1011,7 @@ def open_enrollment_records_window():
             command=save_enrollment_changes
         )
         save_button.pack(side="right")
+        editor.grab_set()
 
     def render_records(_value=None):
         for widget in records_frame.winfo_children():
