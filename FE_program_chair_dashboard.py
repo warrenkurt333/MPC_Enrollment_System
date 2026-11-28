@@ -832,7 +832,20 @@ def open_enrollment_records_window():
 
         subject_checks = []
         current_ids = set(data["current_subject_ids"])
-        for subject in data["subjects"]:
+        available_subjects = data.get("subjects") or []
+        if not available_subjects:
+            ctk.CTkLabel(
+                subject_scroll,
+                text=(
+                    "No curriculum subjects were returned for this program. "
+                    "Please check the program curriculum setup."
+                ),
+                font=("Arial", 12),
+                text_color="#A33A3A",
+                wraplength=760,
+                justify="left"
+            ).pack(anchor="w", padx=12, pady=16)
+        for subject in available_subjects:
             subject_id = subject["curriculum_subject_id"]
             prerequisite = subject.get("prerequisite") or "None"
             corequisite = subject.get("corequisite") or "None"
@@ -930,6 +943,10 @@ def open_enrollment_records_window():
         filtered_records = []
 
         for record in records:
+            # Completed enrollments are handled by the downstream workflow;
+            # keep this workspace focused on records still being prepared.
+            if str(record[5] or "").strip().casefold() == "enrolled":
+                continue
             searchable = " ".join(
                 str(value if value is not None else "")
                 for value in record
@@ -1083,6 +1100,15 @@ def open_enrollment_records_window():
                 if approval_ok and isinstance(approval_info, dict)
                 else "Unavailable"
             )
+            has_subjects = bool(
+                str(subjects or "").strip()
+                and str(subjects).strip().casefold() != "no subjects recorded"
+            )
+            has_section = bool(
+                str(section_name or "").strip()
+                and str(section_name).strip().casefold() != "not assigned"
+            )
+            record_complete = has_subjects and has_section
             if str(status).strip().casefold() == "for assessment":
                 send_button = create_styled_button(
                     action_row,
@@ -1096,15 +1122,35 @@ def open_enrollment_records_window():
                         )
                     ),
                     height=30,
-                    state="normal" if approval_state == "Not Sent" else "disabled",
+                    state=(
+                        "normal"
+                        if approval_state == "Not Sent" and record_complete
+                        else "disabled"
+                    ),
                     command=lambda eid=enrollment_id: send_for_student_approval(eid)
                 )
                 send_button.pack(side="right", padx=(8, 0))
             create_styled_button(
                 action_row, text="EDIT", height=30,
-                state="normal" if approval_state == "Not Sent" else "disabled",
+                state=(
+                    "normal"
+                    if approval_state == "Not Sent" and record_complete
+                    else "disabled"
+                ),
                 command=lambda eid=enrollment_id: open_enrollment_editor(eid)
             ).pack(side="right")
+            if not record_complete:
+                missing = []
+                if not has_subjects:
+                    missing.append("subjects")
+                if not has_section:
+                    missing.append("section")
+                ctk.CTkLabel(
+                    action_row,
+                    text="Complete " + " and ".join(missing) + " before editing or sending.",
+                    font=("Arial", 10),
+                    text_color="#A33A3A"
+                ).pack(side="left", padx=(0, 8))
 
 
     def send_for_student_approval(enrollment_id):
