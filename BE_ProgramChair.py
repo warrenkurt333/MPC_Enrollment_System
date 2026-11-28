@@ -6,6 +6,7 @@ from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
 from BE_Curriculum import get_full_curriculum
 from BE_Grades import check_subject_prerequisites
+from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
 def add_program_chair(full_name, email, password, program_code):
 
@@ -377,6 +378,9 @@ def get_program_enrollment_records(user_id):
     cursor = connection.cursor()
 
     try:
+        # Ensure approval tracking exists before excluding sent records from
+        # the active Enrollment Records list. The enrollment itself is retained.
+        _ensure_subject_approval_tables(cursor)
         cursor.execute("""
             SELECT
                 e.enrollment_id,
@@ -424,6 +428,11 @@ def get_program_enrollment_records(user_id):
                 ON cs.subject_id = sub.subject_id
             WHERE pc.user_id = ?
               AND LOWER(TRIM(COALESCE(e.status, ''))) <> 'enrolled'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM enrollment_subject_approvals esa
+                  WHERE esa.enrollment_id = e.enrollment_id
+              )
             GROUP BY
                 e.enrollment_id,
                 st.student_id,
