@@ -376,7 +376,9 @@ def open_section_management_window():
         get_program_sections,
         get_section_students,
         get_section_eligible_students,
-        assign_student_to_section
+        assign_student_to_section,
+        update_program_section,
+        delete_program_section
     )
 
     ok, setup = get_section_setup_options(user_id)
@@ -503,9 +505,49 @@ def open_section_management_window():
                 open_section_students_window(sid, title)
 
             create_styled_button(
+                action_row, text="DELETE", height=32,
+                fg_color="#A33A3A", hover_color="#842D2D",
+                command=lambda sid=section_id, name=section_name: delete_section(sid, name)
+            ).pack(side="right", padx=(6, 0))
+            create_styled_button(
+                action_row, text="EDIT", height=32,
+                command=lambda sid=section_id, name=section_name: edit_section(sid, name)
+            ).pack(side="right", padx=(6, 0))
+            create_styled_button(
                 action_row, text="MANAGE STUDENTS", height=32,
                 command=manage_section
             ).pack(side="right")
+
+    def edit_section(section_id, current_name):
+        dialog = ctk.CTkInputDialog(
+            title="Edit Section",
+            text=f"Enter the new section number for {current_name}:"
+        )
+        section_number = dialog.get_input()
+        if section_number is None:
+            return
+        ok, result = update_program_section(
+            user_id, section_id, section_number
+        )
+        if ok:
+            messagebox.showinfo("Section Management", result, parent=window)
+            refresh_sections()
+        else:
+            messagebox.showerror("Section Management", result, parent=window)
+
+    def delete_section(section_id, section_name):
+        if not messagebox.askyesno(
+            "Delete Section",
+            f"Delete empty section {section_name}? Sections with assigned students cannot be deleted.",
+            parent=window
+        ):
+            return
+        ok, result = delete_program_section(user_id, section_id)
+        if ok:
+            messagebox.showinfo("Section Management", result, parent=window)
+            refresh_sections()
+        else:
+            messagebox.showerror("Section Management", result, parent=window)
 
     def create_section():
         period_id = period_labels[selected_period_label.get()]
@@ -1821,12 +1863,26 @@ def open_subject_selection_window():
     )
     subject_heading.pack(anchor="w", padx=5, pady=(2, 7))
 
+    subject_filter_row = ctk.CTkFrame(
+        all_subjects_panel, fg_color="transparent"
+    )
+    subject_filter_row.pack(fill="x", padx=5, pady=(0, 7))
     all_subject_search = ctk.CTkEntry(
-        all_subjects_panel,
+        subject_filter_row,
         placeholder_text="Search subject code or title...",
         height=34
     )
-    all_subject_search.pack(fill="x", padx=5, pady=(0, 7))
+    all_subject_search.pack(side="left", fill="x", expand=True, padx=(0, 8))
+    subject_sort_menu = ctk.CTkOptionMenu(
+        subject_filter_row,
+        values=[
+            "Curriculum Order", "Subject Code A-Z", "Subject Code Z-A",
+            "Title A-Z", "Year Level"
+        ],
+        height=34, width=175, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F"
+    )
+    subject_sort_menu.pack(side="right")
 
     subject_frame = ctk.CTkScrollableFrame(
         all_subjects_panel,
@@ -1881,15 +1937,47 @@ def open_subject_selection_window():
         for subject, checkbox in subject_checkboxes:
             checkbox.pack_forget()
 
+        visible_subjects = []
         for subject, checkbox in subject_checkboxes:
             searchable_text = (
                 f"{subject.get('subject_code', '')} "
-                f"{subject.get('subject_title', '')}"
+                f"{subject.get('subject_title', '')} "
+                f"{subject.get('year_level', '')} "
+                f"{subject.get('semester', '')}"
             ).casefold()
             if not query or query in searchable_text:
-                checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
+                visible_subjects.append((subject, checkbox))
+
+        sort_choice = subject_sort_menu.get()
+        if sort_choice == "Subject Code A-Z":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_code", "")).casefold()
+            )
+        elif sort_choice == "Subject Code Z-A":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_code", "")).casefold(),
+                reverse=True
+            )
+        elif sort_choice == "Title A-Z":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_title", "")).casefold()
+            )
+        elif sort_choice == "Year Level":
+            visible_subjects.sort(
+                key=lambda item: (
+                    normalize_curriculum_year_level(
+                        item[0].get("year_level", "")
+                    ).casefold(),
+                    str(item[0].get("semester", "")).casefold(),
+                    str(item[0].get("subject_code", "")).casefold()
+                )
+            )
+
+        for _subject, checkbox in visible_subjects:
+            checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
 
     all_subject_search.bind("<KeyRelease>", filter_all_subjects)
+    subject_sort_menu.configure(command=lambda _value: filter_all_subjects())
 
     def update_selected_units():
         total_units = sum(
