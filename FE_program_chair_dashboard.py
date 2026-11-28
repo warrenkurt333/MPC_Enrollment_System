@@ -1445,9 +1445,11 @@ def open_enrollment_verification_window():
                         font=("Arial", 13), text_color="#777777", wraplength=700
                     ).pack(anchor="w", padx=12, pady=16)
                 for subject in subjects:
-                    subject_id, code, title, instructor, grade, encoded_at = subject
+                    (subject_id, code, title, instructor, grade, encoded_at,
+                     school_year, semester) = subject
                     text = (
                         f"{code} - {title}\n"
+                        f"Term: {school_year or 'Not provided'} / {semester or 'Not provided'}\n"
                         f"Previous instructor: {instructor or 'Not provided'}\n"
                         f"Previous grade: {grade or 'Not yet encoded'}"
                         + ("  •  UNRELEASED" if grade else "")
