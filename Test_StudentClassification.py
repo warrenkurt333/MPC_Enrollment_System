@@ -55,7 +55,7 @@ class StudentClassificationTests(unittest.TestCase):
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, 99
             ),
-            ("Regular", False),
+            ("1st Year", False),
         )
 
     def test_no_previous_period_defaults_to_regular(self):
@@ -63,7 +63,7 @@ class StudentClassificationTests(unittest.TestCase):
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, None
             ),
-            ("Regular", False),
+            ("1st Year", False),
         )
 
     def test_transferee_is_rejected_as_a_new_classification(self):
@@ -71,7 +71,7 @@ class StudentClassificationTests(unittest.TestCase):
             10, "Transferee", []
         )
         self.assertFalse(success)
-        self.assertIn("Regular or Irregular", message)
+        self.assertIn("1st Year", message)
 
     def test_request_subjects_store_reported_academic_term(self):
         workflow._ensure_request_tables(self.connection.cursor())
@@ -151,10 +151,22 @@ class StudentClassificationTests(unittest.TestCase):
         )
         self.assertIsNone(found)
 
-    def test_all_subjects_released_and_passed_means_regular(self):
+    def test_all_subjects_released_and_passed_uses_saved_profile_year_level(self):
         self.add_subject(101, grade="1.75")
         self.add_subject(102, grade="3.00")
-        self.assertEqual(self.classify(), ("Regular", True))
+        self.assertEqual(self.classify(), ("1st Year", True))
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                self.connection.cursor(), 10, 20, "2nd Year"
+            ),
+            ("2nd Year", True),
+        )
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                self.connection.cursor(), 10, 20, "4th Year"
+            ),
+            ("4th Year", True),
+        )
 
     def test_failed_or_inc_grade_means_irregular(self):
         self.add_subject(101, grade="2.00")
