@@ -3,6 +3,7 @@ import sqlite3
 import unittest
 
 import BE_EnrollmentRequests as workflow
+from BE_RegistrarAssignments import normalize_student_slot
 
 
 class StudentClassificationTests(unittest.TestCase):
@@ -50,7 +51,7 @@ class StudentClassificationTests(unittest.TestCase):
             self.connection.cursor(), 10, 20
         )
 
-    def test_no_previous_enrollment_defaults_to_regular_pending_history_verification(self):
+    def test_no_previous_enrollment_defaults_to_first_year_pending_history_verification(self):
         self.assertEqual(
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, 99
@@ -58,7 +59,7 @@ class StudentClassificationTests(unittest.TestCase):
             ("1st Year", False),
         )
 
-    def test_no_previous_period_defaults_to_regular(self):
+    def test_no_previous_period_defaults_to_first_year(self):
         self.assertEqual(
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, None
@@ -83,6 +84,18 @@ class StudentClassificationTests(unittest.TestCase):
         }
         self.assertIn("previous_school_year", columns)
         self.assertIn("previous_semester", columns)
+        request_columns = {
+            row[1] for row in self.connection.execute(
+                "PRAGMA table_info(enrollment_requests)"
+            )
+        }
+        revision_columns = {
+            row[1] for row in self.connection.execute(
+                "PRAGMA table_info(enrollment_request_revision_history)"
+            )
+        }
+        self.assertIn("student_classification", request_columns)
+        self.assertIn("student_classification", revision_columns)
 
     def create_curriculum_catalog(self):
         self.connection.executescript("""
@@ -150,6 +163,19 @@ class StudentClassificationTests(unittest.TestCase):
             self.connection.cursor(), "BSCpE", "UNKNOWN999"
         )
         self.assertIsNone(found)
+
+    def test_registrar_routing_accepts_each_year_level_classification(self):
+        for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year"):
+            self.assertEqual(
+                normalize_student_slot(year_level, "1st Year"), year_level
+            )
+        self.assertEqual(
+            normalize_student_slot("Irregular", "2nd Year"), "Irregular"
+        )
+        # Legacy requests still route through the student's saved year level.
+        self.assertEqual(
+            normalize_student_slot("Regular", "3rd Year"), "3rd Year"
+        )
 
     def test_all_subjects_released_and_passed_uses_saved_profile_year_level(self):
         self.add_subject(101, grade="1.75")
