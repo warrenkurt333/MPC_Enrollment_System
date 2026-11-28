@@ -173,6 +173,59 @@ def _ensure_request_tables(cursor):
     """)
 
 
+def _get_latest_student_enrolled_period(cursor, student_record_id, current_period):
+    """Find the student's most recent enrolled term before the active term.
+
+    Academic-period IDs are not chronological in legacy databases, so compare
+    school-year start and semester order instead of relying on the ID value.
+    """
+    if not current_period:
+        return None
+    current_year = str(current_period[1] or "")[:4]
+    current_semester = str(current_period[2] or "").strip().lower()
+    cursor.execute("""
+        SELECT ap.academic_period_id, ap.school_year, ap.semester
+        FROM enrollments e
+        JOIN academic_periods ap
+          ON ap.academic_period_id = e.academic_period_id
+        WHERE e.student_record_id = ?
+          AND LOWER(TRIM(COALESCE(e.status, ''))) = 'enrolled'
+          AND (
+              CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) <
+                  CAST(? AS INTEGER)
+              OR (
+                  CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) =
+                      CAST(? AS INTEGER)
+                  AND CASE
+                      WHEN LOWER(ap.semester) LIKE '%second%' THEN 2
+                      WHEN LOWER(ap.semester) LIKE '%summer%' THEN 3
+                      WHEN LOWER(ap.semester) LIKE '%first%' THEN 1
+                      ELSE 0
+                  END < CASE
+                      WHEN ? LIKE '%second%' THEN 2
+                      WHEN ? LIKE '%summer%' THEN 3
+                      WHEN ? LIKE '%first%' THEN 1
+                      ELSE 0
+                  END
+              )
+          )
+        ORDER BY
+            CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
+            CASE
+                WHEN LOWER(ap.semester) LIKE '%second%' THEN 2
+                WHEN LOWER(ap.semester) LIKE '%summer%' THEN 3
+                WHEN LOWER(ap.semester) LIKE '%first%' THEN 1
+                ELSE 0
+            END DESC,
+            e.enrollment_id DESC
+        LIMIT 1
+    """, (
+        student_record_id, current_year, current_year,
+        current_semester, current_semester, current_semester
+    ))
+    return cursor.fetchone()
+
+
 def _get_student_and_period(cursor, user_id):
     cursor.execute("""
         SELECT st.student_record_id, st.program, st.year_level
@@ -201,21 +254,23 @@ def _get_student_and_period(cursor, user_id):
         cursor.execute("""
             SELECT academic_period_id, school_year, semester
             FROM academic_periods
-            ORDER BY academic_period_id DESC
+            ORDER BY CAST(SUBSTR(school_year, 1, 4) AS INTEGER) DESC,
+                     CASE
+                         WHEN LOWER(semester) LIKE '%second%' THEN 2
+                         WHEN LOWER(semester) LIKE '%summer%' THEN 3
+                         WHEN LOWER(semester) LIKE '%first%' THEN 1
+                         ELSE 0
+                     END DESC,
+                     academic_period_id DESC
             LIMIT 1
         """)
     current_period = cursor.fetchone()
     if not current_period:
         return student, None, None
 
-    cursor.execute("""
-        SELECT academic_period_id, school_year, semester
-        FROM academic_periods
-        WHERE academic_period_id < ?
-        ORDER BY academic_period_id DESC
-        LIMIT 1
-    """, (current_period[0],))
-    previous_period = cursor.fetchone()
+    previous_period = _get_latest_student_enrolled_period(
+        cursor, student[0], current_period
+    )
     return student, current_period, previous_period
 
 
