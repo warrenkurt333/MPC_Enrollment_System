@@ -669,7 +669,7 @@ def submit_student_enrollment_request(
                     semester_value
                 )):
                     return False, "All previous-subject details must be valid text."
-                code = code_value.strip()
+                code = code_value.strip().upper()
                 instructor = instructor_value.strip()
                 school_year = school_year_value.strip()
                 semester = semester_value.strip()
@@ -684,7 +684,8 @@ def submit_student_enrollment_request(
                 # Use the official title when the code exists in the catalog.
                 # Keep the submitted code as a fallback for external subjects.
                 cursor.execute(
-                    "SELECT subject_title FROM subjects WHERE subject_code = ? LIMIT 1",
+                    "SELECT subject_title FROM subjects "
+                    "WHERE UPPER(TRIM(subject_code)) = ? LIMIT 1",
                     (code,)
                 )
                 catalog_subject = cursor.fetchone()
