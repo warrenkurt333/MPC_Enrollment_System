@@ -549,7 +549,10 @@ def get_student_enrollment_context(user_id):
             "program": student[1],
             "current_period": current_period,
             "previous_period": previous_period,
-            "enrollment_open": get_enrollment_control_status(student[2])[0],
+            "enrollment_open": get_enrollment_control_status(
+                required_student_type if required_student_type != "Irregular"
+                else student[2]
+            )[0],
             "previous_subjects": previous_subjects,
             "has_previous_enrolled": has_previous_enrolled,
             "previous_enrollment_type": previous_enrollment_type,
@@ -636,13 +639,9 @@ def submit_student_enrollment_request(
         _ensure_enrollment_control_table(cursor)
         cursor.execute("SELECT is_open, year_levels FROM enrollment_control WHERE control_id = 1")
         enrollment_control = cursor.fetchone()
-        aliases = {"first year": "1st Year", "second year": "2nd Year", "third year": "3rd Year", "fourth year": "4th Year"}
-        student_year = aliases.get(str(student[2]).strip().casefold(), str(student[2]).strip())
         permitted_years = (enrollment_control[1] or "").split("|") if enrollment_control else []
         if not enrollment_control or not enrollment_control[0]:
             return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
-        if student_year not in permitted_years:
-            return False, "Enrollment is not open for your current year level."
 
         # Recompute classification during submission; do not trust the form.
         required_student_type, has_previous_enrolled = (
@@ -656,6 +655,16 @@ def submit_student_enrollment_request(
                 f"Your classification for this enrollment is "
                 f"{required_student_type}. Please follow the displayed classification."
             )
+
+        # Enrollment control follows the classification being submitted. An
+        # Irregular student remains under the year level saved in the profile.
+        enrollment_year = (
+            required_student_type
+            if required_student_type != "Irregular"
+            else (normalize_year_level(student[2]) or str(student[2]).strip())
+        )
+        if enrollment_year not in permitted_years:
+            return False, "Enrollment is not open for your current classification/year level."
 
         # Keep the existing database values for backward compatibility and
         # Registrar routing: year-level classifications are stored as Regular.
