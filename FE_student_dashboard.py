@@ -1252,8 +1252,7 @@ def show_enrollment_status_page():
                     subject_row,
                     text=f"{code} - {title} ({units} units)  |  I ACCEPT this subject",
                     font=("Arial", 12), text_color="#3B2854",
-                    fg_color="#3B2854", hover_color="#59436F",
-                    wraplength=760
+                    fg_color="#3B2854", hover_color="#59436F"
                 )
                 accepted_checkbox.pack(anchor="w", padx=10, pady=9)
                 decision_widgets.append((item_id, accepted_checkbox))
