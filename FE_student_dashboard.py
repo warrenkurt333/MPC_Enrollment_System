@@ -1301,7 +1301,7 @@ def show_enrollment_status_page():
                 show_enrollment_status_page()
 
             create_styled_button(
-                approval_card, text="SUBMIT APPROVAL",
+                approval_card, text="SUBMIT FOR EAF PROCESSING",
                 height=40, fg_color="#E7BD35", hover_color="#D4A91E",
                 text_color="#111111", command=submit_subject_decisions
             ).pack(anchor="e", padx=14, pady=(10, 14))
