@@ -8,10 +8,11 @@ from DB_login import connect_db
 from BE_RegistrarAssignments import (
     registrar_can_access_student,
     normalize_program_code,
+    normalize_year_level,
 )
 
 
-STUDENT_TYPES = ("Regular", "Irregular")
+STUDENT_TYPES = ("1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular")
 REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
@@ -411,10 +412,13 @@ def _find_student_curriculum_subject(cursor, program_code, subject_code):
     return cursor.fetchone()
 
 
-def _determine_previous_term_classification(cursor, student_record_id, period_id):
-    """Classify from the prior term; default to Regular when no prior data exists."""
+def _determine_previous_term_classification(
+    cursor, student_record_id, period_id, year_level=None
+):
+    """Return year-level classification for new/regular students, or Irregular."""
+    profile_year = normalize_year_level(year_level) or "Irregular"
     if not period_id:
-        return "Regular", False
+        return "1st Year", False
 
     cursor.execute("""
         SELECT enrollment_id
@@ -427,8 +431,8 @@ def _determine_previous_term_classification(cursor, student_record_id, period_id
     """, (student_record_id, period_id))
     enrollment = cursor.fetchone()
     if not enrollment:
-        # New students/no prior enrollment data start as Regular by default.
-        return "Regular", False
+        # No previous academic data: classify as a first-year student.
+        return "1st Year", False
 
     cursor.execute("""
         SELECT ss.status, g.final_grade, g.is_released
@@ -445,7 +449,7 @@ def _determine_previous_term_classification(cursor, student_record_id, period_id
         and _is_released_passing_grade(grade)
         for status, grade, is_released in subjects
     )
-    return ("Regular" if completed_all else "Irregular"), True
+    return (profile_year if completed_all else "Irregular"), True
 
 
 def get_student_enrollment_context(user_id):
@@ -507,7 +511,8 @@ def get_student_enrollment_context(user_id):
 
         required_student_type, has_previous_enrolled = (
             _determine_previous_term_classification(
-                cursor, student[0], previous_period[0] if previous_period else None
+                cursor, student[0], previous_period[0] if previous_period else None,
+                student[2]
             )
         )
         allowed_student_types = (required_student_type,)
@@ -591,7 +596,7 @@ def submit_student_enrollment_request(
     """Submit prior-subject details for the student's latest academic period."""
     student_type = str(student_type or "").strip()
     if student_type not in STUDENT_TYPES:
-        return False, "Select Regular or Irregular."
+        return False, "Select 1st Year, 2nd Year, 3rd Year, 4th Year, or Irregular."
 
     if not isinstance(subject_entries, (list, tuple)):
         return False, "The submitted previous-subject list is invalid."
@@ -631,6 +636,12 @@ def submit_student_enrollment_request(
                 f"Your classification for this enrollment is "
                 f"{required_student_type}. Please follow the displayed classification."
             )
+
+        # Keep the existing database values for backward compatibility and
+        # Registrar routing: year-level classifications are stored as Regular.
+        stored_student_type = (
+            "Irregular" if student_type == "Irregular" else "Regular"
+        )
 
         prepared = []
         prior = []
