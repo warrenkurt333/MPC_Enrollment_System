@@ -135,7 +135,8 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 wraplength=540, justify="left"
             ).pack(anchor="w", padx=12, pady=18)
         for subject in subjects:
-            subject_id, code, title, instructor, saved_grade, encoded_at = subject
+            (subject_id, code, title, instructor, saved_grade, encoded_at,
+             school_year, semester) = subject
             row = ctk.CTkFrame(subject_list, fg_color=WHITE, corner_radius=8)
             row.pack(fill="x", padx=5, pady=5)
             ctk.CTkLabel(
