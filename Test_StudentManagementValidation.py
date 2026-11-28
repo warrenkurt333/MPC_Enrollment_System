@@ -98,13 +98,13 @@ class StudentEditValidationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(
             row,
-            ("Updated Student", "updated@example.com", "BSCpE", "Transferee")
+            ("Updated Student", "updated@example.com", "BSCpE", "Irregular")
         )
 
     def test_accepts_ece_alias_and_all_supported_classifications(self):
         for year_level in (
             "1st Year", "2nd Year", "3rd Year", "4th Year",
-            "Irregular", "Transferee"
+            "Irregular"
         ):
             success, message = update_student(
                 1, "Student One", "one@example.com", "ECE", year_level
@@ -113,7 +113,7 @@ class StudentEditValidationTests(unittest.TestCase):
         row = self.connection.execute(
             "SELECT program, year_level FROM students WHERE user_id = 1"
         ).fetchone()
-        self.assertEqual(row, ("BSECE", "Transferee"))
+        self.assertEqual(row, ("BSECE", "Irregular"))
 
     def test_rejects_invalid_program(self):
         success, message = update_student(
@@ -123,11 +123,12 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertIn("Only BSCpE and BSECE", message)
 
     def test_rejects_invalid_year_level(self):
-        success, message = update_student(
-            1, "Student One", "one@example.com", "BSCpE", "5th Year"
-        )
-        self.assertFalse(success)
-        self.assertIn("valid year level", message)
+        for invalid_year in ("5th Year", "Transferee"):
+            success, message = update_student(
+                1, "Student One", "one@example.com", "BSCpE", invalid_year
+            )
+            self.assertFalse(success)
+            self.assertIn("valid year level", message)
 
     def test_rejects_blank_name_and_invalid_email(self):
         success, _ = update_student(
