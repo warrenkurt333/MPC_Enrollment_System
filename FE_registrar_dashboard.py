@@ -55,12 +55,6 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
         font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
-    create_styled_button(
-        page, text="MANAGE SUBJECT DROP", width=210, height=36,
-        fg_color="#A33A3A", hover_color="#812D2D", text_color=WHITE,
-        command=lambda: build_subject_status_page(parent, registrar_user_id)
-    ).pack(anchor="e", padx=24, pady=(0, 10))
-
     columns = ctk.CTkFrame(page, fg_color="transparent")
     columns.pack(fill="both", expand=True, padx=18, pady=(0, 18))
     columns.grid_columnconfigure(0, weight=2, uniform="previous_grade")
@@ -150,7 +144,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 anchor="w", justify="left"
             ).pack(side="left", fill="x", expand=True, padx=10, pady=10)
             menu = ctk.CTkOptionMenu(
-                row, values=["Select grade"] + list(APPROVED_PREVIOUS_GRADES),
+                row, values=["Select grade", "DROP"] + list(APPROVED_PREVIOUS_GRADES),
                 width=118, height=36, fg_color=PURPLE,
                 button_color=PURPLE,
                 command=lambda value, sid=subject_id: grade_values.__setitem__(
