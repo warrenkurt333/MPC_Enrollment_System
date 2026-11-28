@@ -58,6 +58,24 @@ class StudentClassificationTests(unittest.TestCase):
             ("Irregular", False),
         )
 
+    def test_transferee_is_rejected_as_a_new_classification(self):
+        success, message = workflow.submit_student_enrollment_request(
+            10, "Transferee", []
+        )
+        self.assertFalse(success)
+        self.assertIn("Regular or Irregular", message)
+
+    def test_request_subjects_store_reported_academic_term(self):
+        workflow._ensure_request_tables(self.connection.cursor())
+        columns = {
+            row[1]
+            for row in self.connection.execute(
+                "PRAGMA table_info(enrollment_request_subjects)"
+            )
+        }
+        self.assertIn("previous_school_year", columns)
+        self.assertIn("previous_semester", columns)
+
     def test_all_subjects_released_and_passed_means_regular(self):
         self.add_subject(101, grade="1.75")
         self.add_subject(102, grade="3.00")
