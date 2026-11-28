@@ -50,12 +50,20 @@ class StudentClassificationTests(unittest.TestCase):
             self.connection.cursor(), 10, 20
         )
 
-    def test_no_previous_enrollment_is_irregular_pending_history_verification(self):
+    def test_no_previous_enrollment_defaults_to_regular_pending_history_verification(self):
         self.assertEqual(
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, 99
             ),
-            ("Irregular", False),
+            ("Regular", False),
+        )
+
+    def test_no_previous_period_defaults_to_regular(self):
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                self.connection.cursor(), 10, None
+            ),
+            ("Regular", False),
         )
 
     def test_transferee_is_rejected_as_a_new_classification(self):
