@@ -76,51 +76,61 @@ class StudentClassificationTests(unittest.TestCase):
         self.assertIn("previous_school_year", columns)
         self.assertIn("previous_semester", columns)
 
-    def test_subject_code_lookup_ignores_case(self):
-        self.connection.execute("""
+    def create_curriculum_catalog(self):
+        self.connection.executescript("""
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                subject_id INTEGER NOT NULL
+            );
             CREATE TABLE subjects (
                 subject_id INTEGER PRIMARY KEY,
                 subject_code TEXT NOT NULL,
                 subject_title TEXT NOT NULL
-            )
+            );
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO subjects VALUES (1, 'MATH1', 'College Mathematics 1');
+            INSERT INTO subjects VALUES (2, 'CPE101', 'Introduction to Computing');
+            INSERT INTO curriculum_subjects VALUES (1, 1, 1);
         """)
-        self.connection.execute(
-            "INSERT INTO subjects VALUES (1, 'CPE101', 'Introduction to Computing')"
-        )
-        found = workflow._find_catalog_subject(
+
+    def test_curriculum_subject_lookup_ignores_case(self):
+        self.create_curriculum_catalog()
+        found = workflow._find_student_curriculum_subject(
             self.connection.cursor(),
-            workflow._normalize_subject_code("cpe101")
+            "BSCpE",
+            workflow._normalize_subject_code("math1")
         )
         self.assertIsNotNone(found)
-        self.assertEqual(found[1], "CPE101")
+        self.assertEqual(found[1], "MATH1")
+        self.assertEqual(found[2], "College Mathematics 1")
 
-    def test_subject_code_lookup_trims_outer_spaces(self):
-        self.connection.execute("""
-            CREATE TABLE subjects (
-                subject_id INTEGER PRIMARY KEY,
-                subject_code TEXT NOT NULL,
-                subject_title TEXT NOT NULL
-            )
-        """)
-        self.connection.execute(
-            "INSERT INTO subjects VALUES (1, 'CPE101', 'Introduction to Computing')"
+    def test_curriculum_subject_lookup_trims_outer_spaces(self):
+        self.create_curriculum_catalog()
+        code = workflow._normalize_subject_code("  MATH1  ")
+        found = workflow._find_student_curriculum_subject(
+            self.connection.cursor(), "BSCpE", code
         )
-        code = workflow._normalize_subject_code("  CPE101  ")
-        found = workflow._find_catalog_subject(self.connection.cursor(), code)
         self.assertIsNotNone(found)
-        self.assertEqual(found[2], "Introduction to Computing")
+        self.assertEqual(found[1], "MATH1")
 
-    def test_unknown_subject_code_is_not_found_in_catalog(self):
-        self.connection.execute("""
-            CREATE TABLE subjects (
-                subject_id INTEGER PRIMARY KEY,
-                subject_code TEXT NOT NULL,
-                subject_title TEXT NOT NULL
-            )
-        """)
-        found = workflow._find_catalog_subject(
-            self.connection.cursor(),
-            workflow._normalize_subject_code("UNKNOWN999")
+    def test_subject_outside_students_curriculum_is_not_valid(self):
+        self.create_curriculum_catalog()
+        # CPE101 exists in the master subject catalog, but is not in this
+        # student's BSCpE curriculum checklist.
+        found = workflow._find_student_curriculum_subject(
+            self.connection.cursor(), "BSCpE", "CPE101"
+        )
+        self.assertIsNone(found)
+
+    def test_unknown_subject_code_is_not_found_in_curriculum(self):
+        self.create_curriculum_catalog()
+        found = workflow._find_student_curriculum_subject(
+            self.connection.cursor(), "BSCpE", "UNKNOWN999"
         )
         self.assertIsNone(found)
 
