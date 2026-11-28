@@ -1224,7 +1224,6 @@ def get_completed_curriculum_subject_ids(student_record_id):
             JOIN grades g
                 ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ?
-              AND g.is_released = 1
               AND CAST(g.final_grade AS REAL) BETWEEN 1.0 AND 3.0
         """, (student_record_id,))
         return {row[0] for row in cursor.fetchall()}
