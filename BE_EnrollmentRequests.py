@@ -543,16 +543,20 @@ def get_student_enrollment_context(user_id):
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student[0], current_period[0]))
         existing_request = cursor.fetchone()
+        is_correction_resubmission = bool(
+            existing_request and existing_request[2] in ("For Correction", "Rejected")
+        )
+        enrollment_open = is_correction_resubmission or get_enrollment_control_status(
+            required_student_type if required_student_type != "Irregular"
+            else student[2]
+        )[0]
 
         return True, {
             "student_record_id": student[0],
             "program": student[1],
             "current_period": current_period,
             "previous_period": previous_period,
-            "enrollment_open": get_enrollment_control_status(
-                required_student_type if required_student_type != "Irregular"
-                else student[2]
-            )[0],
+            "enrollment_open": enrollment_open,
             "previous_subjects": previous_subjects,
             "has_previous_enrolled": has_previous_enrolled,
             "previous_enrollment_type": previous_enrollment_type,
@@ -636,11 +640,22 @@ def submit_student_enrollment_request(
             return False, "Student record not found."
         if not current_period:
             return False, "No academic period is configured."
+        cursor.execute("""
+            SELECT request_id, status FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student[0], current_period[0]))
+        existing = cursor.fetchone()
+        is_correction_resubmission = bool(
+            existing and existing[1] in ("For Correction", "Rejected")
+        )
+
         _ensure_enrollment_control_table(cursor)
         cursor.execute("SELECT is_open, year_levels FROM enrollment_control WHERE control_id = 1")
         enrollment_control = cursor.fetchone()
         permitted_years = (enrollment_control[1] or "").split("|") if enrollment_control else []
-        if not enrollment_control or not enrollment_control[0]:
+        if not is_correction_resubmission and (
+            not enrollment_control or not enrollment_control[0]
+        ):
             return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
 
         # Recompute classification during submission; do not trust the form.
@@ -663,7 +678,7 @@ def submit_student_enrollment_request(
             if required_student_type != "Irregular"
             else (normalize_year_level(student[2]) or str(student[2]).strip())
         )
-        if enrollment_year not in permitted_years:
+        if not is_correction_resubmission and enrollment_year not in permitted_years:
             return False, "Enrollment is not open for your current classification/year level."
 
         # Keep the existing database values for backward compatibility and
@@ -766,11 +781,6 @@ def submit_student_enrollment_request(
                 "Duplicate enrollment is not allowed."
             )
 
-        cursor.execute("""
-            SELECT request_id, status FROM enrollment_requests
-            WHERE student_record_id = ? AND academic_period_id = ?
-        """, (student[0], current_period[0]))
-        existing = cursor.fetchone()
         if existing and existing[1] not in ("For Correction", "Rejected"):
             return False, (
                 "An enrollment request already exists for this academic period."
