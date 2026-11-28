@@ -704,10 +704,12 @@ def submit_student_enrollment_request(
             prior = cursor.fetchall()
 
         if prior:
-            if len(entries) != len(prior):
-                return False, "The submitted previous-subject list is invalid."
             supplied = {}
+            additional_entries = []
             for item in entries:
+                if "previous_student_subject_id" not in item:
+                    additional_entries.append(item)
+                    continue
                 try:
                     previous_subject_id = int(item["previous_student_subject_id"])
                 except (KeyError, TypeError, ValueError):
@@ -718,6 +720,10 @@ def submit_student_enrollment_request(
                 if not isinstance(instructor_value, str):
                     return False, "Enter a valid previous instructor name."
                 supplied[previous_subject_id] = instructor_value.strip()
+
+            expected_ids = {subject[0] for subject in prior}
+            if set(supplied) != expected_ids:
+                return False, "Keep all recorded previous subjects and enter each instructor name."
 
             for subject in prior:
                 instructor = supplied.get(subject[0], "")
@@ -730,45 +736,59 @@ def submit_student_enrollment_request(
                     subject[0], subject[1], subject[2], instructor,
                     previous_period[1], previous_period[2]
                 ))
-            if len(supplied) != len(prior):
-                return False, "The submitted previous-subject list is invalid."
+            entries_to_validate = additional_entries
         else:
             if not entries:
                 return False, "Add at least one subject you previously took."
-            for item in entries:
-                code_value = item.get("subject_code", "")
-                instructor_value = item.get("instructor", "")
-                school_year_value = item.get("school_year", "")
-                semester_value = item.get("semester", "")
-                if not all(isinstance(value, str) for value in (
-                    code_value, instructor_value, school_year_value,
-                    semester_value
-                )):
-                    return False, "All previous-subject details must be valid text."
-                code = _normalize_subject_code(code_value)
-                instructor = instructor_value.strip()
-                school_year = school_year_value.strip()
-                semester = semester_value.strip()
-                if not code or not instructor or not school_year or not semester:
-                    return False, (
-                        "Complete the subject code, instructor, school year, "
-                        "and semester for every subject."
-                    )
-                if semester not in ("First Semester", "Second Semester", "Summer"):
-                    return False, "Select a valid semester for every previous subject."
+            entries_to_validate = entries
 
-                catalog_subject = _find_student_curriculum_subject(cursor, student[1], code)
-                if not catalog_subject:
-                    return False, (
-                        f"Invalid subject code: {code}. Please check the subject "
-                        "code against your program's Curriculum Checklist before submitting."
-                    )
-                official_code = catalog_subject[1]
-                official_title = catalog_subject[2]
-                prepared.append((
-                    None, official_code, official_title, instructor,
-                    school_year, semester
-                ))
+        for item in entries_to_validate:
+            code_value = item.get("subject_code", "")
+            instructor_value = item.get("instructor", "")
+            start_year_value = item.get("school_year_start", "")
+            end_year_value = item.get("school_year_end", "")
+            # Backward compatibility for older clients that sent "2024-2025".
+            if not start_year_value and not end_year_value:
+                legacy_school_year = str(item.get("school_year", "")).strip()
+                if "-" in legacy_school_year:
+                    start_year_value, end_year_value = [
+                        part.strip() for part in legacy_school_year.split("-", 1)
+                    ]
+            semester_value = item.get("semester", "")
+            if not all(isinstance(value, str) for value in (
+                code_value, instructor_value, start_year_value,
+                end_year_value, semester_value
+            )):
+                return False, "All previous-subject details must be valid text."
+            code = _normalize_subject_code(code_value)
+            instructor = instructor_value.strip()
+            start_year = start_year_value.strip()
+            end_year = end_year_value.strip()
+            semester = semester_value.strip()
+            if not all((code, instructor, start_year, end_year, semester)):
+                return False, (
+                    "Complete the subject code, instructor, both school-year "
+                    "years, and semester for every added subject."
+                )
+            if (
+                not start_year.isdigit() or not end_year.isdigit()
+                or len(start_year) != 4 or len(end_year) != 4
+                or int(end_year) != int(start_year) + 1
+            ):
+                return False, "Enter a valid School Year range, for example 2024 - 2025."
+            if semester not in ("First Semester", "Second Semester", "Summer"):
+                return False, "Select a valid semester for every previous subject."
+
+            catalog_subject = _find_student_curriculum_subject(cursor, student[1], code)
+            if not catalog_subject:
+                return False, (
+                    f"Invalid subject code: {code}. Please check the subject "
+                    "code against your program's Curriculum Checklist before submitting."
+                )
+            prepared.append((
+                None, catalog_subject[1], catalog_subject[2], instructor,
+                f"{start_year}-{end_year}", semester
+            ))
 
         cursor.execute("""
             SELECT enrollment_id FROM enrollments
