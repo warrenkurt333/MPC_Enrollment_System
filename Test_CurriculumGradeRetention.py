@@ -48,6 +48,7 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
                 curriculum_subject_id INTEGER NOT NULL,
                 academic_period_id INTEGER NOT NULL,
                 created_at TEXT NOT NULL,
+                instructor_name TEXT,
                 status TEXT NOT NULL DEFAULT 'Enrolled'
             );
             CREATE TABLE grades (
