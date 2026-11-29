@@ -303,7 +303,28 @@ def get_student_curriculum_grades(user_id, program_code):
                 cs.semester,
                 cs.prerequisite,
                 cs.corequisite,
-                cs.display_order,
+                COALESCE(
+                    (
+                        SELECT NULLIF(TRIM(ss.instructor_name), '')
+                        FROM student_subjects ss
+                        WHERE ss.student_record_id = st.student_record_id
+                          AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                          AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+                        ORDER BY ss.created_at ASC, ss.student_subject_id DESC
+                        LIMIT 1
+                    ),
+                    (
+                        SELECT NULLIF(TRIM(ers.student_reported_instructor), '')
+                        FROM enrollment_requests er
+                        JOIN enrollment_request_subjects ers
+                            ON ers.request_id = er.request_id
+                        WHERE er.student_record_id = st.student_record_id
+                          AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
+                          AND NULLIF(TRIM(COALESCE(ers.student_reported_instructor, '')), '') IS NOT NULL
+                        ORDER BY er.request_id DESC, ers.request_subject_id DESC
+                        LIMIT 1
+                    )
+                ) AS instructor_name,
                 COALESCE(
                     (
                         SELECT g.final_grade
