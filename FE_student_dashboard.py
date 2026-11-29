@@ -999,6 +999,7 @@ def _hide_student_pages():
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
+    InstructionsCard.pack_forget()
 
 
 def show_enrollment_page():
@@ -1086,8 +1087,6 @@ def show_enrollment_page():
         ).pack(anchor="w")
         return
 
-    selected_type = context.get("required_student_type") or "1st Year"
-
     if previous_period:
         previous_label = (
             f"Previous Period: {previous_period[1]} - {previous_period[2]}"
@@ -1116,10 +1115,9 @@ def show_enrollment_page():
     customtkinter.CTkLabel(
         rows_frame,
         text=(
-            "Enter the instructor for every recorded subject. Use ADD SUBJECT "
-            "to include any previous subject missing from this list."
+            "Enter the instructor for every recorded previous subject."
             if not manual_mode else
-            "Required for every subject: subject code, instructor, school year range, and semester."
+            "No previous subject records were found. Add each previous subject with its code, instructor, school year range, and semester."
         ),
         font=("Arial", 12), text_color="#6B587D",
         wraplength=760, justify="left"
@@ -1664,6 +1662,7 @@ def show_dashboard_page():
     WelcomeLabel.pack(anchor="w", pady=(10, 5))
     SubtitleLabel.pack(anchor="w", pady=(0, 25))
     CardsFrame.pack(fill="x", pady=10)
+    InstructionsCard.pack(fill="x", pady=(14, 8))
 
     DashboardButton.configure(
         fg_color="#E7BD35",
@@ -1687,6 +1686,7 @@ def show_curriculum_page():
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
+    InstructionsCard.pack_forget()
     ProfileFrame.pack_forget()
     EnrollmentFrame.pack_forget()
     EnrollmentStatusFrame.pack_forget()
@@ -1722,6 +1722,7 @@ def show_profile_page():
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
+    InstructionsCard.pack_forget()
     CurriculumFrame.pack_forget()
     EnrollmentFrame.pack_forget()
     EnrollmentStatusFrame.pack_forget()
