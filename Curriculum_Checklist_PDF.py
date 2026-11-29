@@ -1,4 +1,4 @@
-"""Compact single-page PDF export for a student's curriculum checklist."""
+"""Print-ready A4 portrait PDF export for a student's curriculum checklist."""
 
 import html
 from tkinter import filedialog, messagebox
@@ -12,11 +12,11 @@ def export_curriculum_checklist_pdf(
     parent=None,
     enrolled_date="Not yet enrolled",
 ):
-    """Export a print-ready A4 landscape PDF; long checklists continue on later pages."""
+    """Export a print-ready A4 portrait PDF; long checklists continue on later pages."""
     try:
         from reportlab.lib import colors
         from reportlab.lib.enums import TA_CENTER, TA_RIGHT
-        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
         from reportlab.platypus import (
@@ -54,12 +54,12 @@ def export_curriculum_checklist_pdf(
     ))
     styles.add(ParagraphStyle(
         name="CCOneMeta", parent=styles["Normal"],
-        fontName="Helvetica", fontSize=6.2, leading=7,
+        fontName="Helvetica", fontSize=7, leading=8,
         spaceAfter=1,
     ))
     styles.add(ParagraphStyle(
         name="CCOneCell", parent=styles["Normal"],
-        fontName="Helvetica", fontSize=4.8, leading=5.2,
+        fontName="Helvetica", fontSize=6.0, leading=7,
         spaceAfter=0,
     ))
     styles.add(ParagraphStyle(
@@ -83,8 +83,8 @@ def export_curriculum_checklist_pdf(
 
     data = [[
         Paragraph(label, styles["CCOneHeader"])
-        for label in ("Year", "Semester", "Grade", "Code", "Subject Title",
-                      "Units", "Prerequisite", "Corequisite")
+        for label in ("Year / Sem", "Grade", "Code", "Subject Title",
+                      "Units", "Prerequisite / Corequisite")
     ]]
     total_units = 0
     semester_totals = {}
@@ -103,22 +103,24 @@ def export_curriculum_checklist_pdf(
         year_totals[year] = year_totals.get(year, 0) + numeric_units
         grade = subject[9] if subject[9] not in (None, "") else "—"
         data.append([
-            Paragraph(safe(year), styles["CCOneCell"]),
-            Paragraph(safe(semester), styles["CCOneCell"]),
+            Paragraph(safe(f"{year} / {semester}"), styles["CCOneCell"]),
             Paragraph(safe(grade), styles["CCOneCenter"]),
             Paragraph(safe(subject[1]), styles["CCOneCell"]),
             Paragraph(safe(subject[2]), styles["CCOneCell"]),
             Paragraph(safe(units), styles["CCOneCenter"]),
-            Paragraph(safe(subject[6] or "—"), styles["CCOneCell"]),
-            Paragraph(safe(subject[7] or "—"), styles["CCOneCell"]),
+            Paragraph(
+                safe("Prerequisite: " + str(subject[6] or "—") + "\n"
+                     + "Corequisite: " + str(subject[7] or "—")),
+                styles["CCOneCell"],
+            ),
         ])
 
-    page_width, page_height = landscape(A4)
+    page_width, page_height = A4
     left_margin = right_margin = 7 * mm
     top_margin = 7 * mm
     bottom_margin = 7 * mm
     usable_width = page_width - left_margin - right_margin
-    col_widths = [17, 19, 12, 22, 55, 10, 68, 68]
+    col_widths = [25, 13, 24, 58, 13, 63]
     scale = usable_width / (sum(col_widths) * mm)
     col_widths = [width * mm * scale for width in col_widths]
 
@@ -177,7 +179,7 @@ def export_curriculum_checklist_pdf(
 
     try:
         document = SimpleDocTemplate(
-            output_path, pagesize=landscape(A4),
+            output_path, pagesize=A4,
             rightMargin=right_margin, leftMargin=left_margin,
             topMargin=top_margin, bottomMargin=bottom_margin,
             title=f"Curriculum Checklist - {student_id}",
@@ -196,7 +198,7 @@ def export_curriculum_checklist_pdf(
 
     messagebox.showinfo(
         "PDF Export Complete",
-        f"One-page Curriculum Checklist PDF saved successfully:\n{output_path}",
+        f"Curriculum Checklist PDF saved successfully:\n{output_path}",
         parent=parent,
     )
     return output_path
