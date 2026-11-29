@@ -59,6 +59,11 @@ class AdminCurriculumTests(unittest.TestCase):
                 FOREIGN KEY(curriculum_subject_id)
                     REFERENCES curriculum_subjects(curriculum_subject_id)
             );
+            CREATE TABLE program_sections (
+                section_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                FOREIGN KEY(program_id) REFERENCES programs(program_id)
+            );
             INSERT INTO users(user_id, role) VALUES (1, 'Admin'), (2, 'Registrar');
             INSERT INTO programs(program_id, program_code, program_name)
             VALUES (1, 'BSCpE', 'Computer Engineering'),
@@ -198,6 +203,20 @@ class AdminCurriculumTests(unittest.TestCase):
         ok, message = delete_admin_program(1, 1)
         self.assertFalse(ok)
         self.assertIn("student records", message)
+
+    def test_program_delete_is_blocked_when_sections_use_it(self):
+        self.connection.execute(
+            "INSERT INTO program_sections(section_id, program_id) VALUES (1, 1)"
+        )
+        self.connection.commit()
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("program_sections", message)
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT program_id FROM programs WHERE program_id = 1"
+            ).fetchone()
+        )
 
     def test_deletes_unused_mapping_and_orphan_subject(self):
         ok, message = delete_admin_curriculum_subject(1, 1)
