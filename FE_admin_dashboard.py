@@ -45,7 +45,8 @@ from BE_UserManagement import (
     get_staff_accounts_by_role,
     create_staff_account,
     update_staff_account,
-    delete_staff_account
+    delete_staff_account,
+    reset_user_password
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
 from FE_admin_curriculum import build_admin_curriculum_page
@@ -565,6 +566,20 @@ def show_students_page():
         )
         PasswordEntry.pack(pady=(0, 3))
 
+        def toggle_student_create_password():
+            show_value = "" if PasswordEntry.cget("show") == "*" else "*"
+            PasswordEntry.configure(show=show_value)
+            PasswordVisibilityButton.configure(
+                text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+            )
+
+        PasswordVisibilityButton = create_styled_button(
+            CreateScrollFrame, text="SHOW PASSWORD", height=28,
+            fg_color="transparent", hover_color="#EEEAF2",
+            text_color="#352447", command=toggle_student_create_password
+        )
+        PasswordVisibilityButton.pack(anchor="e", padx=50, pady=(2, 4))
+
         error_label = customtkinter.CTkLabel(
             CreateScrollFrame, text="", font=("Arial", 11),
             text_color="#C0392B", wraplength=420
@@ -948,7 +963,19 @@ def show_students_page():
             command=save_changes
         )
 
-        SaveButton.pack(pady=25)
+        SaveButton.pack(pady=(18, 8))
+
+        ResetPasswordButton = create_styled_button(
+            EditScrollFrame,
+            text="RESET PASSWORD",
+            fg_color="#B7791F",
+            hover_color="#946116",
+            text_color="white",
+            command=lambda: open_admin_password_reset(
+                student[0], student[2], "Student", EditWindow
+            )
+        )
+        ResetPasswordButton.pack(pady=(4, 18))
     
     
     def display_student_list():
@@ -1117,6 +1144,21 @@ def open_program_chair_password_reset():
     )
     ConfirmPasswordEntry.pack(pady=5)
 
+    def toggle_chair_reset_visibility():
+        show_value = "" if NewPasswordEntry.cget("show") == "*" else "*"
+        NewPasswordEntry.configure(show=show_value)
+        ConfirmPasswordEntry.configure(show=show_value)
+        reset_visibility_button.configure(
+            text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+        )
+
+    reset_visibility_button = create_styled_button(
+        ResetFrame, text="SHOW PASSWORD", height=28,
+        fg_color="transparent", hover_color="#EEEAF2",
+        text_color="#352447", command=toggle_chair_reset_visibility
+    )
+    reset_visibility_button.pack(anchor="e", padx=65, pady=(2, 4))
+
     def save_password_reset():
         new_password = NewPasswordEntry.get()
         confirm_password = ConfirmPasswordEntry.get()
@@ -1159,6 +1201,98 @@ def open_program_chair_password_reset():
         text_color="#252525",
         command=save_password_reset
     ).pack(pady=20)
+
+
+
+def open_admin_password_reset(target_user_id, target_name, target_role, parent):
+    """Show a one-time Admin reset form; never retrieve or display stored passwords."""
+    reset_window = customtkinter.CTkToplevel(parent)
+    bring_admin_window_to_front(reset_window, parent)
+    reset_window.title(f"Reset {target_role} Password")
+    reset_window.geometry("480x390")
+    reset_window.configure(fg_color="#F6F3F8")
+    reset_window.transient(parent)
+    reset_window.grab_set()
+
+    frame = customtkinter.CTkFrame(
+        reset_window, fg_color="white", corner_radius=14
+    )
+    frame.pack(fill="both", expand=True, padx=20, pady=20)
+
+    customtkinter.CTkLabel(
+        frame, text=f"RESET {target_role.upper()} PASSWORD",
+        font=("Arial", 20, "bold"), text_color="#402D5A"
+    ).pack(pady=(20, 6))
+    customtkinter.CTkLabel(
+        frame, text=f"{target_name} | User ID: {target_user_id}",
+        font=("Arial", 12), text_color="#666666"
+    ).pack(pady=(0, 12))
+
+    password_entry = customtkinter.CTkEntry(
+        frame, width=360, height=40, show="*",
+        placeholder_text="New temporary password"
+    )
+    password_entry.pack(pady=6)
+    confirm_entry = customtkinter.CTkEntry(
+        frame, width=360, height=40, show="*",
+        placeholder_text="Confirm new password"
+    )
+    confirm_entry.pack(pady=6)
+
+    def toggle_visibility():
+        show_value = "" if password_entry.cget("show") == "*" else "*"
+        password_entry.configure(show=show_value)
+        confirm_entry.configure(show=show_value)
+        visibility_button.configure(
+            text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+        )
+
+    visibility_button = create_styled_button(
+        frame, text="SHOW PASSWORD", height=30,
+        fg_color="transparent", hover_color="#EEEAF2",
+        text_color="#352447", command=toggle_visibility
+    )
+    visibility_button.pack(anchor="e", padx=55, pady=(2, 8))
+
+    status = customtkinter.CTkLabel(
+        frame, text="", font=("Arial", 11),
+        text_color="#C0392B", wraplength=360
+    )
+    status.pack(pady=4)
+
+    def save_reset():
+        password = password_entry.get()
+        confirmation = confirm_entry.get()
+        password_ok, password_message = validate_password_strength(password)
+        if not password_ok:
+            status.configure(text=password_message)
+            password_entry.focus_set()
+            return
+        if password != confirmation:
+            status.configure(text="Passwords do not match.")
+            confirm_entry.focus_set()
+            return
+        if not messagebox.askyesno(
+            "Confirm Password Reset",
+            f"Reset the password for {target_name}? The user must complete account setup on next login.",
+            parent=reset_window
+        ):
+            return
+        ok, result = reset_user_password(
+            MANAGEMENT_USER_ID, target_user_id, password
+        )
+        if ok:
+            messagebox.showinfo("Password Reset", result, parent=reset_window)
+            reset_window.destroy()
+        else:
+            status.configure(text=str(result))
+
+    create_styled_button(
+        frame, text="RESET PASSWORD", width=220, height=40,
+        fg_color="#E5BD20", hover_color="#CDA719",
+        text_color="#252525", command=save_reset
+    ).pack(pady=(8, 18))
+    password_entry.focus_set()
 
 
 def show_staff_accounts_page(staff_role):
@@ -1338,6 +1472,20 @@ def show_staff_accounts_page(staff_role):
             )
             password_entry.pack(pady=(0, 3))
 
+            def toggle_staff_create_password():
+                show_value = "" if password_entry.cget("show") == "*" else "*"
+                password_entry.configure(show=show_value)
+                password_visibility_button.configure(
+                    text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+                )
+
+            password_visibility_button = create_styled_button(
+                form, text="SHOW PASSWORD", height=28,
+                fg_color="transparent", hover_color="#EEEAF2",
+                text_color="#352447", command=toggle_staff_create_password
+            )
+            password_visibility_button.pack(anchor="e", padx=50, pady=(2, 4))
+
         program_menu = None
         program_options = {}
         if staff_role in ("Registrar", "Program Chair"):
@@ -1463,7 +1611,17 @@ def show_staff_accounts_page(staff_role):
             width=410, height=44, fg_color="#402D5A",
             hover_color="#352447", text_color="white",
             font=("Arial", 13, "bold"), command=save_account
-        ).pack(pady=(14, 20))
+        ).pack(pady=(14, 8))
+
+        if is_edit:
+            create_styled_button(
+                form, text="RESET PASSWORD", width=410, height=40,
+                fg_color="#B7791F", hover_color="#946116",
+                text_color="white",
+                command=lambda: open_admin_password_reset(
+                    account[0], account[1], staff_role, form_window
+                )
+            ).pack(pady=(4, 18))
 
         form_window.after(120, name_entry.focus_set)
 
