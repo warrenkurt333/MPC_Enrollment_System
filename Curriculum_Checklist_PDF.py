@@ -187,7 +187,8 @@ def export_curriculum_checklist_pdf(
         canvas.saveState()
         canvas.setFont("Helvetica", 5.5)
         canvas.setFillColor(colors.HexColor("#666666"))
-        canvas.drawString(12 * mm, 7 * mm, "MPC Enrollment System")\n        canvas.drawRightString(page_width - 12 * mm, 7 * mm, f"Page {document.page}")
+        canvas.drawString(12 * mm, 7 * mm, "MPC Enrollment System")
+        canvas.drawRightString(page_width - 12 * mm, 7 * mm, f"Page {document.page}")
         canvas.restoreState()
 
     try:
