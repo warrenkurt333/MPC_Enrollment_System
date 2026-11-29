@@ -498,7 +498,7 @@ add_profile_field(
 )
 add_profile_field(
     student_fields_grid, "YEAR AND MAJOR", "year_major", 4, 1,
-    profile_details.get("year_major") or f"{year_level} - {program}",
+    f"{year_level} - {program}",
     readonly=True
 )
 add_profile_field(
