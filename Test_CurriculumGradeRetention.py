@@ -149,8 +149,10 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
                  academic_period_id, created_at, status)
             VALUES (1001, 10, 101, 1, '2026-01-10 09:00:00', 'DROP');
             INSERT INTO enrollment_requests VALUES (3001, 10, 'Grades Released');
-            INSERT INTO enrollment_request_subjects VALUES
-                (4001, 3001, 1, 'CPE101', '2.50');
+            INSERT INTO enrollment_request_subjects (
+                request_subject_id, request_id, previous_grade_released,
+                subject_code, previous_grade, student_reported_instructor
+            ) VALUES (4001, 3001, 1, 'CPE101', '2.50', NULL);
         """)
         self.connection.commit()
 
