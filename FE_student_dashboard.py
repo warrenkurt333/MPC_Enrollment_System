@@ -557,13 +557,13 @@ def set_profile_editable(enabled):
 
 
 def clear_profile_fields():
+    set_profile_editable(True)
     for key in profile_editable_keys:
         widget = profile_fields[key]
         if isinstance(widget, customtkinter.CTkOptionMenu):
             widget.set("Select")
         else:
             widget.delete(0, "end")
-    set_profile_editable(True)
 
 
 def save_profile():
