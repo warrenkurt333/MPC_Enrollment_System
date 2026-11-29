@@ -65,24 +65,85 @@ def save_student_profile_details(user_id, details):
     if not isinstance(details, dict):
         return False, "Invalid profile details."
 
-    values = {field: str(details.get(field, "") or "").strip() for field in PROFILE_FIELDS}
+    values = {
+        field: str(details.get(field, "") or "").strip()
+        for field in PROFILE_FIELDS
+    }
     values["student_name"] = values["student_name"].upper()
 
-    if not values["student_name"]:
-        return False, "Please enter the student's full name."
-    if values["gender"] and values["gender"] not in ("Male", "Female"):
-        return False, "Gender must be Male or Female."
-    if values["civil_status"] and values["civil_status"] not in ("Single", "Married"):
-        return False, "Civil status must be Single or Married."
-    if values["student_status"] and values["student_status"] not in ("NEW", "OLD"):
-        return False, "Select NEW or OLD student status."
+    errors = []
+    required_fields = {
+        "student_name": "Student name",
+        "gender": "Gender",
+        "email_address": "Email address",
+        "home_address": "Home address",
+        "contact_number": "Contact number",
+        "civil_status": "Civil status",
+        "birthdate": "Birthdate",
+        "birth_place": "Birth place",
+        "student_status": "Student status (NEW or OLD)",
+        "guardian_name": "Guardian name",
+        "guardian_relationship": "Guardian relationship",
+        "guardian_contact_number": "Guardian contact number",
+        "guardian_occupation": "Guardian occupation",
+    }
+    for field, label in required_fields.items():
+        if not values[field] or values[field] == "Select":
+            errors.append(f"{label} is required.")
+
+    if values["student_name"] and not re.fullmatch(
+        r"[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .'-]*", values["student_name"]
+    ):
+        errors.append(
+            "Student name may contain letters, spaces, periods, apostrophes, and hyphens only."
+        )
+
+    if values["gender"] and values["gender"] not in ("Male", "Female", "Select"):
+        errors.append("Gender must be Male or Female.")
+
+    if values["civil_status"] and values["civil_status"] not in (
+        "Single", "Married", "Select"
+    ):
+        errors.append("Civil status must be Single or Married.")
+
+    if values["student_status"] and values["student_status"] not in (
+        "NEW", "OLD", "Select"
+    ):
+        errors.append("Student status must be NEW or OLD.")
+
+    if values["email_address"] and not re.fullmatch(
+        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+",
+        values["email_address"]
+    ):
+        errors.append("Enter a valid email address (example: name@example.com).")
+
+    if values["lrn"] and not re.fullmatch(r"\\d{12}", values["lrn"]):
+        errors.append("LRN must contain exactly 12 digits.")
+
+    for field, label in (
+        ("contact_number", "Contact number"),
+        ("guardian_contact_number", "Guardian contact number"),
+    ):
+        number = values[field]
+        if number:
+            if not re.fullmatch(r"[+0-9() .-]+", number):
+                errors.append(f"{label} may contain digits, +, spaces, hyphens, and parentheses only.")
+            else:
+                digit_count = len(re.sub(r"\\D", "", number))
+                if not 7 <= digit_count <= 15:
+                    errors.append(f"{label} must contain 7 to 15 digits.")
+
     if values["birthdate"]:
         try:
-            datetime.strptime(values["birthdate"], "%m/%d/%Y")
+            birth_date = datetime.strptime(values["birthdate"], "%m/%d/%Y").date()
+            if birth_date > datetime.today().date():
+                errors.append("Birthdate cannot be in the future.")
         except ValueError:
-            return False, "Birthdate must use MM/DD/YYYY format."
-    if values["lrn"] and not re.fullmatch(r"\d{12}", values["lrn"]):
-        return False, "LRN must contain exactly 12 digits."
+            errors.append("Birthdate must be a valid date in MM/DD/YYYY format.")
+
+    if errors:
+        return False, "Please correct the following:\\n• " + "\\n• ".join(errors)
+
 
     connection = connect_db()
     cursor = connection.cursor()
