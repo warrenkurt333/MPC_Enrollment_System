@@ -112,12 +112,12 @@ def save_student_profile_details(user_id, details):
         errors.append("Student status must be NEW or OLD.")
 
     if values["email_address"] and not re.fullmatch(
-        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+",
+        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:[.][A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+",
         values["email_address"]
     ):
         errors.append("Enter a valid email address (example: name@example.com).")
 
-    if values["lrn"] and not re.fullmatch(r"\\d{12}", values["lrn"]):
+    if values["lrn"] and not re.fullmatch(r"[0-9]{12}", values["lrn"]):
         errors.append("LRN must contain exactly 12 digits.")
 
     for field, label in (
@@ -129,7 +129,7 @@ def save_student_profile_details(user_id, details):
             if not re.fullmatch(r"[+0-9() .-]+", number):
                 errors.append(f"{label} may contain digits, +, spaces, hyphens, and parentheses only.")
             else:
-                digit_count = len(re.sub(r"\\D", "", number))
+                digit_count = len(re.sub(r"[^0-9]", "", number))
                 if not 7 <= digit_count <= 15:
                     errors.append(f"{label} must contain 7 to 15 digits.")
 
