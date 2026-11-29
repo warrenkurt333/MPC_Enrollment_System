@@ -67,7 +67,8 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
                 request_id INTEGER NOT NULL,
                 previous_grade_released INTEGER,
                 subject_code TEXT NOT NULL,
-                previous_grade TEXT
+                previous_grade TEXT,
+                student_reported_instructor TEXT
             );
 
             INSERT INTO students VALUES (10, 100, 'BSCpE');
