@@ -1437,8 +1437,9 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             ]
             if invalid_changes:
                 return False, (
-                    "Only subjects currently marked DROP can be changed after "
-                    "previous grades have been encoded."
+                    "This request is no longer in Pending Grades. After "
+                    "previous grades have been encoded, only subjects currently "
+                    "marked DROP can be changed."
                 )
 
         changed_count = 0
