@@ -624,7 +624,7 @@ def save_profile():
     saved, result = save_student_profile_details(user_id, details)
     if not saved:
         messagebox.showerror(
-            "Unable to Save Profile", str(result),
+            "Please Check Profile Information", str(result),
             parent=studentDashboard
         )
         return
