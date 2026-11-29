@@ -12,7 +12,7 @@ def export_curriculum_checklist_pdf(
     parent=None,
     enrolled_date="Not yet enrolled",
 ):
-    """Export all curriculum rows to one landscape A4 page."""
+    """Export a print-ready A4 landscape PDF; long checklists continue on later pages."""
     try:
         from reportlab.lib import colors
         from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -20,7 +20,7 @@ def export_curriculum_checklist_pdf(
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
         from reportlab.platypus import (
-            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepInFrame
+            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
         )
     except ImportError:
         messagebox.showerror(
@@ -183,12 +183,9 @@ def export_curriculum_checklist_pdf(
             title=f"Curriculum Checklist - {student_id}",
             author="MPC Enrollment System",
         )
-        available_height = page_height - top_margin - bottom_margin
-        compact_story = KeepInFrame(
-            usable_width, available_height, story, mode="shrink",
-            hAlign="LEFT", vAlign="TOP",
-        )
-        document.build([compact_story], onFirstPage=add_page_number,
+        # Let long checklists flow onto additional A4 pages instead of
+        # shrinking every row until the text becomes too small to print.
+        document.build(story, onFirstPage=add_page_number,
                        onLaterPages=add_page_number)
     except Exception as exc:
         messagebox.showerror(
