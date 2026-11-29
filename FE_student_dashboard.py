@@ -632,6 +632,7 @@ def save_profile():
         "Profile Saved", str(result), parent=studentDashboard
     )
     set_profile_editable(False)
+    show_profile_summary({key: profile_value(key) for key in profile_fields})
 
 
 save_profile_button = create_styled_button(
@@ -650,13 +651,119 @@ edit_profile_button = create_styled_button(
     profile_actions, text="EDIT", width=130, height=38,
     fg_color="#E7BD35", hover_color="#D4A91E",
     text_color="#111111",
-    command=lambda: set_profile_editable(True)
+    command=edit_profile
 )
 edit_profile_button.pack(side="left", padx=8)
 
-profile_has_saved_data = bool(profile_details)
-set_profile_editable(not profile_has_saved_data)
-if not profile_has_saved_data:
+# After a successful save, switch to a clean read-only profile summary.
+# The input form is shown again only when the student selects EDIT.
+profile_view = customtkinter.CTkScrollableFrame(
+    ProfileFrame, fg_color="transparent", corner_radius=0
+)
+
+
+def show_profile_summary(details):
+    for child in profile_view.winfo_children():
+        child.destroy()
+
+    display_sections = [
+        ("STUDENT INFO", [
+            ("Name", "student_name"),
+            ("Gender", "gender"),
+            ("LRN", "lrn"),
+            ("Email Address", "email_address"),
+            ("Home Address", "home_address"),
+            ("Contact Number", "contact_number"),
+            ("Civil Status", "civil_status"),
+            ("Birthdate", "birthdate"),
+            ("Birth Place", "birth_place"),
+            ("Year and Major", "year_major"),
+            ("Student Status", "student_status"),
+        ]),
+        ("GUARDIAN INFO", [
+            ("Name of Guardian", "guardian_name"),
+            ("Relationship", "guardian_relationship"),
+            ("Contact Number of Guardian", "guardian_contact_number"),
+            ("Occupation", "guardian_occupation"),
+        ]),
+    ]
+
+    for section_title, fields in display_sections:
+        section_card = customtkinter.CTkFrame(
+            profile_view, fg_color="#FFFFFF", corner_radius=14,
+            border_width=1, border_color="#E7BD35"
+        )
+        section_card.pack(fill="x", pady=(0, 16))
+        customtkinter.CTkLabel(
+            section_card, text=section_title,
+            font=("Segoe UI", 17, "bold"), text_color="#3B2854"
+        ).pack(anchor="w", padx=20, pady=(16, 8))
+
+        values_grid = customtkinter.CTkFrame(
+            section_card, fg_color="transparent"
+        )
+        values_grid.pack(fill="x", padx=12, pady=(0, 14))
+        values_grid.grid_columnconfigure((0, 1), weight=1, uniform="profile_view")
+
+        for index, (label, key) in enumerate(fields):
+            row, column = divmod(index, 2)
+            value = str(details.get(key) or "").strip() or "—"
+            value_card = customtkinter.CTkFrame(
+                values_grid, fg_color="#F8F6FA", corner_radius=9
+            )
+            value_card.grid(
+                row=row, column=column, sticky="ew",
+                padx=7, pady=6
+            )
+            customtkinter.CTkLabel(
+                value_card, text=label.upper(),
+                font=("Segoe UI", 10, "bold"), text_color="#777080"
+            ).pack(anchor="w", padx=12, pady=(9, 2))
+            customtkinter.CTkLabel(
+                value_card, text=value,
+                font=("Segoe UI", 13), text_color="#30263A",
+                justify="left", anchor="w", wraplength=430
+            ).pack(fill="x", padx=12, pady=(0, 10))
+
+    edit_action = customtkinter.CTkFrame(
+        profile_view, fg_color="transparent"
+    )
+    edit_action.pack(fill="x", pady=(0, 16))
+    create_styled_button(
+        edit_action, text="EDIT PROFILE", width=150, height=40,
+        fg_color="#3B2854", hover_color="#49365F",
+        command=edit_profile
+    ).pack(side="right", padx=8)
+
+
+def edit_profile():
+    profile_view.pack_forget()
+    profile_scroll.pack(fill="both", expand=True)
+    set_profile_editable(True)
+    save_profile_button.configure(state="normal")
+    edit_profile_button.configure(state="disabled")
+
+
+def enter_profile_form():
+    profile_view.pack_forget()
+    profile_scroll.pack(fill="both", expand=True)
+    set_profile_editable(True)
+    edit_profile_button.configure(state="disabled")
+
+
+profile_has_saved_data = bool(profile_details) and any(
+    str(profile_details.get(key) or "").strip()
+    for key in PROFILE_FIELDS
+) if "PROFILE_FIELDS" in globals() else bool(profile_details)
+if profile_has_saved_data:
+    show_profile_summary(profile_details)
+    profile_scroll.pack_forget()
+    profile_view.pack(fill="both", expand=True)
+    set_profile_editable(False)
+else:
+    profile_view.pack_forget()
+    profile_scroll.pack(fill="both", expand=True)
+    set_profile_editable(True)
     edit_profile_button.configure(state="disabled")
 
 
