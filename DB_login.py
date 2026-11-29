@@ -4,11 +4,11 @@ import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-DATABASE_PATH = os.path.join(
-    BASE_DIR,
-    "database",
-    "Enrollment.db"
+DATABASE_PATH = os.environ.get(
+    "MPES_DATABASE_PATH",
+    os.path.join(BASE_DIR, "database", "Enrollment.db")
 )
+DATABASE_PATH = os.path.abspath(DATABASE_PATH)
 
 def connect_db():
     connection = sqlite3.connect(DATABASE_PATH)

@@ -16,7 +16,6 @@ ALLOWED_YEAR_LEVELS = {
     "3RD YEAR": "3rd Year",
     "4TH YEAR": "4th Year",
     "IRREGULAR": "Irregular",
-    "TRANSFEREE": "Transferee",
 }
 
 
@@ -55,11 +54,12 @@ def get_all_students():
                 users.full_name,
                 users.email,
                 students.program,
-                students.year_level
+                CASE WHEN UPPER(TRIM(students.year_level)) = 'TRANSFEREE' THEN 'Irregular' ELSE students.year_level END
             FROM students
             INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
-            ORDER BY users.full_name ASC
+            ORDER BY users.user_id DESC
+            LIMIT 20
         """)
         return cursor.fetchall()
 
@@ -83,16 +83,17 @@ def search_students(keyword):
                 users.full_name,
                 users.email,
                 students.program,
-                students.year_level
+                CASE WHEN UPPER(TRIM(students.year_level)) = 'TRANSFEREE' THEN 'Irregular' ELSE students.year_level END
             FROM students
             INNER JOIN users ON students.user_id = users.user_id
             WHERE users.role = 'Student'
               AND (
                     students.student_id LIKE ?
                     OR users.full_name LIKE ?
+                    OR users.email LIKE ?
               )
-            ORDER BY users.full_name ASC
-        """, (f"%{keyword}%", f"%{keyword}%"))
+            ORDER BY users.user_id DESC
+        """, (f"%{keyword}%", f"%{keyword}%", f"%{keyword}%"))
         return cursor.fetchall()
 
     except sqlite3.Error as error:

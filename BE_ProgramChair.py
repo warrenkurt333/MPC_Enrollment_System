@@ -6,6 +6,7 @@ from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
 from BE_Curriculum import get_full_curriculum
 from BE_Grades import check_subject_prerequisites
+from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
 def add_program_chair(full_name, email, password, program_code):
 
@@ -263,7 +264,9 @@ def save_student_enrollment(
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND status = 'Program Chair Verified'
+              AND LOWER(TRIM(status)) = 'program chair verified'
+            ORDER BY request_id DESC
+            LIMIT 1
         """, (student_record_id, academic_period_id))
         request = cursor.fetchone()
         if request is None:
@@ -340,8 +343,17 @@ def save_student_enrollment(
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Subjects Assigned'
-            WHERE request_id = ? AND status = 'Program Chair Verified'
-        """, (request[0],))
+            WHERE request_id = ?
+              AND student_record_id = ?
+              AND academic_period_id = ?
+              AND LOWER(TRIM(status)) = 'program chair verified'
+        """, (request[0], student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "The verified enrollment request changed during assignment. "
+                "Refresh the student record and try again."
+            )
         connection.commit()
 
         return True, {
@@ -366,6 +378,9 @@ def get_program_enrollment_records(user_id):
     cursor = connection.cursor()
 
     try:
+        # Ensure approval tracking exists before excluding sent records from
+        # the active Enrollment Records list. The enrollment itself is retained.
+        _ensure_subject_approval_tables(cursor)
         cursor.execute("""
             SELECT
                 e.enrollment_id,
@@ -378,7 +393,17 @@ def get_program_enrollment_records(user_id):
                 COALESCE(
                     GROUP_CONCAT(DISTINCT sub.subject_code || ' - ' || sub.subject_title),
                     'No subjects recorded'
-                ) AS subjects
+                ) AS subjects,
+                COALESCE((
+                    SELECT sec.section_name
+                    FROM student_section_assignments asa
+                    JOIN program_sections sec ON sec.section_id = asa.section_id
+                    WHERE asa.student_record_id = e.student_record_id
+                      AND asa.academic_period_id = e.academic_period_id
+                    LIMIT 1
+                ), 'Not Assigned') AS section_name,
+                e.student_record_id,
+                e.academic_period_id
             FROM program_chairs pc
             JOIN programs p
                 ON pc.program_id = p.program_id
@@ -402,6 +427,12 @@ def get_program_enrollment_records(user_id):
             LEFT JOIN subjects sub
                 ON cs.subject_id = sub.subject_id
             WHERE pc.user_id = ?
+              AND LOWER(TRIM(COALESCE(e.status, ''))) <> 'enrolled'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM enrollment_subject_approvals esa
+                  WHERE esa.enrollment_id = e.enrollment_id
+              )
             GROUP BY
                 e.enrollment_id,
                 st.student_id,

@@ -374,3 +374,122 @@ def delete_admin_curriculum_subject(admin_user_id, curriculum_subject_id):
         return False, f"Unable to remove curriculum subject: {error}"
     finally:
         connection.close()
+
+
+
+def add_admin_program(admin_user_id, program_code, program_name):
+    """Create a program after validating the Admin session and unique code."""
+    code = str(program_code or "").strip().upper()
+    name = str(program_name or "").strip()
+    if not code or not name:
+        return False, "Program code and program name are required."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _admin_authorized(cursor, admin_user_id):
+            return False, "Admin authorization required."
+        cursor.execute(
+            "INSERT INTO programs (program_code, program_name) VALUES (?, ?)",
+            (code, name)
+        )
+        connection.commit()
+        return True, "Program created successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "A program with this code already exists."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Unable to create program: {error}"
+    finally:
+        connection.close()
+
+
+def update_admin_program(admin_user_id, program_id, program_code, program_name):
+    """Update program details without silently changing student program links."""
+    code = str(program_code or "").strip().upper()
+    name = str(program_name or "").strip()
+    if not code or not name:
+        return False, "Program code and program name are required."
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _admin_authorized(cursor, admin_user_id):
+            return False, "Admin authorization required."
+        cursor.execute(
+            "SELECT program_code FROM programs WHERE program_id = ?",
+            (program_id,)
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            return False, "Program not found."
+        old_code = existing[0]
+        if code != old_code:
+            cursor.execute(
+                "SELECT 1 FROM students WHERE UPPER(TRIM(program)) = UPPER(TRIM(?)) LIMIT 1",
+                (old_code,)
+            )
+            if cursor.fetchone():
+                return False, "Program code cannot be changed while student records use it."
+        cursor.execute(
+            "UPDATE programs SET program_code = ?, program_name = ? WHERE program_id = ?",
+            (code, name, program_id)
+        )
+        connection.commit()
+        return True, "Program updated successfully."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return False, "Another program already uses this code."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Unable to update program: {error}"
+    finally:
+        connection.close()
+
+
+def delete_admin_program(admin_user_id, program_id):
+    """Delete only unused programs; preserve every program referenced by records."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _admin_authorized(cursor, admin_user_id):
+            return False, "Admin authorization required."
+        cursor.execute(
+            "SELECT program_code FROM programs WHERE program_id = ?",
+            (program_id,)
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            return False, "Program not found."
+        code = existing[0]
+        checks = (
+            ("curriculum_subjects", "program_id", program_id),
+            ("program_chairs", "program_id", program_id),
+            ("registrar_assignments", "program_id", program_id),
+            ("program_sections", "program_id", program_id),
+        )
+        for table, column, value in checks:
+            cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table,)
+            )
+            if cursor.fetchone():
+                cursor.execute(
+                    f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1",
+                    (value,)
+                )
+                if cursor.fetchone():
+                    return False, "This program is in use and cannot be deleted. Remove or reassign its linked records first."
+        cursor.execute(
+            "SELECT 1 FROM students WHERE UPPER(TRIM(program)) = UPPER(TRIM(?)) LIMIT 1",
+            (code,)
+        )
+        if cursor.fetchone():
+            return False, "This program has student records and cannot be deleted."
+        cursor.execute("DELETE FROM programs WHERE program_id = ?", (program_id,))
+        connection.commit()
+        return True, "Program deleted successfully."
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Unable to delete program: {error}"
+    finally:
+        connection.close()

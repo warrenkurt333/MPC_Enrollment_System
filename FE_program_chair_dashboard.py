@@ -218,7 +218,7 @@ def open_student_list_window():
 
     classification_filter = ctk.CTkOptionMenu(
         controls,
-        values=["All Classifications", "Regular", "Irregular", "Transferee", "Not Submitted"],
+        values=["All Classifications", "Regular", "Irregular", "Not Submitted"],
         height=36,
         fg_color="#6B587D",
         button_color="#806D91",
@@ -369,7 +369,343 @@ def open_student_list_window():
     render_students()
 
 
+def open_section_management_window():
+    from BE_ProgramChairSections import (
+        get_section_setup_options,
+        create_program_section,
+        get_program_sections,
+        get_section_students,
+        get_section_eligible_students,
+        assign_student_to_section,
+        update_program_section,
+        delete_program_section
+    )
+
+    ok, setup = get_section_setup_options(user_id)
+    if not ok:
+        messagebox.showerror("Section Management", str(setup), parent=app)
+        return
+    setup["year_levels"] = [
+        level for level in setup["year_levels"]
+        if str(level).strip().casefold() != "mid-year"
+    ]
+    if not setup["periods"] or not setup["year_levels"]:
+        messagebox.showinfo(
+            "Section Management",
+            "Please make sure your program has academic periods and First Year to Fourth Year curriculum levels.",
+            parent=app
+        )
+        return
+
+    window = ctk.CTkToplevel(app)
+    window.title("Program Chair - Section Management")
+    window.geometry("1120x760")
+    window.minsize(900, 620)
+    window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(window)
+
+    ctk.CTkLabel(
+        window, text=f"{setup['program_code']} - Section Management",
+        font=("Arial", 24, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=24, pady=(20, 5))
+    ctk.CTkLabel(
+        window,
+        text="Create sections for an academic period and assign students who already have an enrollment record.",
+        font=("Arial", 13), text_color="#6B587D", wraplength=1000
+    ).pack(anchor="w", padx=24, pady=(0, 14))
+
+    period_labels = {
+        f"{row[1]} | {row[2]}": row[0] for row in setup["periods"]
+    }
+    period_values = list(period_labels.keys())
+    selected_period_label = StringVar(value=period_values[0])
+
+    create_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
+    create_frame.pack(fill="x", padx=22, pady=(0, 14))
+    ctk.CTkLabel(
+        create_frame, text="CREATE SECTION",
+        font=("Arial", 15, "bold"), text_color="#352447"
+    ).grid(row=0, column=0, columnspan=3, sticky="w", padx=16, pady=(14, 8))
+
+    period_menu = ctk.CTkOptionMenu(
+        create_frame, values=period_values, variable=selected_period_label,
+        height=36, width=220, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F"
+    )
+    period_menu.grid(row=1, column=0, padx=12, pady=(0, 14), sticky="ew")
+
+    year_menu = ctk.CTkOptionMenu(
+        create_frame, values=setup["year_levels"], height=36, width=190,
+        fg_color="#352447", button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    year_menu.grid(row=1, column=1, padx=12, pady=(0, 14), sticky="ew")
+
+    section_number_entry = ctk.CTkEntry(
+        create_frame, placeholder_text="Section number (e.g. 1)", height=36, width=220
+    )
+    section_number_entry.grid(row=1, column=2, padx=12, pady=(0, 14), sticky="ew")
+    for column_index in range(4):
+        create_frame.grid_columnconfigure(column_index, weight=1)
+
+    list_frame = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
+    list_frame.pack(fill="both", expand=True, padx=22, pady=(0, 18))
+    ctk.CTkLabel(
+        list_frame, text="SECTIONS",
+        font=("Arial", 15, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=16, pady=(14, 8))
+
+    sections_scroll = ctk.CTkScrollableFrame(
+        list_frame, fg_color="transparent"
+    )
+    sections_scroll.pack(fill="both", expand=True, padx=10, pady=(0, 12))
+
+    def refresh_sections():
+        for child in sections_scroll.winfo_children():
+            child.destroy()
+
+        period_id = period_labels[selected_period_label.get()]
+        success, sections = get_program_sections(user_id, period_id)
+        if not success:
+            ctk.CTkLabel(
+                sections_scroll, text=str(sections),
+                text_color="#A33A3A"
+            ).pack(anchor="w", padx=10, pady=10)
+            return
+
+        if not sections:
+            ctk.CTkLabel(
+                sections_scroll, text="No sections created for this academic period yet.",
+                text_color="#6B587D"
+            ).pack(anchor="w", padx=10, pady=12)
+            return
+
+        for section in sections:
+            section_id, section_name, year_level, school_year, semester, student_count = section
+            card = ctk.CTkFrame(
+                sections_scroll, fg_color="#F6F3F8", corner_radius=10
+            )
+            card.pack(fill="x", padx=5, pady=6)
+
+            ctk.CTkLabel(
+                card,
+                text=f"{section_name}  |  {year_level}",
+                font=("Arial", 15, "bold"), text_color="#352447"
+            ).pack(anchor="w", padx=12, pady=(10, 2))
+            ctk.CTkLabel(
+                card,
+                text=f"{school_year} - {semester}  |  {student_count} assigned student(s)",
+                font=("Arial", 11), text_color="#6B587D"
+            ).pack(anchor="w", padx=12, pady=(0, 8))
+
+            action_row = ctk.CTkFrame(card, fg_color="transparent")
+            action_row.pack(fill="x", padx=10, pady=(0, 10))
+
+            def manage_section(sid=section_id, title=section_name):
+                open_section_students_window(sid, title)
+
+            create_styled_button(
+                action_row, text="DELETE", height=32,
+                fg_color="#A33A3A", hover_color="#842D2D",
+                command=lambda sid=section_id, name=section_name: delete_section(sid, name)
+            ).pack(side="right", padx=(6, 0))
+            create_styled_button(
+                action_row, text="EDIT", height=32,
+                command=lambda sid=section_id, name=section_name: edit_section(sid, name)
+            ).pack(side="right", padx=(6, 0))
+            create_styled_button(
+                action_row, text="MANAGE STUDENTS", height=32,
+                command=manage_section
+            ).pack(side="right")
+
+    def edit_section(section_id, current_name):
+        dialog = ctk.CTkInputDialog(
+            title="Edit Section",
+            text=f"Enter the new section number for {current_name}:"
+        )
+        section_number = dialog.get_input()
+        if section_number is None:
+            return
+        ok, result = update_program_section(
+            user_id, section_id, section_number
+        )
+        if ok:
+            messagebox.showinfo("Section Management", result, parent=window)
+            refresh_sections()
+        else:
+            messagebox.showerror("Section Management", result, parent=window)
+
+    def delete_section(section_id, section_name):
+        if not messagebox.askyesno(
+            "Delete Section",
+            f"Delete empty section {section_name}? Sections with assigned students cannot be deleted.",
+            parent=window
+        ):
+            return
+        ok, result = delete_program_section(user_id, section_id)
+        if ok:
+            messagebox.showinfo("Section Management", result, parent=window)
+            refresh_sections()
+        else:
+            messagebox.showerror("Section Management", result, parent=window)
+
+    def create_section():
+        try:
+            period_label = selected_period_label.get()
+            period_id = period_labels.get(period_label)
+            if period_id is None:
+                messagebox.showerror(
+                    "Section Management",
+                    "Please select a valid academic period.",
+                    parent=window
+                )
+                return
+
+            selected_year = year_menu.get()
+            entered_number = section_number_entry.get().strip()
+            if not entered_number:
+                messagebox.showwarning(
+                    "Section Management",
+                    "Enter a section number first (e.g. 1).",
+                    parent=window
+                )
+                section_number_entry.focus_set()
+                return
+
+            success, message = create_program_section(
+                user_id, period_id, selected_year, entered_number
+            )
+            if success:
+                messagebox.showinfo("Section Management", message, parent=window)
+                section_number_entry.delete(0, "end")
+                refresh_sections()
+            else:
+                messagebox.showerror("Section Management", str(message), parent=window)
+        except Exception as error:
+            print("CREATE SECTION ERROR:", repr(error))
+            messagebox.showerror(
+                "Section Management",
+                f"Unable to create section: {error}",
+                parent=window
+            )
+
+    create_button = ctk.CTkButton(
+        create_frame,
+        text="CREATE SECTION",
+        height=36,
+        command=create_section,
+        fg_color="#352447",
+        hover_color="#59436F",
+        text_color="#FFFFFF",
+        font=("Arial", 12, "bold"),
+        corner_radius=8
+    )
+    create_button.grid(
+        row=1, column=3, padx=12, pady=(0, 14), sticky="ew"
+    )
+    create_frame.grid_columnconfigure(3, weight=1)
+
+    period_menu.configure(command=lambda _value: refresh_sections())
+    refresh_sections()
+
+
+def open_section_students_window(section_id, section_name):
+    from BE_ProgramChairSections import (
+        get_section_students,
+        get_section_eligible_students,
+        assign_student_to_section
+    )
+
+    window = ctk.CTkToplevel(app)
+    window.title(f"Section - {section_name}")
+    window.geometry("850x620")
+    window.minsize(700, 500)
+    window.configure(fg_color="#F6F3F8")
+    bring_window_to_front(window)
+
+    ctk.CTkLabel(
+        window, text=f"{section_name} - Assigned Students",
+        font=("Arial", 22, "bold"), text_color="#352447"
+    ).pack(anchor="w", padx=22, pady=(18, 10))
+
+    controls = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=10)
+    controls.pack(fill="x", padx=20, pady=(0, 12))
+
+    eligible_ok, eligible = get_section_eligible_students(user_id, section_id)
+    if not eligible_ok:
+        messagebox.showerror("Section Management", str(eligible), parent=window)
+        window.destroy()
+        return
+
+    eligible_labels = {
+        f"{row[1]} - {row[2]} ({row[3]})": row[0] for row in eligible
+    }
+    eligible_values = list(eligible_labels.keys())
+    student_menu = ctk.CTkOptionMenu(
+        controls, values=eligible_values or ["No eligible enrolled students"],
+        height=36, width=420, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F",
+        state="normal" if eligible_values else "disabled"
+    )
+    student_menu.pack(side="left", padx=12, pady=12)
+
+    students_frame = ctk.CTkScrollableFrame(
+        window, fg_color="#FFFFFF", corner_radius=10
+    )
+    students_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+
+    def refresh_students():
+        for child in students_frame.winfo_children():
+            child.destroy()
+        ok, students = get_section_students(user_id, section_id)
+        if not ok:
+            ctk.CTkLabel(students_frame, text=str(students)).pack(anchor="w", padx=12, pady=10)
+            return
+        if not students:
+            ctk.CTkLabel(
+                students_frame, text="No students assigned to this section yet.",
+                text_color="#6B587D"
+            ).pack(anchor="w", padx=12, pady=10)
+        for row in students:
+            ctk.CTkLabel(
+                students_frame,
+                text=f"{row[0]}  |  {row[1]}  |  {row[2]}",
+                font=("Arial", 12), text_color="#352447"
+            ).pack(anchor="w", padx=12, pady=7)
+
+    def add_student():
+        selected = student_menu.get()
+        student_record_id = eligible_labels.get(selected)
+        if student_record_id is None:
+            return
+        ok, message = assign_student_to_section(
+            user_id, section_id, student_record_id
+        )
+        if ok:
+            messagebox.showinfo("Section Management", message, parent=window)
+            eligible_labels.pop(selected, None)
+            remaining = list(eligible_labels.keys())
+            student_menu.configure(
+                values=remaining or ["No eligible enrolled students"],
+                state="normal" if remaining else "disabled"
+            )
+            if remaining:
+                student_menu.set(remaining[0])
+            refresh_students()
+        else:
+            messagebox.showerror("Section Management", message, parent=window)
+
+    create_styled_button(
+        controls, text="ADD STUDENT", height=36, command=add_student
+    ).pack(side="left", padx=(0, 12), pady=12)
+    refresh_students()
+
+
 def open_enrollment_records_window():
+    from BE_StudentSubjectApproval import (
+        get_enrollment_approval_status,
+        send_enrollment_for_student_approval,
+    )
     success, records = get_program_enrollment_records(user_id)
 
     if not success:
@@ -404,7 +740,7 @@ def open_enrollment_records_window():
     controls = ctk.CTkFrame(records_window, fg_color="transparent")
     controls.pack(fill="x", padx=20, pady=(0, 10))
     controls.grid_columnconfigure(0, weight=3)
-    controls.grid_columnconfigure(1, weight=1)
+    controls.grid_columnconfigure((1, 2, 3), weight=1)
 
     search_entry = ctk.CTkEntry(
         controls,
@@ -424,8 +760,37 @@ def open_enrollment_records_window():
         button_color="#59436F",
         button_hover_color="#49365F"
     )
-    status_menu.grid(row=0, column=1, sticky="ew")
+    status_menu.grid(row=0, column=1, padx=(0, 6), sticky="ew")
     status_menu.set("All Statuses")
+
+    section_values = ["All Sections"] + sorted({
+        str(record[8] or "Not Assigned") for record in records
+    }, key=str.casefold)
+    section_menu = ctk.CTkOptionMenu(
+        controls,
+        values=section_values,
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    section_menu.grid(row=0, column=2, padx=(0, 6), sticky="ew")
+    section_menu.set("All Sections")
+
+    sort_menu = ctk.CTkOptionMenu(
+        controls,
+        values=[
+            "Newest First", "Oldest First",
+            "Student Name A-Z", "Student Name Z-A",
+            "Academic Period"
+        ],
+        height=38,
+        fg_color="#352447",
+        button_color="#59436F",
+        button_hover_color="#49365F"
+    )
+    sort_menu.grid(row=0, column=3, sticky="ew")
+    sort_menu.set("Newest First")
 
     result_label = ctk.CTkLabel(
         records_window,
@@ -439,7 +804,214 @@ def open_enrollment_records_window():
         records_window,
         fg_color="transparent"
     )
-    records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+    records_frame.pack(fill="both", expand=True, padx=20, pady=(0, 8))
+
+    page_controls = ctk.CTkFrame(records_window, fg_color="transparent")
+    page_controls.pack(fill="x", padx=20, pady=(0, 12))
+    current_page = {"value": 0}
+    page_label = ctk.CTkLabel(
+        page_controls, text="Page 1 of 1",
+        font=("Arial", 11), text_color="#6B587D"
+    )
+    page_label.pack(side="left")
+    previous_page_button = create_styled_button(
+        page_controls, text="PREVIOUS", height=30,
+        fg_color="#777777", hover_color="#5F5F5F"
+    )
+    previous_page_button.pack(side="right", padx=(8, 0))
+    next_page_button = create_styled_button(
+        page_controls, text="NEXT", height=30
+    )
+    next_page_button.pack(side="right")
+
+    def open_enrollment_editor(enrollment_id):
+        from BE_ProgramChairRecords import (
+            get_enrollment_edit_options,
+            update_enrollment_record
+        )
+
+        ok, data = get_enrollment_edit_options(user_id, enrollment_id)
+        if not ok:
+            messagebox.showerror(
+                "Edit Enrollment Record", str(data), parent=records_window
+            )
+            return
+
+        editor = ctk.CTkToplevel(records_window)
+        editor.title(f"Edit Enrollment #{enrollment_id}")
+        editor.geometry("900x720")
+        editor.minsize(760, 560)
+        editor.configure(fg_color="#F6F3F8")
+        editor.transient(records_window)
+        bring_window_to_front(editor)
+
+        ctk.CTkLabel(
+            editor, text=f"EDIT ENROLLMENT #{enrollment_id}",
+            font=("Arial", 20, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=22, pady=(18, 4))
+        ctk.CTkLabel(
+            editor,
+            text=(
+                "Update the student's subject assignments and section. "
+                "Only For Assessment records without an EAF or grade records can be changed."
+            ),
+            font=("Arial", 12), text_color="#6B587D",
+            wraplength=840, justify="left"
+        ).pack(anchor="w", padx=22, pady=(0, 12))
+
+        section_frame = ctk.CTkFrame(editor, fg_color="#FFFFFF", corner_radius=10)
+        section_frame.pack(fill="x", padx=20, pady=(0, 12))
+        ctk.CTkLabel(
+            section_frame, text="SECTION ASSIGNMENT",
+            font=("Arial", 14, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=14, pady=(12, 6))
+
+        section_labels = ["Not Assigned"] + [
+            f"{row[1]} ({row[2]})" for row in data["sections"]
+        ]
+        section_lookup = {"Not Assigned": None}
+        for row in data["sections"]:
+            section_lookup[f"{row[1]} ({row[2]})"] = row[0]
+
+        current_section_id = (
+            data["current_section"][0] if data["current_section"] else None
+        )
+        current_section_label = next(
+            (
+                label for label, section_value in section_lookup.items()
+                if section_value == current_section_id
+            ),
+            "Not Assigned"
+        )
+        section_menu = ctk.CTkOptionMenu(
+            section_frame, values=section_labels, height=36,
+            fg_color="#352447", button_color="#59436F",
+            button_hover_color="#49365F"
+        )
+        section_menu.set(current_section_label)
+        section_menu.pack(fill="x", padx=14, pady=(0, 12))
+
+        subject_frame = ctk.CTkFrame(editor, fg_color="#FFFFFF", corner_radius=10)
+        subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+        ctk.CTkLabel(
+            subject_frame, text="SUBJECTS",
+            font=("Arial", 14, "bold"), text_color="#352447"
+        ).pack(anchor="w", padx=14, pady=(12, 2))
+        ctk.CTkLabel(
+            subject_frame,
+            text="Check subjects to retain or add; uncheck subjects to remove them from this enrollment.",
+            font=("Arial", 11), text_color="#6B587D",
+            wraplength=820, justify="left"
+        ).pack(anchor="w", padx=14, pady=(0, 8))
+
+        subject_scroll = ctk.CTkScrollableFrame(
+            subject_frame, fg_color="#F6F3F8", corner_radius=8
+        )
+        subject_scroll.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+
+        subject_checks = []
+        current_ids = set(data["current_subject_ids"])
+        available_subjects = data.get("subjects") or []
+        if not available_subjects:
+            ctk.CTkLabel(
+                subject_scroll,
+                text=(
+                    "No curriculum subjects were returned for this program. "
+                    "Please check the program curriculum setup."
+                ),
+                font=("Arial", 12),
+                text_color="#A33A3A",
+                wraplength=760,
+                justify="left"
+            ).pack(anchor="w", padx=12, pady=16)
+        for subject in available_subjects:
+            subject_id = subject["curriculum_subject_id"]
+            prerequisite = subject.get("prerequisite") or "None"
+            corequisite = subject.get("corequisite") or "None"
+            label = (
+                f"{subject['subject_code']} - {subject['subject_title']} "
+                f"({subject['units']} units)\n"
+                f"{subject.get('year_level', '')} | {subject.get('semester', '')}  "
+                f"| Prerequisite: {prerequisite} | Corequisite: {corequisite}"
+            )
+            checkbox = ctk.CTkCheckBox(
+                subject_scroll, text=label, font=("Arial", 11),
+                text_color="#352447", fg_color="#352447",
+                hover_color="#59436F"
+            )
+            if subject_id in current_ids:
+                checkbox.select()
+            checkbox.pack(anchor="w", fill="x", padx=10, pady=6)
+            subject_checks.append((subject, checkbox))
+
+        reason_entry = ctk.CTkEntry(
+            editor,
+            placeholder_text="Reason for changes / rule override (if applicable)",
+            height=36
+        )
+        reason_entry.pack(fill="x", padx=20, pady=(0, 12))
+
+        def save_enrollment_changes():
+            selected_ids = [
+                subject["curriculum_subject_id"]
+                for subject, checkbox in subject_checks
+                if checkbox.get()
+            ]
+            if not selected_ids:
+                messagebox.showwarning(
+                    "Edit Enrollment Record",
+                    "At least one subject must remain assigned.",
+                    parent=editor
+                )
+                return
+
+            if not messagebox.askyesno(
+                "Confirm Enrollment Update",
+                "Save the selected subjects and section for this enrollment?",
+                parent=editor
+            ):
+                return
+
+            save_button.configure(state="disabled", text="Saving...")
+            editor.update_idletasks()
+            saved, result = update_enrollment_record(
+                user_id,
+                enrollment_id,
+                selected_ids,
+                section_lookup[section_menu.get()],
+                reason_entry.get().strip()
+            )
+            save_button.configure(state="normal", text="SAVE CHANGES")
+            if not saved:
+                messagebox.showerror(
+                    "Edit Enrollment Record", str(result), parent=editor
+                )
+                return
+
+            messagebox.showinfo(
+                "Enrollment Updated",
+                f"{result['message']}\n"
+                f"Subjects added: {result['added_count']}\n"
+                f"Subjects removed: {result['removed_count']}\n"
+                f"Section: {result['section_name']}",
+                parent=editor
+            )
+            editor.destroy()
+            refresh_records()
+
+        action_row = ctk.CTkFrame(editor, fg_color="transparent")
+        action_row.pack(fill="x", padx=20, pady=(0, 16))
+        create_styled_button(
+            action_row, text="CANCEL", height=38,
+            fg_color="#777777", hover_color="#5F5F5F",
+            command=editor.destroy
+        ).pack(side="right", padx=(8, 0))
+        save_button = create_styled_button(
+            action_row, text="SAVE CHANGES", height=38,
+            command=save_enrollment_changes
+        )
+        save_button.pack(side="right")
+        editor.grab_set()
 
     def render_records(_value=None):
         for widget in records_frame.winfo_children():
@@ -447,9 +1019,14 @@ def open_enrollment_records_window():
 
         query = search_entry.get().strip().casefold()
         selected_status = status_menu.get()
+        selected_section = section_menu.get()
         filtered_records = []
 
         for record in records:
+            # Completed enrollments are handled by the downstream workflow;
+            # keep this workspace focused on records still being prepared.
+            if str(record[5] or "").strip().casefold() == "enrolled":
+                continue
             searchable = " ".join(
                 str(value if value is not None else "")
                 for value in record
@@ -459,11 +1036,60 @@ def open_enrollment_records_window():
                 selected_status == "All Statuses"
                 or str(record[5]) == selected_status
             )
-            if status_matches and (not query or query in searchable):
+            section_matches = (
+                selected_section == "All Sections"
+                or str(record[8] or "Not Assigned") == selected_section
+            )
+            if (
+                status_matches
+                and section_matches
+                and (not query or query in searchable)
+            ):
                 filtered_records.append(record)
 
-        result_label.configure(
-            text=f"Showing {len(filtered_records)} of {len(records)} enrollment records"
+        sort_choice = sort_menu.get()
+        if sort_choice == "Oldest First":
+            filtered_records.sort(key=lambda row: str(row[6] or ""))
+        elif sort_choice == "Student Name A-Z":
+            filtered_records.sort(key=lambda row: str(row[2] or "").casefold())
+        elif sort_choice == "Student Name Z-A":
+            filtered_records.sort(
+                key=lambda row: str(row[2] or "").casefold(), reverse=True
+            )
+        elif sort_choice == "Academic Period":
+            filtered_records.sort(
+                key=lambda row: (str(row[3] or ""), str(row[4] or "")),
+                reverse=True
+            )
+        else:
+            filtered_records.sort(
+                key=lambda row: (str(row[6] or ""), int(row[0] or 0)),
+                reverse=True
+            )
+
+        page_size = 10
+        page_count = max(1, (len(filtered_records) + page_size - 1) // page_size)
+        current_page["value"] = max(
+            0, min(current_page["value"], page_count - 1)
+        )
+        start_index = current_page["value"] * page_size
+        visible_records = filtered_records[start_index:start_index + page_size]
+        if filtered_records:
+            result_label.configure(
+                text=(
+                    f"Showing {start_index + 1}-{start_index + len(visible_records)} "
+                    f"of {len(filtered_records)} filtered records "
+                    f"({len(records)} total)"
+                )
+            )
+        else:
+            result_label.configure(text=f"Showing 0 of {len(records)} enrollment records")
+        page_label.configure(text=f"Page {current_page['value'] + 1} of {page_count}")
+        previous_page_button.configure(
+            state="normal" if current_page["value"] > 0 else "disabled"
+        )
+        next_page_button.configure(
+            state="normal" if current_page["value"] + 1 < page_count else "disabled"
         )
 
         if not filtered_records:
@@ -475,7 +1101,7 @@ def open_enrollment_records_window():
             ).pack(padx=15, pady=25)
             return
 
-        for record in filtered_records:
+        for record in visible_records:
             (
                 enrollment_id,
                 student_id,
@@ -484,7 +1110,10 @@ def open_enrollment_records_window():
                 semester,
                 status,
                 created_at,
-                subjects
+                subjects,
+                section_name,
+                student_record_id,
+                academic_period_id
             ) = record
 
             card = ctk.CTkFrame(
@@ -524,16 +1153,139 @@ def open_enrollment_records_window():
 
             ctk.CTkLabel(
                 card,
+                text=f"Section: {section_name}",
+                font=("Arial", 11, "bold"),
+                text_color="#6B587D",
+                anchor="w"
+            ).pack(fill="x", padx=15, pady=(3, 2))
+
+            ctk.CTkLabel(
+                card,
                 text=f"Selected Subjects: {subjects}",
                 font=("Arial", 11),
                 text_color="#352447",
                 anchor="w",
                 justify="left",
                 wraplength=980
-            ).pack(fill="x", padx=15, pady=(3, 12))
+            ).pack(fill="x", padx=15, pady=(3, 8))
+
+            action_row = ctk.CTkFrame(card, fg_color="transparent")
+            action_row.pack(fill="x", padx=15, pady=(0, 10))
+
+            approval_ok, approval_info = get_enrollment_approval_status(
+                user_id, enrollment_id
+            )
+            approval_state = (
+                approval_info.get("status", "Not Sent")
+                if approval_ok and isinstance(approval_info, dict)
+                else "Unavailable"
+            )
+            has_subjects = bool(
+                str(subjects or "").strip()
+                and str(subjects).strip().casefold() != "no subjects recorded"
+            )
+            has_section = bool(
+                str(section_name or "").strip()
+                and str(section_name).strip().casefold() != "not assigned"
+            )
+            record_complete = has_subjects and has_section
+            if str(status).strip().casefold() == "for assessment":
+                send_button = create_styled_button(
+                    action_row,
+                    text=(
+                        "SEND FOR STUDENT APPROVAL"
+                        if approval_state == "Not Sent"
+                        else (
+                            "AWAITING STUDENT"
+                            if approval_state == "Pending"
+                            else "STUDENT APPROVAL SUBMITTED"
+                        )
+                    ),
+                    height=30,
+                    state=(
+                        "normal"
+                        if approval_state == "Not Sent" and record_complete
+                        else "disabled"
+                    ),
+                    command=lambda eid=enrollment_id: send_for_student_approval(eid)
+                )
+                send_button.pack(side="right", padx=(8, 0))
+            create_styled_button(
+                action_row, text="EDIT", height=30,
+                state=(
+                    "normal"
+                    if approval_state == "Not Sent" and record_complete
+                    else "disabled"
+                ),
+                command=lambda eid=enrollment_id: open_enrollment_editor(eid)
+            ).pack(side="right")
+            if not record_complete:
+                missing = []
+                if not has_subjects:
+                    missing.append("subjects")
+                if not has_section:
+                    missing.append("section")
+                ctk.CTkLabel(
+                    action_row,
+                    text="Complete " + " and ".join(missing) + " before editing or sending.",
+                    font=("Arial", 10),
+                    text_color="#A33A3A"
+                ).pack(side="left", padx=(0, 8))
+
+
+    def send_for_student_approval(enrollment_id):
+        confirmed = messagebox.askyesno(
+            "Send for Student Approval",
+            "Send the current subjects and section to the student? "
+            "Subject and section edits will be locked after sending.",
+            parent=records_window
+        )
+        if not confirmed:
+            return
+        sent, result = send_enrollment_for_student_approval(
+            user_id, enrollment_id
+        )
+        if not sent:
+            messagebox.showerror(
+                "Unable to Send for Approval", str(result),
+                parent=records_window
+            )
+            return
+        messagebox.showinfo(
+            "Sent for Student Approval",
+            f"{result['message']}\nSubjects: {result['subject_count']}\n"
+            f"Section: {result['section_name']}",
+            parent=records_window
+        )
+        refresh_records()
+
+    def change_page(delta):
+        current_page["value"] += delta
+        render_records()
+
+    previous_page_button.configure(command=lambda: change_page(-1))
+    next_page_button.configure(command=lambda: change_page(1))
+
+    def refresh_records():
+        refreshed_ok, refreshed_records = get_program_enrollment_records(user_id)
+        if not refreshed_ok:
+            messagebox.showerror(
+                "Enrollment Records", str(refreshed_records), parent=records_window
+            )
+            return
+        records[:] = refreshed_records
+        new_sections = ["All Sections"] + sorted({
+            str(record[8] or "Not Assigned") for record in records
+        }, key=str.casefold)
+        section_menu.configure(values=new_sections)
+        if section_menu.get() not in new_sections:
+            section_menu.set("All Sections")
+        render_records()
 
     search_entry.bind("<KeyRelease>", render_records)
     status_menu.configure(command=render_records)
+    section_menu.configure(command=render_records)
+    sort_menu.configure(command=render_records)
     render_records()
 
 
@@ -554,10 +1306,14 @@ def get_program_students_for_selection(program_code, academic_period_id):
             FROM students s
             JOIN users u ON s.user_id = u.user_id
             JOIN enrollment_requests er
-                ON er.student_record_id = s.student_record_id
-               AND er.academic_period_id = ?
-               AND er.status = 'Program Chair Verified'
-            WHERE u.role = 'Student'
+                ON er.request_id = (
+                    SELECT MAX(er2.request_id)
+                    FROM enrollment_requests er2
+                    WHERE er2.student_record_id = s.student_record_id
+                      AND er2.academic_period_id = ?
+                )
+            WHERE LOWER(TRIM(u.role)) = 'student'
+              AND LOWER(TRIM(er.status)) = 'program chair verified'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
@@ -584,6 +1340,11 @@ def get_academic_periods():
 
 
 def get_completed_curriculum_subject_ids(student_record_id):
+    """Return curriculum subjects passed in recorded grades or reported history.
+
+    A passing previous grade (1.00-3.00) counts even before Registrar release
+    or before the previous subject is linked to student_subjects.
+    """
     connection = connect_db()
     cursor = connection.cursor()
 
@@ -594,10 +1355,63 @@ def get_completed_curriculum_subject_ids(student_record_id):
             JOIN grades g
                 ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ?
-              AND g.is_released = 1
               AND CAST(g.final_grade AS REAL) BETWEEN 1.0 AND 3.0
         """, (student_record_id,))
-        return {row[0] for row in cursor.fetchall()}
+        completed_ids = {row[0] for row in cursor.fetchall()}
+
+        # Previous subjects can exist in the enrollment request before they
+        # are converted into student_subjects. Match their subject codes to
+        # this student's program curriculum; release status is intentionally
+        # not required for a passing previous grade.
+        cursor.execute("""
+            SELECT DISTINCT cs.curriculum_subject_id
+            FROM curriculum_subjects cs
+            JOIN subjects sub
+                ON sub.subject_id = cs.subject_id
+            JOIN programs p
+                ON p.program_id = cs.program_id
+            JOIN students st
+                ON st.student_record_id = ?
+            WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+                  UPPER(REPLACE(TRIM(st.program), ' ', ''))
+              AND UPPER(TRIM(sub.subject_code)) IN (
+                  SELECT UPPER(TRIM(ers.subject_code))
+                  FROM enrollment_request_subjects ers
+                  JOIN enrollment_requests er
+                      ON er.request_id = ers.request_id
+                  WHERE er.student_record_id = ?
+                    AND CAST(ers.previous_grade AS REAL) BETWEEN 1.0 AND 3.0
+
+                  UNION
+
+                  SELECT UPPER(TRIM(rss.subject_code))
+                  FROM enrollment_request_revision_subjects rss
+                  JOIN enrollment_request_revision_history rh
+                      ON rh.revision_history_id = rss.revision_history_id
+                  WHERE rh.request_id IN (
+                      SELECT request_id
+                      FROM enrollment_requests
+                      WHERE student_record_id = ?
+                  )
+                    AND CAST(rss.previous_grade AS REAL) BETWEEN 1.0 AND 3.0
+              )
+        """, (student_record_id, student_record_id, student_record_id))
+        completed_ids.update(row[0] for row in cursor.fetchall())
+        return completed_ids
+    finally:
+        connection.close()
+
+
+def _get_request_period_id(request_id):
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT academic_period_id FROM enrollment_requests WHERE request_id = ?",
+            (request_id,)
+        )
+        row = cursor.fetchone()
+        return row[0] if row else None
     finally:
         connection.close()
 
@@ -668,7 +1482,7 @@ def open_enrollment_verification_window():
                 font=("Arial", 12), text_color="#666666", justify="left"
             ).pack(anchor="w", padx=14, pady=(0, 8))
 
-            def open_details(rid=request_id, current_status=status, student_name=full_name):
+            def open_details(rid=request_id, current_status=status, student_name=full_name, srid=student_record_id):
                 detail_ok, subjects = get_enrollment_request_grade_subjects(user_id, rid)
                 if not detail_ok:
                     messagebox.showerror("Unable to Load History", str(subjects), parent=window)
@@ -683,6 +1497,117 @@ def open_enrollment_verification_window():
                     detail, text=f"Academic History: {student_name}",
                     font=("Arial", 21, "bold"), text_color="#352447"
                 ).pack(anchor="w", padx=20, pady=(18, 8))
+                def open_student_documents():
+                    from BE_ProgramChairDocuments import get_program_chair_student_documents
+                    docs_ok, docs = get_program_chair_student_documents(
+                        user_id, srid, _get_request_period_id(rid)
+                    )
+                    if not docs_ok:
+                        messagebox.showerror(
+                            "Student Documents", str(docs), parent=detail
+                        )
+                        return
+
+                    docs_window = ctk.CTkToplevel(detail)
+                    docs_window.title(f"Checklist and EAF - {student_name}")
+                    docs_window.geometry("1000x720")
+                    docs_window.minsize(780, 560)
+                    docs_window.configure(fg_color="#F6F3F8")
+                    bring_window_to_front(docs_window)
+
+                    student_info = docs["student"]
+                    ctk.CTkLabel(
+                        docs_window,
+                        text=f"{student_info['full_name']} | {student_info['student_id']}",
+                        font=("Arial", 20, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=20, pady=(18, 3))
+                    ctk.CTkLabel(
+                        docs_window,
+                        text=f"{student_info['program']} • {student_info['year_level']} • Date Enrolled: {docs['enrolled_date'] or 'Not enrolled yet'}",
+                        font=("Arial", 12), text_color="#6B587D"
+                    ).pack(anchor="w", padx=20, pady=(0, 10))
+
+                    doc_tabs = ctk.CTkTabview(docs_window)
+                    doc_tabs.pack(fill="both", expand=True, padx=18, pady=(0, 18))
+                    checklist_tab = doc_tabs.add("Curriculum Checklist")
+                    eaf_tab = doc_tabs.add("EAF")
+
+                    checklist_rows = docs.get("checklist") or []
+                    checklist_frame = ctk.CTkScrollableFrame(
+                        checklist_tab, fg_color="#FFFFFF"
+                    )
+                    checklist_frame.pack(fill="both", expand=True, padx=6, pady=6)
+                    ctk.CTkLabel(
+                        checklist_frame,
+                        text="SUBJECT CODE | SUBJECT | UNITS | YEAR / SEMESTER | GRADE",
+                        font=("Arial", 11, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=10, pady=8)
+                    for row in checklist_rows:
+                        grade = row[9] if len(row) > 9 else None
+                        ctk.CTkLabel(
+                            checklist_frame,
+                            text=f"{row[1]} | {row[2]} | {row[3]} | {row[4]} / {row[5]} | {grade if grade is not None else 'No released grade'}",
+                            font=("Arial", 11), text_color="#352447",
+                            anchor="w", justify="left", wraplength=850
+                        ).pack(fill="x", padx=10, pady=5)
+                    if not checklist_rows:
+                        ctk.CTkLabel(
+                            checklist_frame, text="No curriculum checklist records found.",
+                            font=("Arial", 12), text_color="#777777"
+                        ).pack(anchor="w", padx=10, pady=12)
+
+                    eaf = docs.get("eaf")
+                    if not eaf:
+                        ctk.CTkLabel(
+                            eaf_tab,
+                            text="No EAF has been created for this academic period yet.",
+                            font=("Arial", 13), text_color="#777777"
+                        ).pack(anchor="w", padx=12, pady=16)
+                        return
+
+                    enrollment = eaf["enrollment"]
+                    eaf_frame = ctk.CTkScrollableFrame(
+                        eaf_tab, fg_color="#FFFFFF"
+                    )
+                    eaf_frame.pack(fill="both", expand=True, padx=6, pady=6)
+                    ctk.CTkLabel(
+                        eaf_frame,
+                        text=f"{eaf['eaf_number']} | {enrollment[6]} / {enrollment[7]} | Status: {enrollment[11] or 'Not Started'}",
+                        font=("Arial", 14, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(12, 5))
+                    ctk.CTkLabel(
+                        eaf_frame, text="ASSESSED SUBJECTS",
+                        font=("Arial", 12, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(8, 3))
+                    for subject in eaf.get("subjects") or []:
+                        ctk.CTkLabel(
+                            eaf_frame,
+                            text=f"{subject[1]} - {subject[2]} | {subject[3]} units | Instructor: {subject[4]}",
+                            font=("Arial", 11), text_color="#352447",
+                            wraplength=850, justify="left"
+                        ).pack(anchor="w", padx=12, pady=3)
+                    ctk.CTkLabel(
+                        eaf_frame, text="ASSESSMENT FEES",
+                        font=("Arial", 12, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(10, 3))
+                    for fee in eaf.get("fee_items") or []:
+                        ctk.CTkLabel(
+                            eaf_frame,
+                            text=f"{fee[1]} - {fee[2]}: ₱{float(fee[3]):,.2f}",
+                            font=("Arial", 11), text_color="#352447"
+                        ).pack(anchor="w", padx=12, pady=2)
+                    ctk.CTkLabel(
+                        eaf_frame,
+                        text=f"Total Assessment: ₱{float(eaf['total_assessment']):,.2f}",
+                        font=("Arial", 14, "bold"), text_color="#352447"
+                    ).pack(anchor="w", padx=12, pady=(12, 14))
+
+                create_styled_button(
+                    detail, text="VIEW CURRICULUM CHECKLIST / EAF",
+                    height=36, fg_color="#6B587D",
+                    hover_color="#59436F", command=open_student_documents
+                ).pack(anchor="e", padx=18, pady=(0, 8))
+
                 subject_list = ctk.CTkScrollableFrame(
                     detail, fg_color="#FFFFFF", corner_radius=9
                 )
@@ -694,9 +1619,11 @@ def open_enrollment_verification_window():
                         font=("Arial", 13), text_color="#777777", wraplength=700
                     ).pack(anchor="w", padx=12, pady=16)
                 for subject in subjects:
-                    subject_id, code, title, instructor, grade, encoded_at = subject
+                    (subject_id, code, title, instructor, grade, encoded_at,
+                     school_year, semester) = subject
                     text = (
                         f"{code} - {title}\n"
+                        f"Term: {school_year or 'Not provided'} / {semester or 'Not provided'}\n"
                         f"Previous instructor: {instructor or 'Not provided'}\n"
                         f"Previous grade: {grade or 'Not yet encoded'}"
                         + ("  •  UNRELEASED" if grade else "")
@@ -746,18 +1673,56 @@ def open_enrollment_verification_window():
     refresh_list()
 
 
+def get_program_verified_periods(program_code):
+    """Return periods that have a latest Program Chair-verified request for this program."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT DISTINCT
+                ap.academic_period_id,
+                ap.school_year,
+                ap.semester
+            FROM academic_periods ap
+            JOIN enrollment_requests er
+                ON er.academic_period_id = ap.academic_period_id
+            JOIN students s
+                ON s.student_record_id = er.student_record_id
+            JOIN users u
+                ON u.user_id = s.user_id
+            WHERE LOWER(TRIM(u.role)) = 'student'
+              AND LOWER(TRIM(er.status)) = 'program chair verified'
+              AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
+                  UPPER(REPLACE(TRIM(?), ' ', ''))
+              AND er.request_id = (
+                  SELECT MAX(er2.request_id)
+                  FROM enrollment_requests er2
+                  WHERE er2.student_record_id = er.student_record_id
+                    AND er2.academic_period_id = er.academic_period_id
+              )
+            ORDER BY
+                CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
+                ap.academic_period_id DESC
+        """, (program_code,))
+        return cursor.fetchall()
+    finally:
+        connection.close()
+
+
 def open_subject_selection_window():
     from BE_ProgramChair import (
         get_curriculum_with_prerequisites,
         save_student_enrollment
     )
 
-    periods = get_academic_periods()[:1]
+    # Do not assume the largest period ID is the current period. IDs may
+    # have been created out of chronological order; use verified requests.
+    periods = get_program_verified_periods(program_code)
 
     if not periods:
-        messagebox.showerror(
+        messagebox.showinfo(
             "Subject Selection",
-            "No academic period is available. Please set up an academic period first.",
+            "No students with Program Chair-verified academic histories are ready for subject assignment.",
             parent=app
         )
         return
@@ -890,7 +1855,7 @@ def open_subject_selection_window():
 
     recommendation_description = ctk.CTkLabel(
         recommendation_panel,
-        text="Based on current year level, selected semester, released passing grades, and prerequisites.",
+        text="Based on current year level, selected semester, passing grades (including unreleased previous grades), and prerequisites.",
         font=("Arial", 11),
         text_color="#6B587D",
         wraplength=850,
@@ -936,12 +1901,26 @@ def open_subject_selection_window():
     )
     subject_heading.pack(anchor="w", padx=5, pady=(2, 7))
 
+    subject_filter_row = ctk.CTkFrame(
+        all_subjects_panel, fg_color="transparent"
+    )
+    subject_filter_row.pack(fill="x", padx=5, pady=(0, 7))
     all_subject_search = ctk.CTkEntry(
-        all_subjects_panel,
+        subject_filter_row,
         placeholder_text="Search subject code or title...",
         height=34
     )
-    all_subject_search.pack(fill="x", padx=5, pady=(0, 7))
+    all_subject_search.pack(side="left", fill="x", expand=True, padx=(0, 8))
+    subject_sort_menu = ctk.CTkOptionMenu(
+        subject_filter_row,
+        values=[
+            "Curriculum Order", "Subject Code A-Z", "Subject Code Z-A",
+            "Title A-Z", "Year Level"
+        ],
+        height=34, width=175, fg_color="#352447",
+        button_color="#59436F", button_hover_color="#49365F"
+    )
+    subject_sort_menu.pack(side="right")
 
     subject_frame = ctk.CTkScrollableFrame(
         all_subjects_panel,
@@ -996,15 +1975,47 @@ def open_subject_selection_window():
         for subject, checkbox in subject_checkboxes:
             checkbox.pack_forget()
 
+        visible_subjects = []
         for subject, checkbox in subject_checkboxes:
             searchable_text = (
                 f"{subject.get('subject_code', '')} "
-                f"{subject.get('subject_title', '')}"
+                f"{subject.get('subject_title', '')} "
+                f"{subject.get('year_level', '')} "
+                f"{subject.get('semester', '')}"
             ).casefold()
             if not query or query in searchable_text:
-                checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
+                visible_subjects.append((subject, checkbox))
+
+        sort_choice = subject_sort_menu.get()
+        if sort_choice == "Subject Code A-Z":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_code", "")).casefold()
+            )
+        elif sort_choice == "Subject Code Z-A":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_code", "")).casefold(),
+                reverse=True
+            )
+        elif sort_choice == "Title A-Z":
+            visible_subjects.sort(
+                key=lambda item: str(item[0].get("subject_title", "")).casefold()
+            )
+        elif sort_choice == "Year Level":
+            visible_subjects.sort(
+                key=lambda item: (
+                    normalize_curriculum_year_level(
+                        item[0].get("year_level", "")
+                    ).casefold(),
+                    str(item[0].get("semester", "")).casefold(),
+                    str(item[0].get("subject_code", "")).casefold()
+                )
+            )
+
+        for _subject, checkbox in visible_subjects:
+            checkbox.pack(anchor="w", fill="x", padx=12, pady=7)
 
     all_subject_search.bind("<KeyRelease>", filter_all_subjects)
+    subject_sort_menu.configure(command=lambda _value: filter_all_subjects())
 
     def update_selected_units():
         total_units = sum(
@@ -1130,7 +2141,7 @@ def open_subject_selection_window():
             ]
 
             if is_completed:
-                reason = "COMPLETED - released passing grade"
+                reason = "COMPLETED - passing grade on record (release not required)"
             elif subject["curriculum_subject_id"] in recommended_subject_ids:
                 reason = "RECOMMENDED"
             else:
@@ -1263,6 +2274,7 @@ def open_subject_selection_window():
     )
     close_button.pack(side="right")
 
+
 success, curriculum = get_program_chair_curriculum(user_id)
 
 if not success:
@@ -1301,7 +2313,7 @@ print("Total Curriculum Subjects:", len(curriculum))
 
 
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import messagebox, StringVar
 
 
 def bring_window_to_front(window):
@@ -1541,14 +2553,15 @@ navigation_buttons = [
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
-    "EAF Processing"
+    "Section Management"
 ]
 
 navigation_actions = {
     "Student List": open_student_list_window,
     "Enrollment Verification": open_enrollment_verification_window,
     "Subject Selection": open_subject_selection_window,
-    "Enrollment Records": open_enrollment_records_window
+    "Enrollment Records": open_enrollment_records_window,
+    "Section Management": open_section_management_window
 }
 
 for button_text in navigation_buttons:

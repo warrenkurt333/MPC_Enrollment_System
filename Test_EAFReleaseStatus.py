@@ -1,0 +1,120 @@
+"""Regression coverage for EAF release status transitions."""
+
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+import BE_EAF as eaf
+
+
+class EAFReleaseStatusTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:eaf_release_status_{id(self)}?mode=memory&cache=shared"
+        self.anchor = sqlite3.connect(self.db_uri, uri=True)
+        self.anchor.execute("PRAGMA foreign_keys = ON")
+        self.anchor.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                status TEXT
+            );
+            INSERT INTO users VALUES (1, 'Admin');
+            INSERT INTO students VALUES (10, 1);
+            INSERT INTO academic_periods VALUES (20);
+            INSERT INTO enrollments VALUES (30, 10, 20, 'For Assessment');
+            INSERT INTO student_subjects VALUES (40, 'For Assessment');
+        """)
+        self.anchor.commit()
+
+        def connect_test_db():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        self.connect_patch = patch.object(
+            eaf, "connect_db", side_effect=connect_test_db
+        )
+        self.connect_patch.start()
+
+        connection = connect_test_db()
+        cursor = connection.cursor()
+        eaf._ensure_eaf_tables(cursor)
+        eaf._ensure_request_tables(cursor)
+        cursor.execute("""
+            INSERT INTO enrollment_assessments
+                (assessment_id, enrollment_id, status, created_by)
+            VALUES (50, 30, 'Draft', 1)
+        """)
+        cursor.execute("""
+            INSERT INTO enrollment_subject_approvals
+                (approval_id, enrollment_id, status, sent_by)
+            VALUES (60, 30, 'Submitted', 1)
+        """)
+        cursor.execute("""
+            INSERT INTO enrollment_subject_approval_items
+                (approval_id, student_subject_id, curriculum_subject_id,
+                 subject_code, subject_title, decision)
+            VALUES (60, 40, 70, 'TEST101', 'Test Subject', 'Accepted')
+        """)
+        cursor.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id,
+                 student_type, status)
+            VALUES (80, 10, 20, 'Regular', 'Grades Encoded')
+        """)
+        cursor.execute("""
+            INSERT INTO enrollment_request_subjects
+                (request_id, subject_code, subject_title, previous_grade)
+            VALUES (80, 'PREV101', 'Previous Subject', '2.00')
+        """)
+        connection.commit()
+        connection.close()
+
+    def tearDown(self):
+        self.connect_patch.stop()
+        self.anchor.close()
+
+    def test_eaf_release_advances_grades_encoded_request_and_releases_history(self):
+        released, result = eaf.release_eaf(1, 30)
+        self.assertTrue(released, result)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        enrollment_status = connection.execute(
+            "SELECT status FROM enrollments WHERE enrollment_id = 30"
+        ).fetchone()[0]
+        assessment_status = connection.execute(
+            "SELECT status FROM enrollment_assessments WHERE assessment_id = 50"
+        ).fetchone()[0]
+        request_status = connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 80"
+        ).fetchone()[0]
+        previous_grade_released = connection.execute(
+            "SELECT previous_grade_released FROM enrollment_request_subjects "
+            "WHERE request_id = 80"
+        ).fetchone()[0]
+        connection.close()
+
+        self.assertEqual(enrollment_status, "Enrolled")
+        self.assertEqual(assessment_status, "Released")
+        self.assertEqual(request_status, "Grades Released")
+        self.assertEqual(previous_grade_released, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

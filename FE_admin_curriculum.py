@@ -1,7 +1,24 @@
 import customtkinter
+import tkinter
 from tkinter import messagebox
 
 from UI_Styles import create_styled_button
+
+
+def bring_admin_window_to_front(window, parent):
+    """Raise Admin curriculum dialogs after Tk maps their windows."""
+    window.transient(parent)
+
+    def raise_window():
+        try:
+            if window.winfo_exists():
+                window.lift()
+                window.focus_force()
+        except tkinter.TclError:
+            pass
+
+    window.after(100, raise_window)
+
 from BE_Curriculum import normalize_curriculum_year_level
 from BE_AdminCurriculum import (
     YEAR_LEVELS,
@@ -10,6 +27,9 @@ from BE_AdminCurriculum import (
     delete_admin_curriculum_subject,
     get_admin_curriculum_subjects,
     get_admin_programs,
+    add_admin_program,
+    update_admin_program,
+    delete_admin_program,
     update_admin_curriculum_subject,
 )
 
@@ -37,26 +57,92 @@ def build_admin_curriculum_page(parent, admin_user_id):
     if not success:
         messagebox.showerror("Access Denied", str(programs))
         return
-    if not programs:
-        customtkinter.CTkLabel(
-            parent,
-            text="No programs are currently registered.",
-            font=("Arial", 14),
-            text_color="#755F18"
-        ).pack(padx=30, pady=25)
-        return
-
     program_lookup = {
         f"{row[1]} — {row[2]}": row[1]
         for row in programs
     }
+
+    program_toolbar = customtkinter.CTkFrame(parent, fg_color="transparent")
+    program_toolbar.pack(fill="x", padx=30, pady=(0, 8))
     program_menu = customtkinter.CTkOptionMenu(
-        parent,
-        values=list(program_lookup),
+        program_toolbar,
+        values=list(program_lookup) or ["No programs available"],
         width=460,
         height=38
     )
-    program_menu.pack(anchor="w", padx=30, pady=(0, 14))
+    program_menu.pack(side="left", padx=(0, 10), pady=(0, 4))
+
+    def refresh_program_menu(select_code=None):
+        nonlocal programs
+        ok, updated_programs = get_admin_programs(admin_user_id)
+        if not ok:
+            messagebox.showerror("Unable to Load Programs", str(updated_programs), parent=parent.winfo_toplevel())
+            return
+        programs = updated_programs
+        program_lookup.clear()
+        program_lookup.update({f"{row[1]} — {row[2]}": row[1] for row in updated_programs})
+        labels = list(program_lookup)
+        program_menu.configure(values=labels or ["No programs available"])
+        if labels:
+            chosen = next((label for label, code in program_lookup.items() if code == select_code), labels[0])
+            program_menu.set(chosen)
+        refresh_subjects()
+
+    def open_program_form(existing=None):
+        editing = existing is not None
+        window = customtkinter.CTkToplevel(parent)
+        bring_admin_window_to_front(window, parent.winfo_toplevel())
+        window.title("Edit Program" if editing else "Add Program")
+        window.geometry("440x300")
+        window.transient(parent.winfo_toplevel())
+        window.grab_set()
+        form = customtkinter.CTkFrame(window, fg_color="#F6F3F8")
+        form.pack(fill="both", expand=True, padx=16, pady=16)
+        customtkinter.CTkLabel(form, text="PROGRAM CODE", font=("Arial", 12, "bold"), text_color="#352447").pack(anchor="w", padx=16, pady=(12, 4))
+        code_entry = customtkinter.CTkEntry(form, width=360, height=38)
+        code_entry.pack(padx=16)
+        customtkinter.CTkLabel(form, text="PROGRAM NAME", font=("Arial", 12, "bold"), text_color="#352447").pack(anchor="w", padx=16, pady=(12, 4))
+        name_entry = customtkinter.CTkEntry(form, width=360, height=38)
+        name_entry.pack(padx=16)
+        if editing:
+            code_entry.insert(0, existing[1])
+            name_entry.insert(0, existing[2])
+        error = customtkinter.CTkLabel(form, text="", text_color="#B3261E", wraplength=360)
+        error.pack(pady=6)
+        def save_program():
+            if editing:
+                ok, message = update_admin_program(admin_user_id, existing[0], code_entry.get(), name_entry.get())
+            else:
+                ok, message = add_admin_program(admin_user_id, code_entry.get(), name_entry.get())
+            if not ok:
+                error.configure(text=str(message))
+                return
+            window.destroy()
+            refresh_program_menu(code_entry.get().strip().upper())
+        create_styled_button(form, text="SAVE PROGRAM", width=360, height=40, fg_color="#402D5A", hover_color="#352447", text_color="white", command=save_program).pack(padx=16, pady=12)
+
+    def edit_selected_program():
+        code = selected_program_code()
+        existing = next((row for row in programs if row[1] == code), None)
+        if existing:
+            open_program_form(existing)
+
+    def remove_selected_program():
+        code = selected_program_code()
+        existing = next((row for row in programs if row[1] == code), None)
+        if not existing:
+            return
+        if not messagebox.askyesno("Delete Program", f"Delete {existing[1]} — {existing[2]}? This is allowed only if no records use it.", parent=parent.winfo_toplevel()):
+            return
+        ok, message = delete_admin_program(admin_user_id, existing[0])
+        if not ok:
+            messagebox.showerror("Cannot Delete Program", str(message), parent=parent.winfo_toplevel())
+            return
+        refresh_program_menu()
+
+    create_styled_button(program_toolbar, text="+ Add Program", width=120, height=34, fg_color="#402D5A", hover_color="#352447", text_color="white", command=lambda: open_program_form()).pack(side="left", padx=4)
+    create_styled_button(program_toolbar, text="Edit Program", width=120, height=34, fg_color="#5D4772", hover_color="#49375A", text_color="white", command=edit_selected_program).pack(side="left", padx=4)
+    create_styled_button(program_toolbar, text="Delete Program", width=125, height=34, fg_color="#A93232", hover_color="#7B2525", text_color="white", command=remove_selected_program).pack(side="left", padx=4)
 
     toolbar = customtkinter.CTkFrame(parent, fg_color="transparent")
     toolbar.pack(fill="x", padx=30, pady=(0, 12))
@@ -64,9 +150,10 @@ def build_admin_curriculum_page(parent, admin_user_id):
     subject_list = customtkinter.CTkScrollableFrame(
         parent,
         fg_color="white",
-        corner_radius=12
+        corner_radius=12,
+        height=650
     )
-    subject_list.pack(fill="both", expand=True, padx=30, pady=(0, 24))
+    subject_list.pack(fill="both", expand=True, padx=20, pady=(0, 18))
 
     search_entry = customtkinter.CTkEntry(
         toolbar,
@@ -187,6 +274,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
     def open_subject_form(existing=None):
         editing = existing is not None
         form_window = customtkinter.CTkToplevel(parent)
+        bring_admin_window_to_front(form_window, parent.winfo_toplevel())
         form_window.title("Edit Curriculum Subject" if editing else "Add Curriculum Subject")
         form_window.geometry("560x720")
         form_window.minsize(520, 650)

@@ -13,10 +13,14 @@ from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
     build_enrollment_control_page,
+    build_subject_status_page,
 )
+from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
+from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
     get_enrollment_request_details,
+    get_enrollment_request_documents,
     review_enrollment_request,
 )
 
@@ -41,7 +45,8 @@ from BE_UserManagement import (
     get_staff_accounts_by_role,
     create_staff_account,
     update_staff_account,
-    delete_staff_account
+    delete_staff_account,
+    reset_user_password
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
 from FE_admin_curriculum import build_admin_curriculum_page
@@ -57,6 +62,24 @@ customtkinter.set_appearance_mode("light")
 customtkinter.set_default_color_theme("blue")
 
 mainDashboard = customtkinter.CTk()
+
+
+def bring_admin_window_to_front(window, parent):
+    """Keep Admin child windows above their owning dashboard/window."""
+    window.transient(parent)
+
+    def raise_window():
+        try:
+            if window.winfo_exists():
+                window.lift()
+                window.focus_force()
+        except tkinter.TclError:
+            pass
+
+    # Schedule after Tk has mapped the new window; this is more reliable
+    # than calling lift() immediately after constructing CTkToplevel.
+    window.after(100, raise_window)
+
 
 if len(sys.argv) < 2:
     raise SystemExit("Management login session is required.")
@@ -466,6 +489,7 @@ def show_students_page():
     def open_create_student_window():
 
         CreateWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(CreateWindow, mainDashboard)
         CreateWindow.title("Create Student Account")
         CreateWindow.geometry("520x720")
         CreateWindow.minsize(500, 650)
@@ -528,7 +552,7 @@ def show_students_page():
         add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"],
+            values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
             width=410, height=40
         )
         YearLevelMenu.pack(pady=(0, 3))
@@ -541,6 +565,20 @@ def show_students_page():
             show="*", width=410, height=40
         )
         PasswordEntry.pack(pady=(0, 3))
+
+        def toggle_student_create_password():
+            show_value = "" if PasswordEntry.cget("show") == "*" else "*"
+            PasswordEntry.configure(show=show_value)
+            PasswordVisibilityButton.configure(
+                text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+            )
+
+        PasswordVisibilityButton = create_styled_button(
+            CreateScrollFrame, text="SHOW PASSWORD", height=28,
+            fg_color="transparent", hover_color="#EEEAF2",
+            text_color="#352447", command=toggle_student_create_password
+        )
+        PasswordVisibilityButton.pack(anchor="e", padx=50, pady=(2, 4))
 
         error_label = customtkinter.CTkLabel(
             CreateScrollFrame, text="", font=("Arial", 11),
@@ -650,6 +688,13 @@ def show_students_page():
         padx=20,
         pady=5
     )
+
+    customtkinter.CTkLabel(
+        StudentListFrame,
+        text="Showing the 20 most recently registered students. Use search to find other students.",
+        font=("Arial", 11),
+        text_color="gray"
+    ).pack(anchor="w", padx=20, pady=(0, 5))
     
     SearchEntry.bind(
         "<KeyRelease>",
@@ -674,6 +719,7 @@ def show_students_page():
     def show_student_details(student):
 
         DetailsWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(DetailsWindow, mainDashboard)
 
         DetailsWindow.title("Student Details")
         DetailsWindow.geometry("450x400")
@@ -783,6 +829,7 @@ def show_students_page():
     def open_edit_student(student):
 
         EditWindow = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(EditWindow, mainDashboard)
 
         EditWindow.title("Edit Student")
         EditWindow.geometry("450x500")
@@ -865,8 +912,7 @@ def show_students_page():
                 "2nd Year",
                 "3rd Year",
                 "4th Year",
-                "Irregular",
-                "Transferee"
+                "Irregular"
             ],
             width=300
         )
@@ -882,7 +928,7 @@ def show_students_page():
             "4th year": "4th Year",
             "fourth year": "4th Year",
             "irregular": "Irregular",
-            "transferee": "Transferee"
+            "transferee": "Irregular"
         }
         EditYearLevel.set(year_aliases.get(stored_year, "1st Year"))   
 
@@ -917,7 +963,19 @@ def show_students_page():
             command=save_changes
         )
 
-        SaveButton.pack(pady=25)
+        SaveButton.pack(pady=(18, 8))
+
+        ResetPasswordButton = create_styled_button(
+            EditScrollFrame,
+            text="RESET PASSWORD",
+            fg_color="#B7791F",
+            hover_color="#946116",
+            text_color="white",
+            command=lambda: open_admin_password_reset(
+                student[0], student[2], "Student", EditWindow
+            )
+        )
+        ResetPasswordButton.pack(pady=(4, 18))
     
     
     def display_student_list():
@@ -1023,6 +1081,7 @@ def open_program_chair_password_reset():
         return
 
     ResetWindow = customtkinter.CTkToplevel(mainDashboard)
+    bring_admin_window_to_front(ResetWindow, mainDashboard)
     ResetWindow.title("Reset Program Chair Password")
     ResetWindow.geometry("480x430")
     ResetWindow.configure(fg_color="#F6F3F8")
@@ -1085,6 +1144,21 @@ def open_program_chair_password_reset():
     )
     ConfirmPasswordEntry.pack(pady=5)
 
+    def toggle_chair_reset_visibility():
+        show_value = "" if NewPasswordEntry.cget("show") == "*" else "*"
+        NewPasswordEntry.configure(show=show_value)
+        ConfirmPasswordEntry.configure(show=show_value)
+        reset_visibility_button.configure(
+            text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+        )
+
+    reset_visibility_button = create_styled_button(
+        ResetFrame, text="SHOW PASSWORD", height=28,
+        fg_color="transparent", hover_color="#EEEAF2",
+        text_color="#352447", command=toggle_chair_reset_visibility
+    )
+    reset_visibility_button.pack(anchor="e", padx=65, pady=(2, 4))
+
     def save_password_reset():
         new_password = NewPasswordEntry.get()
         confirm_password = ConfirmPasswordEntry.get()
@@ -1127,6 +1201,98 @@ def open_program_chair_password_reset():
         text_color="#252525",
         command=save_password_reset
     ).pack(pady=20)
+
+
+
+def open_admin_password_reset(target_user_id, target_name, target_role, parent):
+    """Show a one-time Admin reset form; never retrieve or display stored passwords."""
+    reset_window = customtkinter.CTkToplevel(parent)
+    bring_admin_window_to_front(reset_window, parent)
+    reset_window.title(f"Reset {target_role} Password")
+    reset_window.geometry("480x390")
+    reset_window.configure(fg_color="#F6F3F8")
+    reset_window.transient(parent)
+    reset_window.grab_set()
+
+    frame = customtkinter.CTkFrame(
+        reset_window, fg_color="white", corner_radius=14
+    )
+    frame.pack(fill="both", expand=True, padx=20, pady=20)
+
+    customtkinter.CTkLabel(
+        frame, text=f"RESET {target_role.upper()} PASSWORD",
+        font=("Arial", 20, "bold"), text_color="#402D5A"
+    ).pack(pady=(20, 6))
+    customtkinter.CTkLabel(
+        frame, text=f"{target_name} | User ID: {target_user_id}",
+        font=("Arial", 12), text_color="#666666"
+    ).pack(pady=(0, 12))
+
+    password_entry = customtkinter.CTkEntry(
+        frame, width=360, height=40, show="*",
+        placeholder_text="New temporary password"
+    )
+    password_entry.pack(pady=6)
+    confirm_entry = customtkinter.CTkEntry(
+        frame, width=360, height=40, show="*",
+        placeholder_text="Confirm new password"
+    )
+    confirm_entry.pack(pady=6)
+
+    def toggle_visibility():
+        show_value = "" if password_entry.cget("show") == "*" else "*"
+        password_entry.configure(show=show_value)
+        confirm_entry.configure(show=show_value)
+        visibility_button.configure(
+            text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+        )
+
+    visibility_button = create_styled_button(
+        frame, text="SHOW PASSWORD", height=30,
+        fg_color="transparent", hover_color="#EEEAF2",
+        text_color="#352447", command=toggle_visibility
+    )
+    visibility_button.pack(anchor="e", padx=55, pady=(2, 8))
+
+    status = customtkinter.CTkLabel(
+        frame, text="", font=("Arial", 11),
+        text_color="#C0392B", wraplength=360
+    )
+    status.pack(pady=4)
+
+    def save_reset():
+        password = password_entry.get()
+        confirmation = confirm_entry.get()
+        password_ok, password_message = validate_password_strength(password)
+        if not password_ok:
+            status.configure(text=password_message)
+            password_entry.focus_set()
+            return
+        if password != confirmation:
+            status.configure(text="Passwords do not match.")
+            confirm_entry.focus_set()
+            return
+        if not messagebox.askyesno(
+            "Confirm Password Reset",
+            f"Reset the password for {target_name}? The user must complete account setup on next login.",
+            parent=reset_window
+        ):
+            return
+        ok, result = reset_user_password(
+            MANAGEMENT_USER_ID, target_user_id, password
+        )
+        if ok:
+            messagebox.showinfo("Password Reset", result, parent=reset_window)
+            reset_window.destroy()
+        else:
+            status.configure(text=str(result))
+
+    create_styled_button(
+        frame, text="RESET PASSWORD", width=220, height=40,
+        fg_color="#E5BD20", hover_color="#CDA719",
+        text_color="#252525", command=save_reset
+    ).pack(pady=(8, 18))
+    password_entry.focus_set()
 
 
 def show_staff_accounts_page(staff_role):
@@ -1173,6 +1339,54 @@ def show_staff_accounts_page(staff_role):
 
     account_rows = customtkinter.CTkFrame(list_frame, fg_color="transparent")
     account_rows.pack(fill="both", expand=True, padx=15, pady=(0, 15))
+
+    def open_staff_details(account):
+        user_id, full_name, email, program_code, registrar_slot = account
+        details_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(details_window, mainDashboard)
+        details_window.title(f"{staff_role} Details")
+        details_window.geometry("470x390")
+        details_window.configure(fg_color="#F6F3F8")
+        details_window.transient(mainDashboard)
+
+        details_frame = customtkinter.CTkFrame(
+            details_window, fg_color="white", corner_radius=12
+        )
+        details_frame.pack(fill="both", expand=True, padx=18, pady=18)
+
+        customtkinter.CTkLabel(
+            details_frame, text=f"{staff_role.upper()} ACCOUNT DETAILS",
+            font=("Arial", 20, "bold"), text_color="#402D5A"
+        ).pack(anchor="w", padx=20, pady=(20, 14))
+
+        detail_values = [
+            ("User ID", user_id),
+            ("Full Name", full_name),
+            ("Email Address", email),
+            ("Assigned Program", program_code or "Unassigned"),
+        ]
+        if staff_role == "Registrar":
+            detail_values.append(("Assigned Slot", registrar_slot or "Unassigned"))
+
+        for label_text, value in detail_values:
+            row = customtkinter.CTkFrame(
+                details_frame, fg_color="#F6F3F8", corner_radius=7
+            )
+            row.pack(fill="x", padx=18, pady=4)
+            customtkinter.CTkLabel(
+                row, text=f"{label_text}: {value}",
+                font=("Arial", 12), text_color="#352447",
+                anchor="w", justify="left", wraplength=360
+            ).pack(anchor="w", padx=12, pady=9)
+
+        create_styled_button(
+            details_frame, text="EDIT ACCOUNT", height=38,
+            fg_color="#402D5A", hover_color="#352447",
+            command=lambda: (
+                details_window.destroy(),
+                open_account_form(account)
+            )
+        ).pack(pady=(14, 18))
 
     def refresh_account_list():
         for child in account_rows.winfo_children():
@@ -1226,6 +1440,13 @@ def show_staff_accounts_page(staff_role):
             actions.grid(row=row_index, column=action_col, padx=5, pady=4)
 
             create_styled_button(
+                actions, text="VIEW", width=65, height=30,
+                fg_color="#59436F", hover_color="#402D5A",
+                text_color="white",
+                command=lambda item=account: open_staff_details(item)
+            ).pack(side="left", padx=3)
+
+            create_styled_button(
                 actions, text="EDIT", width=70, height=30,
                 fg_color="#402D5A", hover_color="#352447",
                 text_color="white",
@@ -1250,6 +1471,7 @@ def show_staff_accounts_page(staff_role):
         is_edit = account is not None
         form_title = "Update" if is_edit else "Create"
         form_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(form_window, mainDashboard)
         form_window.title(f"{form_title} {staff_role} Account")
         form_window.geometry("520x650")
         form_window.minsize(500, 560)
@@ -1304,6 +1526,20 @@ def show_staff_accounts_page(staff_role):
                 show="*", width=410, height=40
             )
             password_entry.pack(pady=(0, 3))
+
+            def toggle_staff_create_password():
+                show_value = "" if password_entry.cget("show") == "*" else "*"
+                password_entry.configure(show=show_value)
+                password_visibility_button.configure(
+                    text="HIDE PASSWORD" if show_value == "" else "SHOW PASSWORD"
+                )
+
+            password_visibility_button = create_styled_button(
+                form, text="SHOW PASSWORD", height=28,
+                fg_color="transparent", hover_color="#EEEAF2",
+                text_color="#352447", command=toggle_staff_create_password
+            )
+            password_visibility_button.pack(anchor="e", padx=50, pady=(2, 4))
 
         program_menu = None
         program_options = {}
@@ -1430,7 +1666,17 @@ def show_staff_accounts_page(staff_role):
             width=410, height=44, fg_color="#402D5A",
             hover_color="#352447", text_color="white",
             font=("Arial", 13, "bold"), command=save_account
-        ).pack(pady=(14, 20))
+        ).pack(pady=(14, 8))
+
+        if is_edit:
+            create_styled_button(
+                form, text="RESET PASSWORD", width=410, height=40,
+                fg_color="#B7791F", hover_color="#946116",
+                text_color="white",
+                command=lambda: open_admin_password_reset(
+                    account[0], account[1], staff_role, form_window
+                )
+            ).pack(pady=(4, 18))
 
         form_window.after(120, name_entry.focus_set)
 
@@ -1476,7 +1722,7 @@ def show_enrollment_requests_page():
         controls,
         values=[
             "All", "Pending Verification", "For Correction",
-            "Verified", "Rejected"
+            "Pending Grades", "Rejected"
         ],
         width=240, height=38,
         fg_color="#402D5A", button_color="#59436F"
@@ -1522,6 +1768,7 @@ def show_enrollment_requests_page():
 
         request = data["request"]
         review_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(review_window, mainDashboard)
         review_window.title(f"Review Enrollment Request #{request_id}")
         review_window.geometry("850x650")
         review_window.minsize(700, 520)
@@ -1540,6 +1787,132 @@ def show_enrollment_requests_page():
             font=("Arial", 13), text_color="#666666"
         ).pack(anchor="w", padx=22, pady=(0, 12))
 
+
+        document_actions = customtkinter.CTkFrame(
+            review_window, fg_color="transparent"
+        )
+        document_actions.pack(fill="x", padx=20, pady=(0, 6))
+
+        def load_request_documents():
+            ok, documents = get_enrollment_request_documents(
+                MANAGEMENT_USER_ID, request_id
+            )
+            if not ok:
+                messagebox.showerror(
+                    "Unable to Load Student Documents", str(documents),
+                    parent=review_window
+                )
+                return None
+            return documents
+
+        def view_request_curriculum():
+            documents = load_request_documents()
+            if documents is None:
+                return
+            student = documents["student"]
+            curriculum_window = customtkinter.CTkToplevel(review_window)
+            bring_admin_window_to_front(curriculum_window, review_window)
+            curriculum_window.title("Student Curriculum Checklist")
+            curriculum_window.geometry("900x650")
+            curriculum_window.transient(review_window)
+            customtkinter.CTkLabel(
+                curriculum_window,
+                text=f"{student['full_name']} | {student['student_id']}",
+                font=("Arial", 18, "bold"), text_color="#402D5A"
+            ).pack(anchor="w", padx=18, pady=(16, 4))
+            customtkinter.CTkLabel(
+                curriculum_window,
+                text=f"{student['program']} | {student['year_level']} | "
+                     f"Date Enrolled: {documents['enrolled_date']}",
+                font=("Arial", 12), text_color="#666666"
+            ).pack(anchor="w", padx=18, pady=(0, 10))
+            table_frame = customtkinter.CTkScrollableFrame(
+                curriculum_window, fg_color="#F6F3F8"
+            )
+            table_frame.pack(fill="both", expand=True, padx=16, pady=8)
+            headers = ("Year", "Semester", "Grade", "Code", "Subject", "Units")
+            widths = (100, 115, 55, 105, 360, 55)
+            header_row = customtkinter.CTkFrame(table_frame, fg_color="#402D5A")
+            header_row.pack(fill="x", pady=(0, 4))
+            for label, width in zip(headers, widths):
+                customtkinter.CTkLabel(
+                    header_row, text=label, width=width,
+                    text_color="white", font=("Arial", 11, "bold")
+                ).pack(side="left", padx=2, pady=7)
+            for subject in documents["curriculum"]:
+                row_frame = customtkinter.CTkFrame(
+                    table_frame, fg_color="#FFFFFF"
+                )
+                row_frame.pack(fill="x", pady=1)
+                values = (
+                    subject[4], subject[5], subject[9] or "—",
+                    subject[1], subject[2], subject[3]
+                )
+                for value, width in zip(values, widths):
+                    customtkinter.CTkLabel(
+                        row_frame, text=str(value), width=width,
+                        anchor="w", font=("Arial", 10)
+                    ).pack(side="left", padx=2, pady=5)
+            create_styled_button(
+                curriculum_window, text="SAVE CURRICULUM CHECKLIST AS PDF",
+                height=38, fg_color="#402D5A", hover_color="#59436F",
+                command=lambda: export_curriculum_checklist_pdf(
+                    documents["curriculum"], student["full_name"],
+                    student["student_id"], student["program"],
+                    curriculum_window, documents["enrolled_date"]
+                )
+            ).pack(anchor="e", padx=18, pady=12)
+
+        def view_request_eaf():
+            documents = load_request_documents()
+            if documents is None:
+                return
+            if not documents["eaf"]:
+                messagebox.showinfo(
+                    "EAF Not Available",
+                    "There is no released EAF for this enrollment request yet.",
+                    parent=review_window
+                )
+                return
+            eaf_window = customtkinter.CTkToplevel(review_window)
+            bring_admin_window_to_front(eaf_window, review_window)
+            eaf_window.title("Student EAF / Registration Form")
+            eaf_window.geometry("460x210")
+            eaf_window.transient(review_window)
+            customtkinter.CTkLabel(
+                eaf_window, text="Student EAF / Registration Form",
+                font=("Arial", 17, "bold"), text_color="#402D5A"
+            ).pack(anchor="w", padx=18, pady=(18, 8))
+            customtkinter.CTkLabel(
+                eaf_window,
+                text=f"EAF: {documents['eaf']['eaf_number']}\n"
+                     f"Status: {documents['eaf']['enrollment'][11]}",
+                font=("Arial", 12), text_color="#555555", justify="left"
+            ).pack(anchor="w", padx=18, pady=4)
+            actions = customtkinter.CTkFrame(eaf_window, fg_color="transparent")
+            actions.pack(fill="x", padx=14, pady=14)
+            create_styled_button(
+                actions, text="OPEN / PRINT EAF", height=38,
+                fg_color="#59436F", hover_color="#402D5A",
+                command=lambda: open_eaf_print_preview(documents["eaf"])
+            ).pack(side="left", padx=4)
+            create_styled_button(
+                actions, text="SAVE EAF AS PDF", height=38,
+                fg_color="#402D5A", hover_color="#59436F",
+                command=lambda: export_eaf_pdf(documents["eaf"], eaf_window)
+            ).pack(side="left", padx=4)
+
+        create_styled_button(
+            document_actions, text="VIEW CURRICULUM CHECKLIST",
+            height=36, fg_color="#402D5A", hover_color="#59436F",
+            command=view_request_curriculum
+        ).pack(side="left", padx=(0, 8))
+        create_styled_button(
+            document_actions, text="VIEW EAF / EXPORT PDF",
+            height=36, fg_color="#B68A12", hover_color="#96710F",
+            text_color="#FFFFFF", command=view_request_eaf
+        ).pack(side="left")
+
         subject_frame = customtkinter.CTkScrollableFrame(
             review_window, fg_color="#F6F3F8", height=340
         )
@@ -1552,6 +1925,8 @@ def show_enrollment_requests_page():
         for subject in data["subjects"]:
             claimed = subject[4] or "Not provided"
             recorded = subject[5] or "No instructor record"
+            school_year = subject[6] or "Not provided"
+            semester = subject[7] or "Not provided"
             card = customtkinter.CTkFrame(
                 subject_frame, fg_color="#FFFFFF", corner_radius=8
             )
@@ -1562,14 +1937,19 @@ def show_enrollment_requests_page():
                 font=("Arial", 14, "bold"), text_color="#352447",
                 anchor="w"
             ).pack(anchor="w", padx=12, pady=(9, 4))
-            if request[3] == "Transferee":
-                verification_text = "Manual subject verification required; no previous instructor is stored in this system."
-            else:
+            verification_text = (
+                f"Student-reported term: {school_year} / {semester}\n"
+                f"Student-reported instructor: {claimed}"
+            )
+            if subject[1] is not None:
                 match = claimed.strip().casefold() == recorded.strip().casefold()
-                verification_text = (
-                    f"Student-reported instructor: {claimed}\n"
-                    f"Recorded previous instructor: {recorded}\n"
-                    f"Name comparison: {'MATCH' if match else 'PLEASE VERIFY'}"
+                verification_text += (
+                    f"\nRecorded previous instructor: {recorded}"
+                    f"\nName comparison: {'MATCH' if match else 'PLEASE VERIFY'}"
+                )
+            else:
+                verification_text += (
+                    "\nManual academic-history verification is required."
                 )
             customtkinter.CTkLabel(
                 card, text=verification_text, font=("Arial", 12),
@@ -1613,7 +1993,7 @@ def show_enrollment_requests_page():
         actions.pack(fill="x", padx=20, pady=(0, 16))
         if request[4] in ("Pending Verification", "For Correction"):
             for decision, color in (
-                ("Verified", "#287A45"),
+                ("Pending Grades", "#287A45"),
                 ("For Correction", "#B7791F"),
                 ("Rejected", "#9B3030")
             ):
@@ -1909,6 +2289,7 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
+
 if IS_ADMIN:
     EnrollmentControlButton = create_styled_button(
         master=Sidebar, text="Enrollment Control", font=("Arial", 13),

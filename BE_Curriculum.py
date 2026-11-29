@@ -303,7 +303,28 @@ def get_student_curriculum_grades(user_id, program_code):
                 cs.semester,
                 cs.prerequisite,
                 cs.corequisite,
-                cs.display_order,
+                COALESCE(
+                    (
+                        SELECT NULLIF(TRIM(ss.instructor_name), '')
+                        FROM student_subjects ss
+                        WHERE ss.student_record_id = st.student_record_id
+                          AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                          AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+                        ORDER BY ss.created_at ASC, ss.student_subject_id DESC
+                        LIMIT 1
+                    ),
+                    (
+                        SELECT NULLIF(TRIM(ers.student_reported_instructor), '')
+                        FROM enrollment_requests er
+                        JOIN enrollment_request_subjects ers
+                            ON ers.request_id = er.request_id
+                        WHERE er.student_record_id = st.student_record_id
+                          AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
+                          AND NULLIF(TRIM(COALESCE(ers.student_reported_instructor, '')), '') IS NOT NULL
+                        ORDER BY er.request_id DESC, ers.request_subject_id DESC
+                        LIMIT 1
+                    )
+                ) AS instructor_name,
                 COALESCE(
                     (
                         SELECT g.final_grade
@@ -313,8 +334,9 @@ def get_student_curriculum_grades(user_id, program_code):
                         WHERE ss.student_record_id = st.student_record_id
                           AND ss.curriculum_subject_id = cs.curriculum_subject_id
                           AND g.is_released = 1
+                          AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
                         ORDER BY
-                            ss.created_at DESC,
+                            ss.created_at ASC,
                             ss.student_subject_id DESC
                         LIMIT 1
                     ),
@@ -326,6 +348,13 @@ def get_student_curriculum_grades(user_id, program_code):
                         WHERE er.student_record_id = st.student_record_id
                           AND er.status = 'Grades Released'
                           AND COALESCE(ers.previous_grade_released, 0) = 1
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM student_subjects ss_drop
+                              WHERE ss_drop.student_record_id = st.student_record_id
+                                AND ss_drop.curriculum_subject_id = cs.curriculum_subject_id
+                                AND UPPER(TRIM(COALESCE(ss_drop.status, ''))) = 'DROP'
+                          )
                           AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
                           AND ers.previous_grade IS NOT NULL
                         ORDER BY er.request_id DESC, ers.request_subject_id DESC
@@ -364,5 +393,34 @@ def get_student_curriculum_grades(user_id, program_code):
         print("Error retrieving student curriculum grades:", error)
         return []
 
+    finally:
+        connection.close()
+
+def get_student_enrolled_date(user_id):
+    """Return the date the student's latest released EAF made the enrollment Enrolled."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT ea.released_at
+            FROM students st
+            JOIN enrollments e
+                ON e.student_record_id = st.student_record_id
+            JOIN enrollment_assessments ea
+                ON ea.enrollment_id = e.enrollment_id
+            WHERE st.user_id = ?
+              AND e.status = 'Enrolled'
+              AND ea.status = 'Released'
+              AND ea.released_at IS NOT NULL
+            ORDER BY ea.released_at DESC, ea.assessment_id DESC
+            LIMIT 1
+        """, (user_id,))
+        row = cursor.fetchone()
+        if not row or not row[0]:
+            return "Not yet enrolled"
+        return str(row[0]).split(" ")[0]
+    except Exception as error:
+        print("Error retrieving student enrollment date:", error)
+        return "Unavailable"
     finally:
         connection.close()

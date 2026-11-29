@@ -106,6 +106,62 @@ def reset_program_chair_password(
         connection.close()
 
 
+def reset_user_password(admin_user_id, target_user_id, new_password):
+    """Admin-only password reset for Student, Registrar, or Program Chair."""
+    password_ok, password_message = validate_password_strength(new_password)
+    if not password_ok:
+        return False, password_message
+
+    try:
+        target_user_id = int(target_user_id)
+    except (TypeError, ValueError):
+        return False, "Invalid account selected."
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (admin_user_id,)
+        )
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+
+        cursor.execute("""
+            SELECT role FROM users
+            WHERE user_id = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair')
+        """, (target_user_id,))
+        target = cursor.fetchone()
+        if target is None:
+            return False, "The selected account was not found or cannot be reset."
+
+        cursor.execute("""
+            UPDATE users
+            SET password = ?,
+                must_change_password = 1,
+                security_question = NULL,
+                security_answer_hash = NULL
+            WHERE user_id = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair')
+        """, (hash_password(new_password), target_user_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Password reset could not be completed."
+
+        connection.commit()
+        return True, (
+            f"{target[0]} password reset successfully. "
+            "The user must complete account setup at the next login."
+        )
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to reset password: {error}"
+    finally:
+        connection.close()
+
+
 
 def get_management_user_role(user_id):
     """Return the role for a valid management dashboard session."""

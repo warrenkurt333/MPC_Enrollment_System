@@ -8,14 +8,15 @@ from DB_login import connect_db
 from BE_RegistrarAssignments import (
     registrar_can_access_student,
     normalize_program_code,
+    normalize_year_level,
 )
 
 
-STUDENT_TYPES = ("Regular", "Irregular", "Transferee")
+STUDENT_TYPES = ("1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular")
 REQUEST_STATUSES = (
     "Pending Verification",
     "For Correction",
-    "Verified",
+    "Pending Grades",
     "Previous Grades Encoded",
     "Program Chair Verified",
     "Rejected",
@@ -33,7 +34,8 @@ def _ensure_request_tables(cursor):
             student_record_id INTEGER NOT NULL,
             academic_period_id INTEGER NOT NULL,
             student_type TEXT NOT NULL
-                CHECK (student_type IN ('Regular', 'Irregular', 'Transferee')),
+                CHECK (student_type IN ('Regular', 'Irregular')),
+            student_classification TEXT,
             status TEXT NOT NULL DEFAULT 'Pending Verification',
             submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
             verified_by INTEGER,
@@ -56,6 +58,8 @@ def _ensure_request_tables(cursor):
             subject_code TEXT NOT NULL,
             subject_title TEXT NOT NULL,
             student_reported_instructor TEXT,
+            previous_school_year TEXT,
+            previous_semester TEXT,
             previous_grade TEXT,
             grade_encoded_by INTEGER,
             grade_encoded_at TEXT,
@@ -68,10 +72,21 @@ def _ensure_request_tables(cursor):
                 ON DELETE SET NULL
         )
     """)
+    # Store the student's displayed classification separately from the
+    # legacy Regular/Irregular workflow flag used by older records.
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    request_columns = {row[1] for row in cursor.fetchall()}
+    if "student_classification" not in request_columns:
+        cursor.execute(
+            "ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT"
+        )
+
     # Add grade fields safely to databases created before this workflow update.
     cursor.execute("PRAGMA table_info(enrollment_request_subjects)")
     existing_columns = {row[1] for row in cursor.fetchall()}
     for column_name, column_sql in (
+        ("previous_school_year", "TEXT"),
+        ("previous_semester", "TEXT"),
         ("previous_grade", "TEXT"),
         ("grade_encoded_by", "INTEGER REFERENCES users(user_id)"),
         ("grade_encoded_at", "TEXT"),
@@ -81,6 +96,71 @@ def _ensure_request_tables(cursor):
             cursor.execute(
                 f"ALTER TABLE enrollment_request_subjects "
                 f"ADD COLUMN {column_name} {column_sql}"
+            )
+
+    # Move legacy verified requests into the explicit Pending Grades queue.
+    cursor.execute("""
+        UPDATE enrollment_requests
+        SET status = 'Pending Grades'
+        WHERE status = 'Verified'
+    """)
+
+    # Preserve each rejected/correction revision before a student resubmits.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_revision_history (
+            revision_history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            revision_number INTEGER NOT NULL,
+            student_type TEXT NOT NULL,
+            student_classification TEXT,
+            status TEXT NOT NULL,
+            submitted_at TEXT,
+            verified_by INTEGER,
+            verified_at TEXT,
+            verification_notes TEXT,
+            archived_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(request_id, revision_number),
+            FOREIGN KEY (request_id)
+                REFERENCES enrollment_requests(request_id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_revision_subjects (
+            revision_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            revision_history_id INTEGER NOT NULL,
+            source_request_subject_id INTEGER,
+            previous_student_subject_id INTEGER,
+            subject_code TEXT NOT NULL,
+            subject_title TEXT NOT NULL,
+            student_reported_instructor TEXT,
+            previous_school_year TEXT,
+            previous_semester TEXT,
+            previous_grade TEXT,
+            grade_encoded_by INTEGER,
+            grade_encoded_at TEXT,
+            previous_grade_released INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY (revision_history_id)
+                REFERENCES enrollment_request_revision_history(
+                    revision_history_id
+                ) ON DELETE CASCADE
+        )
+    """)
+
+    cursor.execute("PRAGMA table_info(enrollment_request_revision_history)")
+    revision_columns = {row[1] for row in cursor.fetchall()}
+    if "student_classification" not in revision_columns:
+        cursor.execute(
+            "ALTER TABLE enrollment_request_revision_history "
+            "ADD COLUMN student_classification TEXT"
+        )
+
+    cursor.execute("PRAGMA table_info(enrollment_request_revision_subjects)")
+    revision_columns = {row[1] for row in cursor.fetchall()}
+    for column_name in ("previous_school_year", "previous_semester"):
+        if column_name not in revision_columns:
+            cursor.execute(
+                f"ALTER TABLE enrollment_request_revision_subjects "
+                f"ADD COLUMN {column_name} TEXT"
             )
 
     cursor.execute("""
@@ -93,9 +173,62 @@ def _ensure_request_tables(cursor):
     """)
 
 
+def _get_latest_student_enrolled_period(cursor, student_record_id, current_period):
+    """Find the student's most recent enrolled term before the active term.
+
+    Academic-period IDs are not chronological in legacy databases, so compare
+    school-year start and semester order instead of relying on the ID value.
+    """
+    if not current_period:
+        return None
+    current_year = str(current_period[1] or "")[:4]
+    current_semester = str(current_period[2] or "").strip().lower()
+    cursor.execute("""
+        SELECT ap.academic_period_id, ap.school_year, ap.semester
+        FROM enrollments e
+        JOIN academic_periods ap
+          ON ap.academic_period_id = e.academic_period_id
+        WHERE e.student_record_id = ?
+          AND LOWER(TRIM(COALESCE(e.status, ''))) = 'enrolled'
+          AND (
+              CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) <
+                  CAST(? AS INTEGER)
+              OR (
+                  CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) =
+                      CAST(? AS INTEGER)
+                  AND CASE
+                      WHEN LOWER(ap.semester) LIKE '%second%' THEN 2
+                      WHEN LOWER(ap.semester) LIKE '%summer%' THEN 3
+                      WHEN LOWER(ap.semester) LIKE '%first%' THEN 1
+                      ELSE 0
+                  END < CASE
+                      WHEN ? LIKE '%second%' THEN 2
+                      WHEN ? LIKE '%summer%' THEN 3
+                      WHEN ? LIKE '%first%' THEN 1
+                      ELSE 0
+                  END
+              )
+          )
+        ORDER BY
+            CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
+            CASE
+                WHEN LOWER(ap.semester) LIKE '%second%' THEN 2
+                WHEN LOWER(ap.semester) LIKE '%summer%' THEN 3
+                WHEN LOWER(ap.semester) LIKE '%first%' THEN 1
+                ELSE 0
+            END DESC,
+            e.enrollment_id DESC
+        LIMIT 1
+    """, (
+        student_record_id, current_year, current_year,
+        current_semester, current_semester, current_semester
+    ))
+    return cursor.fetchone()
+
+
 def _get_student_and_period(cursor, user_id):
     cursor.execute("""
-        SELECT st.student_record_id, st.program
+        SELECT st.student_record_id, st.program, st.year_level
         FROM students st
         JOIN users u ON u.user_id = st.user_id
         WHERE st.user_id = ? AND u.role = 'Student'
@@ -121,21 +254,23 @@ def _get_student_and_period(cursor, user_id):
         cursor.execute("""
             SELECT academic_period_id, school_year, semester
             FROM academic_periods
-            ORDER BY academic_period_id DESC
+            ORDER BY CAST(SUBSTR(school_year, 1, 4) AS INTEGER) DESC,
+                     CASE
+                         WHEN LOWER(semester) LIKE '%second%' THEN 2
+                         WHEN LOWER(semester) LIKE '%summer%' THEN 3
+                         WHEN LOWER(semester) LIKE '%first%' THEN 1
+                         ELSE 0
+                     END DESC,
+                     academic_period_id DESC
             LIMIT 1
         """)
     current_period = cursor.fetchone()
     if not current_period:
         return student, None, None
 
-    cursor.execute("""
-        SELECT academic_period_id, school_year, semester
-        FROM academic_periods
-        WHERE academic_period_id < ?
-        ORDER BY academic_period_id DESC
-        LIMIT 1
-    """, (current_period[0],))
-    previous_period = cursor.fetchone()
+    previous_period = _get_latest_student_enrolled_period(
+        cursor, student[0], current_period
+    )
     return student, current_period, previous_period
 
 
@@ -147,6 +282,7 @@ def _ensure_enrollment_control_table(cursor):
             updated_by INTEGER,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
             academic_period_id INTEGER,
+            year_levels TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (updated_by) REFERENCES users(user_id),
             FOREIGN KEY (academic_period_id)
                 REFERENCES academic_periods(academic_period_id)
@@ -159,6 +295,11 @@ def _ensure_enrollment_control_table(cursor):
             ALTER TABLE enrollment_control
             ADD COLUMN academic_period_id INTEGER
                 REFERENCES academic_periods(academic_period_id)
+        """)
+    if "year_levels" not in columns:
+        cursor.execute("""
+            ALTER TABLE enrollment_control
+            ADD COLUMN year_levels TEXT NOT NULL DEFAULT ''
         """)
     cursor.execute("""
         INSERT OR IGNORE INTO enrollment_control (control_id, is_open)
@@ -214,7 +355,7 @@ def get_enrollment_control_details():
     try:
         _ensure_enrollment_control_table(cursor)
         cursor.execute("""
-            SELECT is_open, updated_at, academic_period_id
+            SELECT is_open, updated_at, academic_period_id, year_levels
             FROM enrollment_control WHERE control_id = 1
         """)
         control = cursor.fetchone()
@@ -229,6 +370,7 @@ def get_enrollment_control_details():
             "is_open": bool(control and control[0]),
             "updated_at": control[1] if control else None,
             "academic_period_id": control[2] if control else None,
+            "year_levels": tuple(x for x in (control[3] or "").split("|") if x) if control else (),
             "periods": periods,
         }
     except sqlite3.Error as error:
@@ -236,22 +378,29 @@ def get_enrollment_control_details():
         print("Error reading enrollment control details:", error)
         return {
             "is_open": False, "updated_at": None,
-            "academic_period_id": None, "periods": [],
+            "academic_period_id": None, "year_levels": (), "periods": [],
         }
     finally:
         connection.close()
 
 
-def get_enrollment_control_status():
+def get_enrollment_control_status(year_level=None):
     """Return whether student enrollment requests are currently open."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
         _ensure_enrollment_control_table(cursor)
-        cursor.execute("SELECT is_open, updated_at FROM enrollment_control WHERE control_id = 1")
+        cursor.execute("SELECT is_open, updated_at, year_levels FROM enrollment_control WHERE control_id = 1")
         row = cursor.fetchone()
         connection.commit()
-        return bool(row and row[0]), (row[1] if row else None)
+        if not row or not row[0]:
+            return False, (row[1] if row else None)
+        if year_level is not None:
+            aliases = {"first year": "1st Year", "second year": "2nd Year", "third year": "3rd Year", "fourth year": "4th Year"}
+            normalized = aliases.get(str(year_level).strip().casefold(), str(year_level).strip())
+            if normalized not in (row[2] or "").split("|"):
+                return False, row[1]
+        return True, row[1]
     except sqlite3.Error as error:
         connection.rollback()
         print("Error reading enrollment control:", error)
@@ -260,7 +409,7 @@ def get_enrollment_control_status():
         connection.close()
 
 
-def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
+def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year_levels=None):
     """Allow only Admin to open/close enrollment for a selected academic period."""
     connection = connect_db()
     cursor = connection.cursor()
@@ -279,12 +428,25 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
             """, (academic_period_id,))
             if not cursor.fetchone():
                 return False, "The selected academic period does not exist."
+            allowed_years = {"1st Year", "2nd Year", "3rd Year", "4th Year"}
+            selected_years = tuple(dict.fromkeys(str(value).strip() for value in (year_levels or ())))
+            if not selected_years or any(value not in allowed_years for value in selected_years):
+                return False, "Select at least one valid year level before opening enrollment."
+        else:
+            selected_years = None
         cursor.execute("""
             UPDATE enrollment_control
             SET is_open = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
-                academic_period_id = COALESCE(?, academic_period_id)
+                academic_period_id = COALESCE(?, academic_period_id),
+                year_levels = CASE
+                    WHEN ? = 1 THEN ?
+                    WHEN ? IS NOT NULL THEN ''
+                    ELSE year_levels
+                END
             WHERE control_id = 1
-        """, (1 if is_open else 0, admin_user_id, academic_period_id))
+        """, (1 if is_open else 0, admin_user_id, academic_period_id,
+              1 if is_open else 0, "|".join(selected_years or ()),
+              academic_period_id if not is_open else None))
         connection.commit()
         return True, ("Enrollment is now OPEN." if is_open else "Enrollment is now CLOSED.")
     except sqlite3.Error as error:
@@ -292,6 +454,76 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None):
         return False, f"Database error: {error}"
     finally:
         connection.close()
+
+
+def _is_released_passing_grade(value):
+    """Return True only for a released numeric grade from 1.00 to 3.00."""
+    try:
+        from decimal import Decimal, InvalidOperation
+        grade = Decimal(str(value).strip())
+        return grade.is_finite() and Decimal("1.00") <= grade <= Decimal("3.00")
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+
+
+def _normalize_subject_code(value):
+    """Normalize a subject code, ignoring letter case and internal whitespace."""
+    return "".join(str(value or "").split()).upper()
+
+
+def _find_student_curriculum_subject(cursor, program_code, subject_code):
+    """Find a subject in the student's own curriculum, like the checklist."""
+    cursor.execute("""
+        SELECT s.subject_id, s.subject_code, s.subject_title
+        FROM programs p
+        JOIN curriculum_subjects cs ON cs.program_id = p.program_id
+        JOIN subjects s ON s.subject_id = cs.subject_id
+        WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
+                  = UPPER(REPLACE(TRIM(?), ' ', ''))
+          AND UPPER(REPLACE(REPLACE(TRIM(s.subject_code), ' ', ''), char(9), '')) = ?
+        LIMIT 1
+    """, (program_code, subject_code))
+    return cursor.fetchone()
+
+
+def _determine_previous_term_classification(
+    cursor, student_record_id, period_id, year_level=None
+):
+    """Return year-level classification for new/regular students, or Irregular."""
+    profile_year = normalize_year_level(year_level) or "Irregular"
+    if not period_id:
+        return "1st Year", False
+
+    cursor.execute("""
+        SELECT enrollment_id
+        FROM enrollments
+        WHERE student_record_id = ?
+          AND academic_period_id = ?
+          AND status = 'Enrolled'
+        ORDER BY enrollment_id DESC
+        LIMIT 1
+    """, (student_record_id, period_id))
+    enrollment = cursor.fetchone()
+    if not enrollment:
+        # No previous academic data: classify as a first-year student.
+        return "1st Year", False
+
+    cursor.execute("""
+        SELECT ss.status, g.final_grade, g.is_released
+        FROM student_subjects ss
+        LEFT JOIN grades g
+            ON g.student_subject_id = ss.student_subject_id
+        WHERE ss.student_record_id = ?
+          AND ss.academic_period_id = ?
+    """, (student_record_id, period_id))
+    subjects = cursor.fetchall()
+    completed_all = bool(subjects) and all(
+        str(status or "").strip().upper() != "DROP"
+        and bool(is_released)
+        and _is_released_passing_grade(grade)
+        for status, grade, is_released in subjects
+    )
+    return (profile_year if completed_all else "Irregular"), True
 
 
 def get_student_enrollment_context(user_id):
@@ -310,22 +542,54 @@ def get_student_enrollment_context(user_id):
             return False, "No academic period is configured."
 
         previous_subjects = []
+        previous_enrollment_type = None
+        has_previous_enrolled = False
         if previous_period:
             cursor.execute("""
-                SELECT
-                    ss.student_subject_id,
-                    sub.subject_code,
-                    sub.subject_title,
-                    COALESCE(ss.instructor_name, '')
-                FROM student_subjects ss
-                JOIN curriculum_subjects cs
-                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
-                JOIN subjects sub ON sub.subject_id = cs.subject_id
-                WHERE ss.student_record_id = ?
-                  AND ss.academic_period_id = ?
-                ORDER BY cs.display_order, sub.subject_code
+                SELECT e.enrollment_id, er.student_type,
+                       COUNT(ss.student_subject_id)
+                FROM enrollments e
+                LEFT JOIN enrollment_requests er
+                    ON er.student_record_id = e.student_record_id
+                   AND er.academic_period_id = e.academic_period_id
+                LEFT JOIN student_subjects ss
+                    ON ss.student_record_id = e.student_record_id
+                   AND ss.academic_period_id = e.academic_period_id
+                WHERE e.student_record_id = ?
+                  AND e.academic_period_id = ?
+                  AND e.status = 'Enrolled'
+                GROUP BY e.enrollment_id, er.student_type
+                ORDER BY e.enrollment_id DESC
+                LIMIT 1
             """, (student[0], previous_period[0]))
-            previous_subjects = cursor.fetchall()
+            prior_enrollment = cursor.fetchone()
+            if prior_enrollment:
+                has_previous_enrolled = True
+                previous_enrollment_type = prior_enrollment[1]
+                if prior_enrollment[2]:
+                    cursor.execute("""
+                        SELECT
+                            ss.student_subject_id,
+                            sub.subject_code,
+                            sub.subject_title,
+                            COALESCE(ss.instructor_name, '')
+                        FROM student_subjects ss
+                        JOIN curriculum_subjects cs
+                            ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                        JOIN subjects sub ON sub.subject_id = cs.subject_id
+                        WHERE ss.student_record_id = ?
+                          AND ss.academic_period_id = ?
+                        ORDER BY cs.display_order, sub.subject_code
+                    """, (student[0], previous_period[0]))
+                    previous_subjects = cursor.fetchall()
+
+        required_student_type, has_previous_enrolled = (
+            _determine_previous_term_classification(
+                cursor, student[0], previous_period[0] if previous_period else None,
+                student[2]
+            )
+        )
+        allowed_student_types = (required_student_type,)
 
         cursor.execute("""
             SELECT request_id, student_type, status, submitted_at,
@@ -334,14 +598,26 @@ def get_student_enrollment_context(user_id):
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student[0], current_period[0]))
         existing_request = cursor.fetchone()
+        is_correction_resubmission = bool(
+            existing_request and existing_request[2] in ("For Correction", "Rejected")
+        )
+        enrollment_open = is_correction_resubmission or get_enrollment_control_status(
+            required_student_type if required_student_type != "Irregular"
+            else student[2]
+        )[0]
 
         return True, {
             "student_record_id": student[0],
             "program": student[1],
             "current_period": current_period,
             "previous_period": previous_period,
-            "enrollment_open": get_enrollment_control_status()[0],
+            "enrollment_open": enrollment_open,
             "previous_subjects": previous_subjects,
+            "has_previous_enrolled": has_previous_enrolled,
+            "previous_enrollment_type": previous_enrollment_type,
+            "required_student_type": required_student_type,
+            "allowed_student_types": allowed_student_types,
+            "requires_manual_subject_history": not bool(previous_subjects),
             "existing_request": existing_request,
         }
     except sqlite3.Error as error:
@@ -351,22 +627,63 @@ def get_student_enrollment_context(user_id):
         connection.close()
 
 
+def _archive_enrollment_request_revision(cursor, request_id):
+    """Snapshot the current request and its subjects before a resubmission."""
+    cursor.execute("""
+        SELECT student_type, student_classification, status, submitted_at,
+               verified_by, verified_at, verification_notes
+        FROM enrollment_requests
+        WHERE request_id = ?
+    """, (request_id,))
+    request = cursor.fetchone()
+    if not request:
+        raise ValueError("Enrollment request to archive was not found.")
+
+    cursor.execute("""
+        SELECT COALESCE(MAX(revision_number), 0) + 1
+        FROM enrollment_request_revision_history
+        WHERE request_id = ?
+    """, (request_id,))
+    revision_number = cursor.fetchone()[0]
+    cursor.execute("""
+        INSERT INTO enrollment_request_revision_history
+            (request_id, revision_number, student_type, student_classification,
+             status, submitted_at, verified_by, verified_at, verification_notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (request_id, revision_number, *request))
+    history_id = cursor.lastrowid
+
+    cursor.execute("""
+        INSERT INTO enrollment_request_revision_subjects
+            (revision_history_id, source_request_subject_id,
+             previous_student_subject_id, subject_code, subject_title,
+             student_reported_instructor, previous_school_year,
+             previous_semester, previous_grade, grade_encoded_by,
+             grade_encoded_at, previous_grade_released)
+        SELECT ?, request_subject_id, previous_student_subject_id,
+               subject_code, subject_title, student_reported_instructor,
+               previous_school_year, previous_semester, previous_grade,
+               grade_encoded_by, grade_encoded_at, previous_grade_released
+        FROM enrollment_request_subjects
+        WHERE request_id = ?
+        ORDER BY request_subject_id
+    """, (history_id, request_id))
+    return history_id
+
+
 def submit_student_enrollment_request(
     user_id, student_type, subject_entries
 ):
     """Submit prior-subject details for the student's latest academic period."""
     student_type = str(student_type or "").strip()
     if student_type not in STUDENT_TYPES:
-        return False, "Select Regular, Irregular, or Transferee."
+        return False, "Select 1st Year, 2nd Year, 3rd Year, 4th Year, or Irregular."
 
     if not isinstance(subject_entries, (list, tuple)):
         return False, "The submitted previous-subject list is invalid."
     entries = subject_entries
     if any(not isinstance(item, dict) for item in entries):
         return False, "Each previous-subject entry must be a valid form entry."
-    if student_type == "Transferee" and not entries:
-        return False, "Add at least one previous subject before submitting."
-
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -378,79 +695,155 @@ def submit_student_enrollment_request(
             return False, "Student record not found."
         if not current_period:
             return False, "No academic period is configured."
+        cursor.execute("""
+            SELECT request_id, status FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student[0], current_period[0]))
+        existing = cursor.fetchone()
+        is_correction_resubmission = bool(
+            existing and existing[1] in ("For Correction", "Rejected")
+        )
+
         _ensure_enrollment_control_table(cursor)
-        cursor.execute("SELECT is_open FROM enrollment_control WHERE control_id = 1")
+        cursor.execute("SELECT is_open, year_levels FROM enrollment_control WHERE control_id = 1")
         enrollment_control = cursor.fetchone()
-        if not enrollment_control or not enrollment_control[0]:
-            return False, "Enrollment is currently closed. Please wait for the Registrar to open enrollment."
+        permitted_years = (enrollment_control[1] or "").split("|") if enrollment_control else []
+        if not is_correction_resubmission and (
+            not enrollment_control or not enrollment_control[0]
+        ):
+            return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
+
+        # Recompute classification during submission; do not trust the form.
+        required_student_type, has_previous_enrolled = (
+            _determine_previous_term_classification(
+                cursor, student[0], previous_period[0] if previous_period else None,
+                student[2]
+            )
+        )
+        if student_type != required_student_type:
+            return False, (
+                f"Your classification for this enrollment is "
+                f"{required_student_type}. Please follow the displayed classification."
+            )
+
+        # Enrollment control follows the classification being submitted. An
+        # Irregular student remains under the year level saved in the profile.
+        enrollment_year = (
+            required_student_type
+            if required_student_type != "Irregular"
+            else (normalize_year_level(student[2]) or str(student[2]).strip())
+        )
+        if not is_correction_resubmission and enrollment_year not in permitted_years:
+            return False, "Enrollment is not open for your current classification/year level."
+
+        # Keep the existing database values for backward compatibility and
+        # Registrar routing: year-level classifications are stored as Regular.
+        stored_student_type = (
+            "Irregular" if student_type == "Irregular" else "Regular"
+        )
 
         prepared = []
-        if student_type in ("Regular", "Irregular"):
-            prior = []
-            if previous_period:
-                cursor.execute("""
-                    SELECT ss.student_subject_id, sub.subject_code,
-                           sub.subject_title, COALESCE(ss.instructor_name, '')
-                    FROM student_subjects ss
-                    JOIN curriculum_subjects cs
-                        ON cs.curriculum_subject_id = ss.curriculum_subject_id
-                    JOIN subjects sub ON sub.subject_id = cs.subject_id
-                    WHERE ss.student_record_id = ?
-                      AND ss.academic_period_id = ?
-                    ORDER BY cs.display_order, sub.subject_code
-                """, (student[0], previous_period[0]))
-                prior = cursor.fetchall()
+        prior = []
+        if previous_period:
+            cursor.execute("""
+                SELECT ss.student_subject_id, sub.subject_code,
+                       sub.subject_title, COALESCE(ss.instructor_name, '')
+                FROM student_subjects ss
+                JOIN curriculum_subjects cs
+                    ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                JOIN subjects sub ON sub.subject_id = cs.subject_id
+                WHERE ss.student_record_id = ?
+                  AND ss.academic_period_id = ?
+                ORDER BY cs.display_order, sub.subject_code
+            """, (student[0], previous_period[0]))
+            prior = cursor.fetchall()
 
-            # No prior records can occur for a student's first enrollment.
-            # Such requests are still submitted for manual Registrar review.
-            if prior:
-                if len(entries) != len(prior):
-                    return False, "The submitted previous-subject list is invalid."
-                supplied = {}
-                for item in entries:
-                    try:
-                        previous_subject_id = int(
-                            item["previous_student_subject_id"]
-                        )
-                    except (KeyError, TypeError, ValueError):
-                        return False, "The submitted previous-subject list is invalid."
-                    if previous_subject_id in supplied:
-                        return False, "Duplicate previous-subject entries are not allowed."
-                    instructor_value = item.get("instructor", "")
-                    if not isinstance(instructor_value, str):
-                        return False, "Enter a valid previous instructor name."
-                    supplied[previous_subject_id] = instructor_value.strip()
-
-                for subject in prior:
-                    instructor = supplied.get(subject[0], "")
-                    if not instructor:
-                        return False, (
-                            f"Please enter the previous instructor for "
-                            f"{subject[1]} - {subject[2]}."
-                        )
-                    prepared.append((
-                        subject[0], subject[1], subject[2], instructor
-                    ))
-                if len(supplied) != len(prior):
-                    return False, "The submitted previous-subject list is invalid."
-            elif entries:
-                return False, "No previous-subject records are available for verification."
-        else:
+        if prior:
+            supplied = {}
+            additional_entries = []
             for item in entries:
-                code_value = item.get("subject_code", "")
-                title_value = item.get("subject_title", "")
-                if not isinstance(code_value, str) or not isinstance(title_value, str):
+                if "previous_student_subject_id" not in item:
+                    additional_entries.append(item)
+                    continue
+                try:
+                    previous_subject_id = int(item["previous_student_subject_id"])
+                except (KeyError, TypeError, ValueError):
+                    return False, "The submitted previous-subject list is invalid."
+                if previous_subject_id in supplied:
+                    return False, "Duplicate previous-subject entries are not allowed."
+                instructor_value = item.get("instructor", "")
+                if not isinstance(instructor_value, str):
+                    return False, "Enter a valid previous instructor name."
+                supplied[previous_subject_id] = instructor_value.strip()
+
+            expected_ids = {subject[0] for subject in prior}
+            if set(supplied) != expected_ids:
+                return False, "Keep all recorded previous subjects and enter each instructor name."
+
+            for subject in prior:
+                instructor = supplied.get(subject[0], "")
+                if not instructor:
                     return False, (
-                        "Subject code and subject title must be valid text."
+                        f"Please enter the previous instructor for "
+                        f"{subject[1]} - {subject[2]}."
                     )
-                code = code_value.strip()
-                title = title_value.strip()
-                if not code or not title:
-                    return False, (
-                        "Enter both subject code and subject title "
-                        "for every previous subject."
-                    )
-                prepared.append((None, code, title, None))
+                prepared.append((
+                    subject[0], subject[1], subject[2], instructor,
+                    previous_period[1], previous_period[2]
+                ))
+            entries_to_validate = additional_entries
+        else:
+            if not entries:
+                return False, "Add at least one subject you previously took."
+            entries_to_validate = entries
+
+        for item in entries_to_validate:
+            code_value = item.get("subject_code", "")
+            instructor_value = item.get("instructor", "")
+            start_year_value = item.get("school_year_start", "")
+            end_year_value = item.get("school_year_end", "")
+            # Backward compatibility for older clients that sent "2024-2025".
+            if not start_year_value and not end_year_value:
+                legacy_school_year = str(item.get("school_year", "")).strip()
+                if "-" in legacy_school_year:
+                    start_year_value, end_year_value = [
+                        part.strip() for part in legacy_school_year.split("-", 1)
+                    ]
+            semester_value = item.get("semester", "")
+            if not all(isinstance(value, str) for value in (
+                code_value, instructor_value, start_year_value,
+                end_year_value, semester_value
+            )):
+                return False, "All previous-subject details must be valid text."
+            code = _normalize_subject_code(code_value)
+            instructor = instructor_value.strip()
+            start_year = start_year_value.strip()
+            end_year = end_year_value.strip()
+            semester = semester_value.strip()
+            if not all((code, instructor, start_year, end_year, semester)):
+                return False, (
+                    "Complete the subject code, instructor, both school-year "
+                    "years, and semester for every added subject."
+                )
+            if (
+                not start_year.isdigit() or not end_year.isdigit()
+                or len(start_year) != 4 or len(end_year) != 4
+                or int(end_year) != int(start_year) + 1
+            ):
+                return False, "Enter a valid School Year range, for example 2024 - 2025."
+            if semester not in ("First Semester", "Second Semester", "Summer"):
+                return False, "Select a valid semester for every previous subject."
+
+            catalog_subject = _find_student_curriculum_subject(cursor, student[1], code)
+            if not catalog_subject:
+                return False, (
+                    f"Invalid subject code: {code}. Please check the subject "
+                    "code against your program's Curriculum Checklist before submitting."
+                )
+            prepared.append((
+                None, catalog_subject[1], catalog_subject[2], instructor,
+                f"{start_year}-{end_year}", semester
+            ))
 
         cursor.execute("""
             SELECT enrollment_id FROM enrollments
@@ -463,11 +856,6 @@ def submit_student_enrollment_request(
                 "Duplicate enrollment is not allowed."
             )
 
-        cursor.execute("""
-            SELECT request_id, status FROM enrollment_requests
-            WHERE student_record_id = ? AND academic_period_id = ?
-        """, (student[0], current_period[0]))
-        existing = cursor.fetchone()
         if existing and existing[1] not in ("For Correction", "Rejected"):
             return False, (
                 "An enrollment request already exists for this academic period."
@@ -475,14 +863,18 @@ def submit_student_enrollment_request(
 
         if existing:
             request_id = existing[0]
+            # Keep the previous decision, Registrar feedback, and submitted
+            # subject/grade details before replacing the active revision.
+            _archive_enrollment_request_revision(cursor, request_id)
             cursor.execute("""
                 UPDATE enrollment_requests
-                SET student_type = ?, status = 'Pending Verification',
+                SET student_type = ?, student_classification = ?,
+                    status = 'Pending Verification',
                     submitted_at = CURRENT_TIMESTAMP,
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
-            """, (student_type, request_id))
+            """, (stored_student_type, student_type, request_id))
             cursor.execute(
                 "DELETE FROM enrollment_request_subjects WHERE request_id = ?",
                 (request_id,)
@@ -490,19 +882,22 @@ def submit_student_enrollment_request(
         else:
             cursor.execute("""
                 INSERT INTO enrollment_requests
-                    (student_record_id, academic_period_id, student_type)
-                VALUES (?, ?, ?)
-            """, (student[0], current_period[0], student_type))
+                    (student_record_id, academic_period_id, student_type,
+                     student_classification)
+                VALUES (?, ?, ?, ?)
+            """, (student[0], current_period[0], stored_student_type, student_type))
             request_id = cursor.lastrowid
 
         cursor.executemany("""
             INSERT INTO enrollment_request_subjects
                 (request_id, previous_student_subject_id,
-                 subject_code, subject_title, student_reported_instructor)
-            VALUES (?, ?, ?, ?, ?)
+                 subject_code, subject_title, student_reported_instructor,
+                 previous_school_year, previous_semester)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """, [
-            (request_id, previous_id, code, title, instructor)
-            for previous_id, code, title, instructor in prepared
+            (request_id, previous_id, code, title, instructor,
+             school_year, semester)
+            for previous_id, code, title, instructor, school_year, semester in prepared
         ])
         connection.commit()
         return True, {
@@ -561,6 +956,9 @@ def get_registrar_enrollment_requests(
 
             classification_slot = """
                 CASE
+                    WHEN er.student_classification IN
+                        ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                        THEN er.student_classification
                     WHEN LOWER(TRIM(er.student_type)) = 'irregular'
                         THEN 'Irregular'
                     WHEN LOWER(TRIM(er.student_type)) = 'transferee'
@@ -601,7 +999,14 @@ def get_registrar_enrollment_requests(
         cursor.execute("""
             SELECT er.request_id, st.student_record_id, st.student_id,
                    u.full_name, st.program, st.year_level,
-                   er.student_type, ap.school_year, ap.semester,
+                   CASE
+                       WHEN er.student_classification IN
+                           ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                           THEN er.student_classification
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
+                       ELSE st.year_level
+                   END AS student_classification,
+                   ap.school_year, ap.semester,
                    er.status, er.submitted_at, er.verification_notes
         """ + from_sql + where_sql + """
             ORDER BY er.submitted_at DESC, er.request_id DESC
@@ -634,7 +1039,14 @@ def get_enrollment_request_details(registrar_user_id, request_id):
             return False, "Access denied."
         cursor.execute("""
             SELECT er.request_id, st.student_id, u.full_name,
-                   er.student_type, er.status, er.verification_notes,
+                   CASE
+                       WHEN er.student_classification IN
+                           ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                           THEN er.student_classification
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
+                       ELSE st.year_level
+                   END AS student_classification,
+                   er.status, er.verification_notes,
                    ap.school_year, ap.semester,
                    (
                        SELECT e.status
@@ -664,7 +1076,8 @@ def get_enrollment_request_details(registrar_user_id, request_id):
             SELECT ers.request_subject_id, ers.previous_student_subject_id,
                    ers.subject_code, ers.subject_title,
                    ers.student_reported_instructor,
-                   COALESCE(previous_ss.instructor_name, '')
+                   COALESCE(previous_ss.instructor_name, ''),
+                   ers.previous_school_year, ers.previous_semester
             FROM enrollment_request_subjects ers
             LEFT JOIN student_subjects previous_ss
                 ON previous_ss.student_subject_id =
@@ -682,6 +1095,72 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         connection.close()
 
 
+
+def get_enrollment_request_documents(registrar_user_id, request_id):
+    """Load checklist and EAF documents after enforcing the request's route."""
+    ok, details = get_enrollment_request_details(
+        registrar_user_id, request_id
+    )
+    if not ok:
+        return False, details
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT st.user_id, st.student_id, st.program, st.year_level,
+                   u.full_name, er.academic_period_id,
+                   (
+                       SELECT e.enrollment_id
+                       FROM enrollments e
+                       WHERE e.student_record_id = er.student_record_id
+                         AND e.academic_period_id = er.academic_period_id
+                       ORDER BY e.enrollment_id DESC
+                       LIMIT 1
+                   ) AS enrollment_id
+            FROM enrollment_requests er
+            JOIN students st ON st.student_record_id = er.student_record_id
+            JOIN users u ON u.user_id = st.user_id
+            WHERE er.request_id = ?
+        """, (request_id,))
+        student = cursor.fetchone()
+        if not student:
+            return False, "Student record for this request was not found."
+        connection.commit()
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Unable to load student documents: {error}"
+    finally:
+        connection.close()
+
+    from BE_Curriculum import (
+        get_student_curriculum_grades, get_student_enrolled_date
+    )
+    from BE_EAF import get_eaf_details
+
+    curriculum = get_student_curriculum_grades(student[0], student[2])
+    enrolled_date = get_student_enrolled_date(student[0])
+    eaf_data = None
+    if student[6] is not None:
+        eaf_ok, eaf_result = get_eaf_details(registrar_user_id, student[6])
+        if eaf_ok:
+            eaf_data = eaf_result
+        elif "not found" not in str(eaf_result).casefold():
+            return False, eaf_result
+
+    return True, {
+        "student": {
+            "user_id": student[0], "student_id": student[1],
+            "program": student[2], "year_level": student[3],
+            "full_name": student[4],
+        },
+        "curriculum": curriculum,
+        "enrolled_date": enrolled_date,
+        "eaf": eaf_data,
+        "request_details": details,
+    }
+
+
 def review_enrollment_request(
     registrar_user_id, request_id, decision, notes=""
 ):
@@ -689,7 +1168,7 @@ def review_enrollment_request(
     decision = str(decision or "").strip()
     notes = str(notes or "").strip()
     allowed = {
-        "Verified": ("Pending Verification", "For Correction"),
+        "Pending Grades": ("Pending Verification", "For Correction"),
         "For Correction": ("Pending Verification", "For Correction"),
         "Rejected": ("Pending Verification", "For Correction"),
     }
@@ -777,7 +1256,7 @@ def get_student_enrollment_request_status(user_id):
 # Registrar and Program Chair can review history, including transferee subjects.
 APPROVED_PREVIOUS_GRADES = (
     "1.00", "1.25", "1.50", "1.75", "2.00", "2.25",
-    "2.50", "2.75", "3.00", "4.00", "5.00", "INC"
+    "2.50", "2.75", "3.00", "4.00", "5.00", "INC", "DROP"
 )
 
 
@@ -805,7 +1284,7 @@ def get_registrar_previous_grade_queue(registrar_user_id):
                 ON ap.academic_period_id = er.academic_period_id
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
-            WHERE er.status IN ('Verified', 'Previous Grades Encoded')
+            WHERE er.status IN ('Pending Grades', 'Previous Grades Encoded')
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
         """)
@@ -875,7 +1354,7 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         cursor.execute("""
             SELECT request_subject_id, subject_code, subject_title,
                    student_reported_instructor, previous_grade,
-                   grade_encoded_at
+                   grade_encoded_at, previous_school_year, previous_semester
             FROM enrollment_request_subjects
             WHERE request_id = ?
             ORDER BY request_subject_id
@@ -890,7 +1369,7 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
         connection.close()
 
 def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
-    """Save every previous-subject grade as unreleased in one transaction."""
+    """Save available previous grades and keep missing subjects pending."""
     values = {
         str(key): str(value or "").strip().upper()
         for key, value in (grade_map or {}).items()
@@ -908,8 +1387,13 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             FROM enrollment_requests WHERE request_id = ?
         """, (request_id,))
         request = cursor.fetchone()
-        if not request or request[1] not in ("Verified", "Previous Grades Encoded"):
-            return False, "This request is not ready for previous-grade encoding."
+        if not request or request[1] not in (
+            "Pending Grades", "Previous Grades Encoded"
+        ):
+            return False, (
+                "Only requests in Pending Grades or Previous Grades Encoded "
+                "can be updated."
+            )
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, request[0], request_id=request_id
         )
@@ -928,25 +1412,75 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             """, (request_id,))
             connection.commit()
             return True, "No previous subjects were submitted. Request advanced for Program Chair verification."
-        if set(values) != {str(row[0]) for row in subjects}:
-            return False, "Enter a grade for every previous subject before saving."
-        for subject_id, _old_grade in subjects:
-            if values[str(subject_id)] not in APPROVED_PREVIOUS_GRADES:
-                return False, "One or more grades are invalid or missing."
-        for subject_id, old_grade in subjects:
+        subject_ids = {str(row[0]) for row in subjects}
+        if set(values) - subject_ids:
+            return False, "The submitted grade list contains an unknown subject."
+        supplied = {
+            subject_id: grade for subject_id, grade in values.items()
+            if grade
+        }
+        if not supplied:
+            return False, "Enter at least one grade before saving."
+        if any(grade not in APPROVED_PREVIOUS_GRADES for grade in supplied.values()):
+            return False, "One or more grades are invalid."
+
+        current_grades = {
+            str(row[0]): str(row[1] or "").strip().upper()
+            for row in subjects
+        }
+        if request[1] == "Previous Grades Encoded":
+            # After encoding is complete, only DROP entries remain editable.
+            invalid_changes = [
+                subject_id for subject_id, grade in supplied.items()
+                if current_grades.get(subject_id) != grade
+                and current_grades.get(subject_id) != "DROP"
+            ]
+            if invalid_changes:
+                return False, (
+                    "This request is no longer in Pending Grades. After "
+                    "previous grades have been encoded, only subjects currently "
+                    "marked DROP can be changed."
+                )
+
+        changed_count = 0
+        for subject_id, grade in supplied.items():
+            if current_grades.get(subject_id) == grade:
+                continue
             cursor.execute("""
                 UPDATE enrollment_request_subjects
                 SET previous_grade = ?, grade_encoded_by = ?,
                     grade_encoded_at = CURRENT_TIMESTAMP
                 WHERE request_subject_id = ? AND request_id = ?
-            """, (values[str(subject_id)], registrar_user_id, subject_id, request_id))
+            """, (grade, registrar_user_id, int(subject_id), request_id))
+            changed_count += cursor.rowcount
+
+        cursor.execute("""
+            SELECT COUNT(*) FROM enrollment_request_subjects
+            WHERE request_id = ? AND (previous_grade IS NULL OR TRIM(previous_grade) = '')
+        """, (request_id,))
+        pending_count = cursor.fetchone()[0]
+        next_status = (
+            "Previous Grades Encoded"
+            if request[1] == "Previous Grades Encoded" or not pending_count
+            else "Pending Grades"
+        )
         cursor.execute("""
             UPDATE enrollment_requests
-            SET status = 'Previous Grades Encoded'
+            SET status = ?
             WHERE request_id = ?
-        """, (request_id,))
+        """, (next_status, request_id))
         connection.commit()
-        return True, f"{len(subjects)} previous-subject grade(s) saved as UNRELEASED."
+        if request[1] == "Previous Grades Encoded":
+            return True, (
+                f"{changed_count} DROP subject(s) updated. The request remains "
+                "in Previous Grades Encoded for its existing Program Chair workflow."
+            )
+        if pending_count:
+            return True, (
+                f"{changed_count} grade(s) saved. {pending_count} subject(s) "
+                "remain in Pending Grades; the request stays in the Registrar queue."
+            )
+        return True, f"All {len(subjects)} previous-subject grade(s) saved as UNRELEASED. Request advanced for Program Chair verification."
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
@@ -1030,7 +1564,14 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
                 verification_notes = COALESCE(verification_notes, '')
                     || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
             WHERE request_id = ?
+              AND status IN ('Previous Grades Encoded', 'Program Chair Verified')
         """, (str(notes or "").strip(), str(notes or "").strip(), request_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "This enrollment request changed during verification. "
+                "Refresh the verification queue and try again."
+            )
         connection.commit()
         return True, "Previous academic history verified. Subject assignment is now available."
     except sqlite3.Error as error:

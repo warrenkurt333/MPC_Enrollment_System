@@ -14,6 +14,12 @@ from BE_EnrollmentRequests import (
     get_enrollment_request_grade_subjects,
     save_previous_subject_grades,
 )
+from BE_Grades import (
+    get_registrar_students,
+    get_registrar_academic_periods,
+    get_student_subjects,
+    set_student_subject_drop,
+)
 from EAF_Print import open_eaf_print_preview
 from BE_EAF import (
     FEE_CATEGORIES,
@@ -46,10 +52,9 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
-        text="Encode grades for previous subjects after Registrar verification. These grades remain UNRELEASED until enrollment is confirmed.",
+        text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
         font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
-
     columns = ctk.CTkFrame(page, fg_color="transparent")
     columns.pack(fill="both", expand=True, padx=18, pady=(0, 18))
     columns.grid_columnconfigure(0, weight=2, uniform="previous_grade")
@@ -62,9 +67,18 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     grade_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
     ctk.CTkLabel(
-        queue_panel, text="VERIFIED ENROLLMENT REQUESTS",
+        queue_panel, text="PREVIOUS GRADES QUEUE",
         font=("Arial", 17, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=14, pady=(16, 10))
+    queue_filter = ctk.CTkOptionMenu(
+        queue_panel,
+        values=["All", "Pending Grades", "Previous Grades Encoded"],
+        width=220, height=34, fg_color=PURPLE,
+        button_color=PURPLE,
+        command=lambda _value: refresh_queue()
+    )
+    queue_filter.set("All")
+    queue_filter.pack(anchor="w", padx=14, pady=(0, 8))
     queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color="#F7F5F9")
     queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
@@ -85,7 +99,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     )
     subject_list.pack(fill="both", expand=True, padx=12, pady=(0, 10))
     save_button = create_styled_button(
-        grade_panel, text="SAVE ALL PREVIOUS GRADES AS UNRELEASED",
+        grade_panel, text="SAVE AVAILABLE PREVIOUS GRADES",
         height=42, fg_color=GOLD, hover_color="#D4AC18",
         text_color="#111111", state="disabled"
     )
@@ -115,20 +129,27 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 wraplength=540, justify="left"
             ).pack(anchor="w", padx=12, pady=18)
         for subject in subjects:
-            subject_id, code, title, instructor, saved_grade, encoded_at = subject
+            (subject_id, code, title, instructor, saved_grade, encoded_at,
+             school_year, semester) = subject
             row = ctk.CTkFrame(subject_list, fg_color=WHITE, corner_radius=8)
             row.pack(fill="x", padx=5, pady=5)
             ctk.CTkLabel(
                 row,
-                text=f"{code} — {title}\nPrevious instructor: {instructor or 'Not provided'}",
+                text=(
+                    f"{code} — {title}\n"
+                    f"Term: {school_year or 'Not provided'} / {semester or 'Not provided'}\n"
+                    f"Previous instructor: {instructor or 'Not provided'}"
+                ),
                 font=("Arial", 13), text_color=DARK,
                 anchor="w", justify="left"
             ).pack(side="left", fill="x", expand=True, padx=10, pady=10)
             menu = ctk.CTkOptionMenu(
-                row, values=["Select grade"] + list(APPROVED_PREVIOUS_GRADES),
+                row, values=["Select grade", "DROP"] + list(APPROVED_PREVIOUS_GRADES),
                 width=118, height=36, fg_color=PURPLE,
                 button_color=PURPLE,
-                command=lambda value, sid=subject_id: grade_values.__setitem__(sid, value)
+                command=lambda value, sid=subject_id: grade_values.__setitem__(
+                    sid, "" if value == "Select grade" else value
+                )
             )
             menu.set(saved_grade if saved_grade else "Select grade")
             grade_values[subject_id] = saved_grade or ""
@@ -145,21 +166,20 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         if not ok:
             messagebox.showerror("Unable to Load Subjects", str(subjects), parent=page)
             return
-        missing = [
-            f"{item[1]} — {item[2]}"
-            for item in subjects
-            if grade_values.get(item[0]) not in APPROVED_PREVIOUS_GRADES
-        ]
-        if missing:
+        supplied_count = sum(
+            1 for item in subjects
+            if grade_values.get(item[0]) in APPROVED_PREVIOUS_GRADES
+        )
+        if subjects and not supplied_count:
             messagebox.showwarning(
-                "Incomplete Grades",
-                "Select a valid grade for every previous subject:\n\n" + "\n".join(missing[:12]),
+                "No Grades Entered",
+                "Select at least one available grade. Leave grades that are still to follow blank.",
                 parent=page
             )
             return
         if not messagebox.askyesno(
             "Confirm Previous Grades",
-            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\n\nSave these grades as UNRELEASED? They will be sent to Program Chair for verification and will not appear as official grades yet.",
+            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\nGrades entered now: {supplied_count}\nStill to follow: {len(subjects) - supplied_count}\n\nSave the available grades as UNRELEASED? Missing grades will remain in Pending Grades.",
             parent=page
         ):
             return
@@ -172,6 +192,8 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         messagebox.showinfo("Previous Grades Saved", str(message), parent=page)
         refresh_queue()
         load_request(request)
+        if "remain in Pending Grades" not in str(message):
+            save_button.configure(state="disabled")
 
     save_button.configure(command=save_grades)
 
@@ -182,13 +204,18 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         if not ok:
             ctk.CTkLabel(queue_list, text=str(requests), text_color="#B00020").pack(padx=10, pady=10)
             return
-        if not requests:
+        selected_status = queue_filter.get()
+        visible_requests = [
+            request for request in requests
+            if selected_status == "All" or request[9] == selected_status
+        ]
+        if not visible_requests:
             ctk.CTkLabel(
-                queue_list, text="No Registrar-verified requests are waiting for previous-grade encoding.",
+                queue_list, text=f"No requests found for {selected_status}.",
                 font=("Arial", 13), text_color=MUTED, wraplength=300
             ).pack(padx=12, pady=18)
             return
-        for request in requests:
+        for request in visible_requests:
             request_id, student_record_id, student_id, full_name, program, year_level, student_type, school_year, semester, status, subject_count, graded_count = request
             label = (
                 f"{full_name}\n{student_id} • {program} • {student_type}\n"
@@ -199,40 +226,6 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                 fg_color=PURPLE,
                 command=lambda item=request: load_request(item)
             ).pack(fill="x", padx=5, pady=5)
-
-        recent_ok, recent_rows = get_registrar_recent_released_eafs(
-            registrar_user_id, 10
-        )
-        if not recent_ok:
-            ctk.CTkLabel(
-                recent_list, text=str(recent_rows),
-                text_color="#A33A3A", wraplength=260
-            ).pack(padx=10, pady=10)
-        elif not recent_rows:
-            ctk.CTkLabel(
-                recent_list, text="No released EAFs yet.",
-                text_color=MUTED, wraplength=250, justify="left"
-            ).pack(padx=10, pady=12)
-        else:
-            for row in recent_rows:
-                released_at = row[9] or "Release date unavailable"
-                ctk.CTkButton(
-                    recent_list,
-                    text=(
-                        f"{row[2]}  |  {row[1]}\\n"
-                        f"{row[3]} | Year {row[4]} | {row[5]} - {row[6]}\\n"
-                        f"Released: {released_at}\\n"
-                        "VIEW / PRINT EAF  →"
-                    ),
-                    font=("Arial", 11, "bold"),
-                    text_color=WHITE,
-                    fg_color="#67547A",
-                    hover_color="#59436F",
-                    anchor="w",
-                    height=82,
-                    corner_radius=8,
-                    command=lambda eid=row[0]: load_eaf(eid)
-                ).pack(fill="x", padx=5, pady=5)
 
     refresh_queue()
 
@@ -245,6 +238,181 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def build_subject_status_page(parent, registrar_user_id):
+    """Registrar-only subject DROP workflow, opened from Previous Grades Queue."""
+    for child in parent.winfo_children():
+        child.destroy()
+
+    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page.pack(fill="both", expand=True)
+    create_styled_button(
+        page, text="← BACK TO PREVIOUS GRADES QUEUE", width=250, height=36,
+        fg_color=PURPLE, hover_color="#59436F", text_color=WHITE,
+        command=lambda: build_previous_grade_queue_page(parent, registrar_user_id)
+    ).pack(anchor="w", padx=24, pady=(16, 0))
+    ctk.CTkLabel(
+        page, text="SUBJECT DROP MANAGEMENT",
+        font=("Arial", 25, "bold"), text_color=PURPLE
+    ).pack(anchor="w", padx=24, pady=(22, 4))
+    ctk.CTkLabel(
+        page,
+        text="Mark a subject as DROP when officially confirmed by the Registrar. Dropped subjects appear with an empty grade and do not satisfy prerequisites. Released grades cannot be dropped.",
+        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+    ).pack(anchor="w", padx=24, pady=(0, 16))
+
+    panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
+    panel.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+    period_rows = get_registrar_academic_periods()
+    period_labels = {
+        f"{school_year} | {semester}": period_id
+        for period_id, school_year, semester in period_rows
+    }
+    period_menu = ctk.CTkOptionMenu(
+        panel, values=list(period_labels) or ["No academic periods"],
+        width=280, height=36
+    )
+    period_menu.pack(anchor="w", padx=22, pady=(22, 10))
+
+    search_row = ctk.CTkFrame(panel, fg_color="transparent")
+    search_row.pack(fill="x", padx=22, pady=8)
+    search_entry = ctk.CTkEntry(
+        search_row, placeholder_text="Search student ID, name, or program",
+        width=360, height=36
+    )
+    search_entry.pack(side="left", padx=(0, 10))
+    student_menu = ctk.CTkOptionMenu(
+        panel, values=["Select an academic period first"],
+        width=520, height=36
+    )
+    student_menu.pack(anchor="w", padx=22, pady=8)
+    subject_menu = ctk.CTkOptionMenu(
+        panel, values=["Select a student first"],
+        width=650, height=36
+    )
+    subject_menu.pack(anchor="w", padx=22, pady=8)
+    status_label = ctk.CTkLabel(
+        panel, text="Choose an academic period and student.",
+        font=("Arial", 13), text_color=MUTED,
+        wraplength=900, justify="left"
+    )
+    status_label.pack(anchor="w", padx=22, pady=(8, 16))
+    action_row = ctk.CTkFrame(panel, fg_color="transparent")
+    action_row.pack(anchor="w", padx=22, pady=(0, 22))
+    refresh_button = create_styled_button(
+        action_row, text="LOAD STUDENTS", width=150, height=38,
+        fg_color=PURPLE, hover_color="#59436F", text_color=WHITE
+    )
+    refresh_button.pack(side="left", padx=(0, 10))
+    drop_button = create_styled_button(
+        action_row, text="MARK SUBJECT AS DROP", width=210, height=38,
+        fg_color="#A33A3A", hover_color="#812D2D", text_color=WHITE,
+        state="disabled"
+    )
+    drop_button.pack(side="left")
+
+    state = {"students": {}, "subjects": {}, "selected_subject_id": None}
+
+    def load_subjects(*_args):
+        student_record_id = state["students"].get(student_menu.get())
+        state["subjects"].clear()
+        state["selected_subject_id"] = None
+        if not student_record_id:
+            subject_menu.configure(values=["Select a student first"])
+            subject_menu.set("Select a student first")
+            status_label.configure(text="Select a student to view assigned subjects.")
+            drop_button.configure(state="disabled")
+            return
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        labels = []
+        row_by_label = {}
+        for row in rows:
+            label = f"{row[2]} - {row[3]} | Status: {row[8] or 'Unspecified'} | Grade: {row[9] if row[10] else '—'}"
+            state["subjects"][label] = row[0]
+            row_by_label[label] = row
+            labels.append(label)
+        subject_menu.configure(values=labels or ["No assigned subjects"])
+        subject_menu.set(labels[0] if labels else "No assigned subjects")
+        if labels:
+            selected = row_by_label[labels[0]]
+            state["selected_subject_id"] = selected[0]
+            status_label.configure(
+                text=f"Current status: {selected[8] or 'Unspecified'}. "
+                     f"Released grade: {selected[9] if selected[10] else 'None'}."
+            )
+            drop_button.configure(
+                state="disabled" if str(selected[8] or "").strip().upper() == "DROP"
+                or bool(selected[10]) else "normal"
+            )
+        else:
+            status_label.configure(text="No assigned subjects found for this student and period.")
+            drop_button.configure(state="disabled")
+
+    def on_subject_change(value):
+        subject_id = state["subjects"].get(value)
+        state["selected_subject_id"] = subject_id
+        if not subject_id:
+            drop_button.configure(state="disabled")
+            return
+        student_record_id = state["students"].get(student_menu.get())
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        selected = next((row for row in rows if row[0] == subject_id), None)
+        if not selected:
+            drop_button.configure(state="disabled")
+            return
+        status_label.configure(
+            text=f"Current status: {selected[8] or 'Unspecified'}. "
+                 f"Released grade: {selected[9] if selected[10] else 'None'}."
+        )
+        drop_button.configure(
+            state="disabled" if str(selected[8] or "").strip().upper() == "DROP"
+            or bool(selected[10]) else "normal"
+        )
+
+    def load_students():
+        period_id = period_labels.get(period_menu.get())
+        if not period_id:
+            status_label.configure(text="No valid academic period is selected.")
+            return
+        rows = get_registrar_students(
+            search_entry.get().strip(), period_id, registrar_user_id
+        )
+        state["students"].clear()
+        for row in rows:
+            label = f"{row[1]} - {row[2]} ({row[3]}, {row[4]})"
+            state["students"][label] = row[0]
+        labels = list(state["students"])
+        student_menu.configure(values=labels or ["No authorized students found"])
+        student_menu.set(labels[0] if labels else "No authorized students found")
+        load_subjects()
+
+    def mark_drop():
+        subject_id = state.get("selected_subject_id")
+        if not subject_id:
+            return
+        if not messagebox.askyesno(
+            "Confirm DROP",
+            "Mark this subject as DROP? It will be treated as an empty subject "
+            "for the Curriculum Checklist and prerequisite checking.",
+            parent=page
+        ):
+            return
+        ok, result = set_student_subject_drop(subject_id, registrar_user_id)
+        if not ok:
+            messagebox.showerror("Unable to Mark DROP", str(result), parent=page)
+            load_subjects()
+            return
+        messagebox.showinfo("Subject Updated", str(result), parent=page)
+        load_subjects()
+
+    student_menu.configure(command=lambda _value: load_subjects())
+    subject_menu.configure(command=on_subject_change)
+    refresh_button.configure(command=load_students)
+    drop_button.configure(command=mark_drop)
+    if period_labels:
+        period_menu.set(next(iter(period_labels)))
+        load_students()
 
 
 def build_eaf_processing_page(parent, registrar_user_id):
@@ -580,7 +748,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     end_year_entry.pack(side="left", padx=(0, 8))
     semester_menu = ctk.CTkOptionMenu(
         add_period_frame,
-        values=["First Semester", "Second Semester"],
+        values=["First Semester", "Second Semester", "Summer"],
         width=170, height=36
     )
     semester_menu.pack(side="left", padx=(0, 8))
@@ -589,6 +757,31 @@ def build_enrollment_control_page(parent, admin_user_id):
         fg_color=GOLD, hover_color="#D4AC18", text_color=DARK
     )
     add_period_button.pack(side="left")
+
+    period_selection = {}
+    period_menu = ctk.CTkOptionMenu(
+        panel, values=["No academic periods"], width=300, height=36,
+        command=lambda value: select_academic_period(value)
+    )
+    period_menu.pack(anchor="w", padx=22, pady=(0, 12))
+
+    year_level_frame = ctk.CTkFrame(panel, fg_color="transparent")
+    year_level_frame.pack(fill="x", padx=22, pady=(0, 12))
+    ctk.CTkLabel(
+        year_level_frame, text="YEAR LEVELS ALLOWED TO ENROLL:",
+        font=("Arial", 12, "bold"), text_color=DARK
+    ).pack(anchor="w", pady=(0, 6))
+    year_level_vars = {}
+    for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year"):
+        variable = ctk.BooleanVar(value=False)
+        year_level_vars[year_level] = variable
+        ctk.CTkCheckBox(
+            year_level_frame, text=year_level, variable=variable,
+            font=("Arial", 12), text_color=DARK,
+            command=lambda: open_button.configure(
+                state="normal" if period_options.get("selected") and any(v.get() for v in year_level_vars.values()) else "disabled"
+            )
+        ).pack(side="left", padx=(0, 18))
 
     status_label = ctk.CTkLabel(
         panel, text="Checking enrollment status...",
@@ -617,11 +810,28 @@ def build_enrollment_control_page(parent, admin_user_id):
     )
     close_button.pack(side="left", padx=6)
 
+    def select_academic_period(label):
+        selected_period_id = period_selection.get(label)
+        if not selected_period_id:
+            return
+        ok, result = set_enrollment_control(admin_user_id, False, selected_period_id)
+        if not ok:
+            messagebox.showerror("Unable to Select Period", str(result), parent=page)
+            refresh_status()
+            return
+        refresh_status()
+
     def refresh_status():
         details = get_enrollment_control_details()
         is_open = details["is_open"]
         selected_id = details["academic_period_id"]
         periods = details["periods"]
+        period_selection.clear()
+        for period_id, school_year, semester in periods:
+            period_selection[f"{school_year} | {semester}"] = period_id
+        period_menu.configure(values=list(period_selection) or ["No academic periods"])
+        for year_level, variable in year_level_vars.items():
+            variable.set(year_level in details.get("year_levels", ()))
         period_options.clear()
         selected_period = next(
             (
@@ -637,8 +847,10 @@ def build_enrollment_control_page(parent, admin_user_id):
             period_options["selected"] = selected_id
             selected_label = f"{school_year} | {semester}"
             period_label.configure(text=f"Selected period: {selected_label}")
+            period_menu.set(selected_label)
         else:
             period_label.configure(text="Add an academic period before opening enrollment.")
+            period_menu.set("No academic periods")
 
         status_label.configure(
             text=("ENROLLMENT IS OPEN" if is_open else "ENROLLMENT IS CLOSED"),
@@ -648,14 +860,21 @@ def build_enrollment_control_page(parent, admin_user_id):
             text=f"Last updated: {details['updated_at'] or 'Not recorded'}"
         )
         has_period = selected_period is not None
+        selected_year_levels = [
+            year for year, variable in year_level_vars.items() if variable.get()
+        ]
         open_button.configure(
-            state=("disabled" if is_open or not has_period else "normal")
+            state=("disabled" if is_open or not has_period or not selected_year_levels else "normal")
         )
         close_button.configure(state=("normal" if is_open else "disabled"))
         start_year_entry.configure(state=("disabled" if is_open else "normal"))
         end_year_entry.configure(state=("disabled" if is_open else "normal"))
         semester_menu.configure(state=("disabled" if is_open else "normal"))
         add_period_button.configure(state=("disabled" if is_open else "normal"))
+        period_menu.configure(state=("disabled" if is_open else "normal"))
+        for checkbox in year_level_frame.winfo_children():
+            if isinstance(checkbox, ctk.CTkCheckBox):
+                checkbox.configure(state=("disabled" if is_open else "normal"))
 
     def add_period():
         start_year = start_year_entry.get().strip()
@@ -716,7 +935,8 @@ def build_enrollment_control_page(parent, admin_user_id):
             return
         ok, result = set_enrollment_control(
             admin_user_id, is_open,
-            selected_period_id if is_open else None
+            selected_period_id if is_open else None,
+            [year for year, variable in year_level_vars.items() if variable.get()] if is_open else None
         )
         if not ok:
             messagebox.showerror("Unable to Update", str(result), parent=page)

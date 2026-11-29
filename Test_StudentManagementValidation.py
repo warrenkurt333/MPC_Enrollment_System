@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from BE_Student import delete_student, update_student
+from BE_Student import delete_student, update_student, get_all_students, search_students
 
 
 class StudentEditValidationTests(unittest.TestCase):
@@ -45,10 +45,62 @@ class StudentEditValidationTests(unittest.TestCase):
     def tearDown(self):
         self.connection.close()
 
+    def test_student_list_returns_only_20_most_recent_records(self):
+        self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
+        for user_id in range(4, 31):
+            self.connection.execute(
+                "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
+                (user_id, f"Student {user_id}", f"student{user_id}@example.com")
+            )
+            self.connection.execute(
+                "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
+                (user_id * 10, user_id, f"TEST-{user_id:03d}")
+            )
+        self.connection.commit()
+
+        rows = get_all_students()
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(rows[0][0], 30)
+        self.assertEqual(rows[-1][0], 11)
+
+    def test_legacy_transferee_year_level_is_displayed_as_irregular(self):
+        self.connection.execute(
+            "ALTER TABLE students ADD COLUMN student_id TEXT"
+        )
+        self.connection.execute(
+            "UPDATE students SET year_level = 'Transferee' WHERE user_id = 2"
+        )
+        self.connection.commit()
+        rows = get_all_students()
+        self.assertEqual(rows[0][0], 2)
+        self.assertEqual(rows[0][5], "Irregular")
+
+    def test_student_search_returns_all_matching_records(self):
+        self.connection.execute("ALTER TABLE students ADD COLUMN student_id TEXT")
+        for user_id in range(4, 31):
+            self.connection.execute(
+                "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
+                (user_id, f"Demo Student {user_id}", f"demo{user_id}@example.com")
+            )
+            self.connection.execute(
+                "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
+                (user_id * 10, user_id, f"DEMO-{user_id:03d}")
+            )
+        self.connection.commit()
+
+        rows = search_students("DEMO")
+        self.assertEqual(len(rows), 27)
+        self.assertEqual(rows[0][0], 30)
+        self.assertEqual(rows[-1][0], 4)
+
+        email_rows = search_students("demo4@example.com")
+        self.assertEqual(len(email_rows), 1)
+        self.assertEqual(email_rows[0][0], 4)
+
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
             1, "  Updated Student  ", "UPDATED@example.com",
-            "CPE", "transferee"
+            "CPE", "Irregular"
         )
         self.assertTrue(success, message)
         row = self.connection.execute("""
@@ -58,13 +110,13 @@ class StudentEditValidationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(
             row,
-            ("Updated Student", "updated@example.com", "BSCpE", "Transferee")
+            ("Updated Student", "updated@example.com", "BSCpE", "Irregular")
         )
 
     def test_accepts_ece_alias_and_all_supported_classifications(self):
         for year_level in (
             "1st Year", "2nd Year", "3rd Year", "4th Year",
-            "Irregular", "Transferee"
+            "Irregular"
         ):
             success, message = update_student(
                 1, "Student One", "one@example.com", "ECE", year_level
@@ -73,7 +125,7 @@ class StudentEditValidationTests(unittest.TestCase):
         row = self.connection.execute(
             "SELECT program, year_level FROM students WHERE user_id = 1"
         ).fetchone()
-        self.assertEqual(row, ("BSECE", "Transferee"))
+        self.assertEqual(row, ("BSECE", "Irregular"))
 
     def test_rejects_invalid_program(self):
         success, message = update_student(
@@ -83,11 +135,12 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertIn("Only BSCpE and BSECE", message)
 
     def test_rejects_invalid_year_level(self):
-        success, message = update_student(
-            1, "Student One", "one@example.com", "BSCpE", "5th Year"
-        )
-        self.assertFalse(success)
-        self.assertIn("valid year level", message)
+        for invalid_year in ("5th Year", "Transferee"):
+            success, message = update_student(
+                1, "Student One", "one@example.com", "BSCpE", invalid_year
+            )
+            self.assertFalse(success)
+            self.assertIn("valid year level", message)
 
     def test_rejects_blank_name_and_invalid_email(self):
         success, _ = update_student(

@@ -1,0 +1,124 @@
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from BE_ProgramChairSections import (
+    get_section_eligible_students,
+    assign_student_to_section,
+)
+
+
+class ProgramChairSectionYearValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:program_chair_sections_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                full_name TEXT
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE program_chairs (
+                user_id INTEGER NOT NULL,
+                program_id INTEGER NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                student_id TEXT NOT NULL,
+                program TEXT NOT NULL,
+                year_level TEXT NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                school_year TEXT,
+                semester TEXT
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                year_level TEXT NOT NULL
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+
+            INSERT INTO users VALUES (7, 'Program Chair', 'Chair');
+            INSERT INTO users VALUES (8, 'Student', 'First Year Student');
+            INSERT INTO users VALUES (9, 'Student', 'Second Year Student');
+            INSERT INTO users VALUES (10, 'Student', 'Other Program Student');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO program_chairs VALUES (7, 1);
+            INSERT INTO students VALUES (101, 8, 'S-101', 'BSCpE', '1st Year');
+            INSERT INTO students VALUES (102, 9, 'S-102', 'BSCpE', 'Second Year');
+            INSERT INTO students VALUES (103, 10, 'S-103', 'BSIT', '1st Year');
+            INSERT INTO academic_periods VALUES (3, '2026-2027', 'First Semester');
+            INSERT INTO curriculum_subjects VALUES (201, 1, 'First Year');
+            INSERT INTO curriculum_subjects VALUES (202, 1, 'Second Year');
+            INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment');
+            INSERT INTO enrollments VALUES (302, 102, 3, 'For Assessment');
+            INSERT INTO enrollments VALUES (303, 103, 3, 'For Assessment');
+        """)
+
+        self.connection.execute("""
+            CREATE TABLE program_sections (
+                section_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                year_level TEXT NOT NULL,
+                section_name TEXT NOT NULL,
+                created_by INTEGER NOT NULL
+            )
+        """)
+        self.connection.execute("""
+            INSERT INTO program_sections
+                VALUES (401, 1, 3, 'First Year', '1-1', 7)
+        """)
+        self.connection.commit()
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patcher = patch(
+            "BE_ProgramChairSections.connect_db",
+            side_effect=open_test_connection
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_eligible_list_contains_only_matching_year_level_students(self):
+        ok, rows = get_section_eligible_students(7, 401)
+        self.assertTrue(ok, rows)
+        self.assertEqual([row[0] for row in rows], [101])
+
+    def test_assignment_rejects_student_from_different_year_level(self):
+        ok, message = assign_student_to_section(7, 401, 102)
+        self.assertFalse(ok)
+        self.assertIn("year level does not match", message.lower())
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM student_section_assignments"
+        ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_assignment_accepts_matching_year_level_alias(self):
+        ok, message = assign_student_to_section(7, 401, 101)
+        self.assertTrue(ok, message)
+        row = self.connection.execute("""
+            SELECT section_id, student_record_id, academic_period_id
+            FROM student_section_assignments
+        """).fetchone()
+        self.assertEqual(row, (401, 101, 3))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

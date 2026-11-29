@@ -1,2 +1,18 @@
+# Python cache
 __pycache__/
+*.py[cod]
 
+# Local databases and backups
+database/*.db
+database/*.db-*
+database/*.sqlite
+database/*.sqlite3
+database/*backup*
+
+# Local environments and build output
+.env
+.venv/
+venv/
+build/
+dist/
+*.spec

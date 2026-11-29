@@ -25,7 +25,7 @@ def add_student(student_id, full_name, email, program, year_level, password):
 
     program_aliases = {"CPE": "BSCpE", "ECE": "BSECE", "BSCPE": "BSCpE", "BSECE": "BSECE"}
     normalized_program = program_aliases.get(program.strip().upper())
-    allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular", "Transferee"}
+    allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"}
 
     if not all([
         student_id.strip(),

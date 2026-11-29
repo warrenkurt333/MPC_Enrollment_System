@@ -5,6 +5,9 @@ from unittest.mock import patch
 from BE_Curriculum import add_curriculum_subject
 from BE_AdminCurriculum import (
     add_admin_curriculum_subject,
+    add_admin_program,
+    update_admin_program,
+    delete_admin_program,
     delete_admin_curriculum_subject,
     get_admin_curriculum_subjects,
     update_admin_curriculum_subject,
@@ -25,6 +28,10 @@ class AdminCurriculumTests(unittest.TestCase):
                 program_id INTEGER PRIMARY KEY,
                 program_code TEXT NOT NULL UNIQUE,
                 program_name TEXT NOT NULL
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                program TEXT NOT NULL
             );
             CREATE TABLE subjects (
                 subject_id INTEGER PRIMARY KEY,
@@ -51,6 +58,11 @@ class AdminCurriculumTests(unittest.TestCase):
                 curriculum_subject_id INTEGER NOT NULL,
                 FOREIGN KEY(curriculum_subject_id)
                     REFERENCES curriculum_subjects(curriculum_subject_id)
+            );
+            CREATE TABLE program_sections (
+                section_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                FOREIGN KEY(program_id) REFERENCES programs(program_id)
             );
             INSERT INTO users(user_id, role) VALUES (1, 'Admin'), (2, 'Registrar');
             INSERT INTO programs(program_id, program_code, program_name)
@@ -161,6 +173,48 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIsNotNone(
             self.connection.execute(
                 "SELECT curriculum_subject_id FROM curriculum_subjects WHERE curriculum_subject_id = 1"
+            ).fetchone()
+        )
+
+    def test_program_crud_and_admin_authorization(self):
+        ok, message = add_admin_program(2, "BSIT", "Information Technology")
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = add_admin_program(1, "BSIT", "Information Technology")
+        self.assertTrue(ok, message)
+        program_id = self.connection.execute(
+            "SELECT program_id FROM programs WHERE program_code = 'BSIT'"
+        ).fetchone()[0]
+        ok, message = update_admin_program(1, program_id, "BSIT", "Bachelor of Science in IT")
+        self.assertTrue(ok, message)
+        ok, message = delete_admin_program(1, program_id)
+        self.assertTrue(ok, message)
+
+    def test_program_delete_is_blocked_when_students_use_it(self):
+        # Remove the curriculum mapping so this test isolates the student-record safeguard.
+        self.connection.execute(
+            "DELETE FROM curriculum_subjects WHERE program_id = 1"
+        )
+        self.connection.execute(
+            "INSERT INTO students(student_record_id, program) VALUES (10, 'BSCpE')"
+        )
+        self.connection.commit()
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("student records", message)
+
+    def test_program_delete_is_blocked_when_sections_use_it(self):
+        self.connection.execute(
+            "INSERT INTO program_sections(section_id, program_id) VALUES (1, 1)"
+        )
+        self.connection.commit()
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("program_sections", message)
+        self.assertIsNotNone(
+            self.connection.execute(
+                "SELECT program_id FROM programs WHERE program_id = 1"
             ).fetchone()
         )
 

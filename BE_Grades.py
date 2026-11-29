@@ -22,8 +22,14 @@ def get_student_subjects(student_record_id, academic_period_id=None):
                 cs.semester,
                 ss.instructor_name,
                 ss.status,
-                g.final_grade,
-                g.is_released
+                CASE
+                    WHEN UPPER(TRIM(COALESCE(ss.status, ''))) = 'DROP'
+                    THEN NULL ELSE g.final_grade
+                END AS final_grade,
+                CASE
+                    WHEN UPPER(TRIM(COALESCE(ss.status, ''))) = 'DROP'
+                    THEN 0 ELSE g.is_released
+                END AS is_released
             FROM student_subjects ss
             JOIN curriculum_subjects cs
                 ON ss.curriculum_subject_id = cs.curriculum_subject_id
@@ -71,6 +77,65 @@ def get_student_subjects(student_record_id, academic_period_id=None):
         print("Error retrieving student subjects:", error)
         return []
 
+    finally:
+        connection.close()
+
+
+def set_student_subject_drop(student_subject_id, registrar_user_id):
+    """Mark one assigned subject as DROP without deleting its grade history."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        actor = cursor.fetchone()
+        if not actor or actor[0] != "Registrar":
+            return False, "Only an authorized Registrar can mark a subject as DROP."
+
+        cursor.execute("""
+            SELECT student_record_id, academic_period_id, status
+            FROM student_subjects
+            WHERE student_subject_id = ?
+        """, (student_subject_id,))
+        subject = cursor.fetchone()
+        if not subject:
+            return False, "Student subject record not found."
+
+        student_record_id, academic_period_id, current_status = subject
+        permitted, reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return False, reason or "Access denied."
+
+        if str(current_status or "").strip().upper() == "DROP":
+            return False, "This subject is already marked as DROP."
+
+        cursor.execute("""
+            SELECT 1 FROM grades
+            WHERE student_subject_id = ? AND is_released = 1
+            LIMIT 1
+        """, (student_subject_id,))
+        if cursor.fetchone():
+            return False, "A subject with a released grade cannot be marked as DROP."
+
+        cursor.execute("""
+            UPDATE student_subjects
+            SET status = 'DROP'
+            WHERE student_subject_id = ?
+              AND student_record_id = ?
+              AND academic_period_id = ?
+        """, (student_subject_id, student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "The subject status was not updated."
+
+        connection.commit()
+        return True, "Subject marked as DROP. Its grade will be treated as empty."
+    except Exception as error:
+        connection.rollback()
+        print("Error marking subject as DROP:", error)
+        return False, str(error)
     finally:
         connection.close()
 
@@ -385,6 +450,7 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
                     WHERE ss.student_record_id = ?
                       AND ss.curriculum_subject_id = ?
                       AND g.is_released = 1
+                      AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
                 """, (student_record_id, matched_id))
 
                 grade_rows = cursor.fetchall()
@@ -492,12 +558,14 @@ def save_and_release_student_subject_grade(
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can manage grades."
         cursor.execute("""
-            SELECT student_record_id, academic_period_id
+            SELECT student_record_id, academic_period_id, status
             FROM student_subjects WHERE student_subject_id = ?
         """, (student_subject_id,))
         subject_scope = cursor.fetchone()
         if not subject_scope:
             return False, "Student subject record not found."
+        if str(subject_scope[2] or "").strip().upper() == "DROP":
+            return False, "This subject is marked as DROP and cannot receive a grade."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, subject_scope[0],
             academic_period_id=subject_scope[1]
@@ -569,7 +637,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
         cursor.execute("""
-            SELECT ss.student_subject_id, g.final_grade, g.is_released
+            SELECT ss.student_subject_id, g.final_grade, g.is_released, ss.status
             FROM student_subjects ss LEFT JOIN grades g
             ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
@@ -577,17 +645,23 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
         rows = cursor.fetchall()
         if not rows:
             return False, "No assigned subjects found."
-        values = {str(k): str(v).strip().upper() for k, v in (grade_map or {}).items()}
-        if set(values) != {str(row[0]) for row in rows}:
-            return False, "A grade is required for every assigned subject."
-        for sid, old_grade, released in rows:
+        active_rows = [row for row in rows if str(row[3] or "").strip().upper() != "DROP"]
+        dropped_ids = {str(row[0]) for row in rows if str(row[3] or "").strip().upper() == "DROP"}
+        values = {str(k): str(v or "").strip().upper() for k, v in (grade_map or {}).items()}
+        if set(values) - {str(row[0]) for row in rows}:
+            return False, "The submitted grade list contains an unknown subject."
+        if any(values.get(sid, "") for sid in dropped_ids):
+            return False, "DROP subjects must remain blank and cannot receive grades."
+        if any(not values.get(str(row[0])) for row in active_rows):
+            return False, "A grade is required for every non-DROP assigned subject."
+        for sid, old_grade, released, _status in active_rows:
             value = values[str(sid)]
             if value not in APPROVED_GRADES:
                 return False, "One or more grades are invalid or missing."
             if released and str(old_grade).strip().upper() != value:
                 return False, "Released grades must be corrected individually with an audit reason."
         count = 0
-        for sid, old_grade, released in rows:
+        for sid, old_grade, released, _status in active_rows:
             if released:
                 continue
             value = values[str(sid)]
@@ -644,7 +718,7 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
         cursor.execute("""
-            SELECT ss.student_subject_id, g.final_grade
+            SELECT ss.student_subject_id, g.final_grade, ss.status
             FROM student_subjects ss LEFT JOIN grades g
             ON g.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
@@ -652,14 +726,18 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
         rows = cursor.fetchall()
         if not rows:
             return False, "No assigned subjects found."
-        missing = [row[0] for row in rows if not row[1]]
+        active_rows = [row for row in rows if str(row[2] or "").strip().upper() != "DROP"]
+        if not active_rows:
+            return False, "All assigned subjects are marked as DROP; there are no grades to release."
+        missing = [row[0] for row in active_rows if not row[1]]
         if missing:
-            return False, f"{len(missing)} assigned subject(s) have no saved grade."
+            return False, f"{len(missing)} non-DROP assigned subject(s) have no saved grade."
         cursor.execute("""
             UPDATE grades SET is_released = 1
             WHERE is_released = 0 AND student_subject_id IN (
                 SELECT student_subject_id FROM student_subjects
                 WHERE student_record_id = ? AND academic_period_id = ?
+                  AND UPPER(TRIM(COALESCE(status, ''))) <> 'DROP'
             )
         """, (student_record_id, academic_period_id))
         count = cursor.rowcount
@@ -700,12 +778,14 @@ def correct_released_student_subject_grade(
         if not _validate_registrar(registrar_user_id, cursor):
             return False, "Only Registrar or Admin accounts can correct grades."
         cursor.execute("""
-            SELECT student_record_id, academic_period_id
+            SELECT student_record_id, academic_period_id, status
             FROM student_subjects WHERE student_subject_id = ?
         """, (student_subject_id,))
         subject_scope = cursor.fetchone()
         if not subject_scope:
             return False, "Student subject record not found."
+        if str(subject_scope[2] or "").strip().upper() == "DROP":
+            return False, "A DROP subject cannot use the grade correction workflow."
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, subject_scope[0],
             academic_period_id=subject_scope[1]
@@ -727,6 +807,8 @@ def correct_released_student_subject_grade(
             return False, "Only an already released grade can use the correction workflow."
 
         previous_grade = str(existing[1]).strip().upper()
+        if previous_grade == "5.00":
+            return False, "A released grade of 5.00 is final and cannot be corrected."
         if previous_grade == grade_value:
             return False, "The corrected grade is the same as the current grade."
 

@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from DB_login import connect_db
 from BE_RegistrarAssignments import registrar_can_access_student
 from BE_EnrollmentRequests import _ensure_request_tables
+from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
 
 FEE_CATEGORIES = (
@@ -21,6 +22,7 @@ FEE_CATEGORIES = (
 
 
 def _ensure_eaf_tables(cursor):
+    _ensure_subject_approval_tables(cursor)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS enrollment_assessments (
             assessment_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +69,34 @@ def _authorized_registrar(cursor, user_id):
     return bool(row and row[0] in ("Admin", "Registrar"))
 
 
+def _program_chair_can_view_enrollment(cursor, user_id, student_record_id):
+    """Allow read-only EAF viewing only inside the Chair's assigned program."""
+    cursor.execute("""
+        SELECT p.program_code
+        FROM program_chairs pc
+        JOIN programs p ON p.program_id = pc.program_id
+        JOIN users u ON u.user_id = pc.user_id
+        WHERE pc.user_id = ? AND u.role = 'Program Chair'
+    """, (user_id,))
+    assignment = cursor.fetchone()
+    if not assignment:
+        return False, "Access denied. Program Chair account not found."
+    cursor.execute("""
+        SELECT st.program
+        FROM students st
+        WHERE st.student_record_id = ?
+    """, (student_record_id,))
+    student = cursor.fetchone()
+    if not student:
+        return False, "Student record not found."
+    if (
+        str(student[0] or "").replace(" ", "").strip().casefold()
+        != str(assignment[0] or "").replace(" ", "").strip().casefold()
+    ):
+        return False, "Access denied. Student is outside your assigned program."
+    return True, ""
+
+
 def _money(value, field_name):
     try:
         amount = Decimal(str(value).strip() or "0")
@@ -102,7 +132,19 @@ def get_registrar_eaf_queue(user_id):
                 ON ap.academic_period_id = e.academic_period_id
             LEFT JOIN enrollment_assessments ea
                 ON ea.enrollment_id = e.enrollment_id
+            JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = e.enrollment_id
+             AND esa.status = 'Submitted'
             WHERE e.status = 'For Assessment'
+              AND EXISTS (
+                  SELECT 1
+                  FROM enrollment_subject_approval_items esai
+                  JOIN student_subjects ss
+                    ON ss.student_subject_id = esai.student_subject_id
+                  WHERE esai.approval_id = esa.approval_id
+                    AND esai.decision = 'Accepted'
+                    AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
+              )
             ORDER BY e.created_at, e.enrollment_id
         """)
         rows = cursor.fetchall()
@@ -167,7 +209,11 @@ def get_eaf_details(user_id, enrollment_id):
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
-        if not _authorized_registrar(cursor, user_id):
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?", (user_id,)
+        )
+        role_row = cursor.fetchone()
+        if not role_row or role_row[0] not in ("Admin", "Registrar", "Program Chair"):
             return False, "Access denied."
         cursor.execute("""
             SELECT e.enrollment_id, e.student_record_id, st.student_id,
@@ -190,10 +236,15 @@ def get_eaf_details(user_id, enrollment_id):
         enrollment = cursor.fetchone()
         if not enrollment:
             return False, "Enrollment record not found."
-        allowed, reason = registrar_can_access_student(
-            cursor, user_id, enrollment[1],
-            academic_period_id=enrollment[15]
-        )
+        if role_row[0] == "Program Chair":
+            allowed, reason = _program_chair_can_view_enrollment(
+                cursor, user_id, enrollment[1]
+            )
+        else:
+            allowed, reason = registrar_can_access_student(
+                cursor, user_id, enrollment[1],
+                academic_period_id=enrollment[15]
+            )
         if not allowed:
             return False, reason
 
@@ -205,10 +256,36 @@ def get_eaf_details(user_id, enrollment_id):
             JOIN curriculum_subjects cs
                 ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
+            LEFT JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = ?
+            LEFT JOIN enrollment_subject_approval_items esai
+              ON esai.approval_id = esa.approval_id
+             AND esai.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
+              AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
+              AND (esa.approval_id IS NULL OR (
+                  esa.status = 'Submitted' AND esai.decision = 'Accepted'
+              ))
             ORDER BY cs.display_order, sub.subject_code
-        """, (enrollment[1], enrollment[15]))
+        """, (enrollment_id, enrollment[1], enrollment[15]))
         subjects = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT section_name FROM enrollment_subject_approvals
+            WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        section_row = cursor.fetchone()
+        section_name = section_row[0] if section_row else None
+        if not section_name:
+            cursor.execute("""
+                SELECT ps.section_name
+                FROM student_section_assignments asa
+                JOIN program_sections ps ON ps.section_id = asa.section_id
+                WHERE asa.student_record_id = ? AND asa.academic_period_id = ?
+                LIMIT 1
+            """, (enrollment[1], enrollment[15]))
+            section_row = cursor.fetchone()
+            section_name = section_row[0] if section_row else "Not Assigned"
 
         items = []
         if enrollment[10]:
@@ -228,6 +305,7 @@ def get_eaf_details(user_id, enrollment_id):
         return True, {
             "enrollment": enrollment[:15],
             "subjects": subjects,
+            "section_name": section_name,
             "fee_items": items,
             "total_assessment": total.quantize(Decimal("0.01")),
             "eaf_number": (
@@ -279,6 +357,23 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             return False, reason
         if enrollment[0] != "For Assessment":
             return False, "Only enrollments marked For Assessment can be edited."
+
+        cursor.execute("""
+            SELECT esa.approval_id
+            FROM enrollment_subject_approvals esa
+            WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
+              AND EXISTS (
+                  SELECT 1
+                  FROM enrollment_subject_approval_items esai
+                  JOIN student_subjects ss
+                    ON ss.student_subject_id = esai.student_subject_id
+                  WHERE esai.approval_id = esa.approval_id
+                    AND esai.decision = 'Accepted'
+                    AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
+              )
+        """, (enrollment_id,))
+        if not cursor.fetchone():
+            return False, "Student subject approval is not complete or there are no accepted subjects. EAF processing is blocked."
 
         cursor.execute("""
             SELECT assessment_id, status
@@ -367,11 +462,18 @@ def release_eaf(user_id, enrollment_id):
             return False, "Only a saved Draft EAF for a For Assessment enrollment can be released."
 
         cursor.execute("""
-            SELECT COUNT(*) FROM student_subjects
-            WHERE student_record_id = ? AND academic_period_id = ?
-        """, (student_record_id, period_id))
+            SELECT COUNT(*)
+            FROM enrollment_subject_approvals esa
+            JOIN enrollment_subject_approval_items esai
+              ON esai.approval_id = esa.approval_id
+            JOIN student_subjects ss
+              ON ss.student_subject_id = esai.student_subject_id
+            WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
+              AND esai.decision = 'Accepted'
+              AND UPPER(COALESCE(ss.status, 'For Assessment')) <> 'DROP'
+        """, (enrollment_id,))
         if cursor.fetchone()[0] == 0:
-            return False, "No assigned subjects found. Ask the Program Chair to assign subjects first."
+            return False, "No student-approved subjects were found. EAF cannot be released."
 
         cursor.execute("""
             UPDATE enrollment_assessments
@@ -393,7 +495,7 @@ def release_eaf(user_id, enrollment_id):
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status IN ('Verified', 'Subjects Assigned',
+              AND status IN ('Verified', 'Subjects Assigned', 'Grades Encoded',
                              'Program Chair Verified', 'Previous Grades Encoded')
         """, (student_record_id, period_id))
         cursor.execute("""
@@ -514,12 +616,39 @@ def get_student_released_eaf(user_id, enrollment_id=None):
             FROM student_subjects ss
             JOIN curriculum_subjects cs ON cs.curriculum_subject_id = ss.curriculum_subject_id
             JOIN subjects sub ON sub.subject_id = cs.subject_id
+            LEFT JOIN enrollment_subject_approvals esa
+              ON esa.enrollment_id = ?
+            LEFT JOIN enrollment_subject_approval_items esai
+              ON esai.approval_id = esa.approval_id
+             AND esai.student_subject_id = ss.student_subject_id
             WHERE ss.student_record_id = ? AND ss.academic_period_id = (
                 SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
             )
+              AND UPPER(COALESCE(ss.status, 'Enrolled')) != 'DROP'
+              AND (esa.approval_id IS NULL OR (
+                  esa.status = 'Submitted' AND esai.decision = 'Accepted'
+              ))
             ORDER BY cs.display_order, sub.subject_code
-        """, (student[0], enrollment_id))
+        """, (enrollment_id, student[0], enrollment_id))
         subjects = cursor.fetchall()
+        cursor.execute("""
+            SELECT section_name FROM enrollment_subject_approvals
+            WHERE enrollment_id = ?
+        """, (enrollment_id,))
+        section_row = cursor.fetchone()
+        section_name = section_row[0] if section_row else None
+        if not section_name:
+            cursor.execute("""
+                SELECT ps.section_name
+                FROM student_section_assignments asa
+                JOIN program_sections ps ON ps.section_id = asa.section_id
+                WHERE asa.student_record_id = ? AND asa.academic_period_id = (
+                    SELECT academic_period_id FROM enrollments WHERE enrollment_id = ?
+                )
+                LIMIT 1
+            """, (student[0], enrollment_id))
+            section_row = cursor.fetchone()
+            section_name = section_row[0] if section_row else "Not Assigned"
         cursor.execute("""
             SELECT fee_category, description, amount
             FROM enrollment_assessment_items
@@ -533,6 +662,7 @@ def get_student_released_eaf(user_id, enrollment_id=None):
             "enrollment": enrollment_data,
             "eaf_number": f"MPC-EAF-{enrollment_data[9]:06d}",
             "subjects": subjects,
+            "section_name": section_name,
             "fee_items": items,
         }
     except sqlite3.Error as error:
