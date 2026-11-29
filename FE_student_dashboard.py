@@ -11,6 +11,10 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades, get_student_enrolled_date
 from UI_Styles import create_styled_button, COLORS
+from BE_StudentProfile import (
+    get_student_profile_details,
+    save_student_profile_details,
+)
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
@@ -270,6 +274,33 @@ CardsFrame.pack(
     pady=10
 )
 
+# Enrollment instructions on the Student Main Dashboard
+InstructionsCard = customtkinter.CTkFrame(
+    master=MainContent, fg_color="#FFFFFF",
+    corner_radius=12, border_width=1, border_color="#E7BD35"
+)
+InstructionsCard.pack(fill="x", pady=(14, 8))
+customtkinter.CTkLabel(
+    InstructionsCard, text="HOW TO ENROLL",
+    font=("Arial", 19, "bold"), text_color="#3B2854"
+).pack(anchor="w", padx=20, pady=(16, 6))
+customtkinter.CTkLabel(
+    InstructionsCard,
+    text=(
+        "1. Open My Profile. Complete your Student Info and Guardian Info, then press SAVE.\\n"
+        "2. Wait for the Registrar to open the enrollment period.\\n"
+        "3. Open Enrollment and review your previous subjects. Enter the required previous instructor details. "
+        "If no previous subject records are available, enter the subjects you previously took.\\n"
+        "4. Press SUBMIT ENROLLMENT REQUEST and monitor your request in Enrollment Status.\\n"
+        "5. If the Registrar returns your request for correction, read the review notes, update the details, and resubmit.\\n"
+        "6. When subjects are assigned, review each subject in Enrollment Status. Accept or reject each one, then press "
+        "SUBMIT FOR EAF PROCESSING.\\n"
+        "7. When your EAF is released, open My EAF / Registration Forms to view or save your EAF."
+    ),
+    font=("Arial", 13), text_color="#51465E",
+    justify="left", anchor="w", wraplength=930
+).pack(fill="x", padx=20, pady=(0, 16))
+
 # Student ID Card
 StudentIDCard = customtkinter.CTkFrame(
     master=CardsFrame,
@@ -343,147 +374,242 @@ ProgramValue.pack(pady=(0, 20))
 
 # Profile Page
 ProfileFrame = customtkinter.CTkFrame(
-    master=MainContent,
-    fg_color="transparent"
+    master=MainContent, fg_color="transparent"
 )
-
 ProfileTitle = customtkinter.CTkLabel(
-    master=ProfileFrame,
-    text="My Profile",
-    font=("Arial", 26, "bold"),
-    text_color="#3B2854"
+    master=ProfileFrame, text="My Profile",
+    font=("Arial", 26, "bold"), text_color="#3B2854"
+)
+ProfileTitle.pack(anchor="w", pady=(10, 12))
+
+profile_scroll = customtkinter.CTkScrollableFrame(
+    ProfileFrame, fg_color="transparent", corner_radius=0
+)
+profile_scroll.pack(fill="both", expand=True)
+
+profile_details_ok, profile_details = get_student_profile_details(user_id)
+if not profile_details_ok:
+    profile_details = {}
+    messagebox.showerror(
+        "Profile Load Error", str(profile_details),
+        parent=studentDashboard
+    )
+
+profile_fields = {}
+profile_readonly_fields = {"email_address", "year_major"}
+profile_editable_keys = (
+    "student_name", "gender", "lrn", "home_address", "contact_number",
+    "civil_status", "birthdate", "birth_place", "student_status",
+    "guardian_name", "guardian_relationship", "guardian_contact_number",
+    "guardian_occupation",
 )
 
-ProfileTitle.pack(
-    anchor="w",
-    pady=(10, 20)
+
+def add_profile_field(parent, label, key, row, column, initial="",
+                      options=None, readonly=False):
+    field_frame = customtkinter.CTkFrame(
+        parent, fg_color="transparent"
+    )
+    field_frame.grid(
+        row=row, column=column, sticky="ew",
+        padx=12, pady=7
+    )
+    customtkinter.CTkLabel(
+        field_frame, text=label, font=("Arial", 12, "bold"),
+        text_color="#5E5368"
+    ).pack(anchor="w", pady=(0, 4))
+    if options:
+        widget = customtkinter.CTkOptionMenu(
+            field_frame, values=options, height=36,
+            fg_color="#3B2854", button_color="#59436F",
+            state="disabled" if readonly else "normal"
+        )
+        widget.set(initial if initial in options else options[0])
+    else:
+        widget = customtkinter.CTkEntry(
+            field_frame, height=36, width=360,
+            state="disabled" if readonly else "normal"
+        )
+        if initial:
+            widget.insert(0, initial)
+    widget.pack(fill="x")
+    profile_fields[key] = widget
+
+
+def profile_value(key):
+    value = profile_fields[key].get().strip()
+    return "" if value == "Select" else value
+
+
+student_info_card = customtkinter.CTkFrame(
+    profile_scroll, fg_color="#FFFFFF", corner_radius=12,
+    border_width=1, border_color="#E7BD35"
+)
+student_info_card.pack(fill="x", pady=(0, 12))
+customtkinter.CTkLabel(
+    student_info_card, text="STUDENT INFO",
+    font=("Arial", 18, "bold"), text_color="#3B2854"
+).pack(anchor="w", padx=18, pady=(14, 4))
+
+student_fields_grid = customtkinter.CTkFrame(
+    student_info_card, fg_color="transparent"
+)
+student_fields_grid.pack(fill="x", padx=8, pady=(0, 12))
+student_fields_grid.grid_columnconfigure((0, 1), weight=1)
+
+add_profile_field(
+    student_fields_grid, "NAME (LASTNAME FIRST NAME MIDDLE NAME)",
+    "student_name", 0, 0,
+    profile_details.get("student_name") or full_name.upper()
+)
+add_profile_field(
+    student_fields_grid, "GENDER", "gender", 0, 1,
+    profile_details.get("gender") or "Select",
+    options=["Select", "Male", "Female"]
+)
+add_profile_field(
+    student_fields_grid, "LRN (12-DIGIT LEARNER REFERENCE NUMBER)",
+    "lrn", 1, 0, profile_details.get("lrn", "")
+)
+add_profile_field(
+    student_fields_grid, "EMAIL ADDRESS", "email_address", 1, 1,
+    email, readonly=True
+)
+add_profile_field(
+    student_fields_grid, "HOME ADDRESS", "home_address", 2, 0,
+    profile_details.get("home_address", "")
+)
+add_profile_field(
+    student_fields_grid, "CONTACT NUMBER", "contact_number", 2, 1,
+    profile_details.get("contact_number", "")
+)
+add_profile_field(
+    student_fields_grid, "CIVIL STATUS", "civil_status", 3, 0,
+    profile_details.get("civil_status") or "Select",
+    options=["Select", "Single", "Married"]
+)
+add_profile_field(
+    student_fields_grid, "BIRTHDATE (MM/DD/YYYY)", "birthdate", 3, 1,
+    profile_details.get("birthdate", "")
+)
+add_profile_field(
+    student_fields_grid, "BIRTH PLACE", "birth_place", 4, 0,
+    profile_details.get("birth_place", "")
+)
+add_profile_field(
+    student_fields_grid, "YEAR AND MAJOR", "year_major", 4, 1,
+    profile_details.get("year_major") or f"{year_level} - {program}",
+    readonly=True
+)
+add_profile_field(
+    student_fields_grid, "STUDENT STATUS", "student_status", 5, 0,
+    profile_details.get("student_status") or "Select",
+    options=["Select", "NEW", "OLD"]
 )
 
-# Profile Information Card
-ProfileCard = customtkinter.CTkFrame(
-    master=ProfileFrame,
-    fg_color="#FFFFFF",
-    corner_radius=12,
-    border_width=1,
-    border_color="#E7BD35"
+guardian_info_card = customtkinter.CTkFrame(
+    profile_scroll, fg_color="#FFFFFF", corner_radius=12,
+    border_width=1, border_color="#E7BD35"
+)
+guardian_info_card.pack(fill="x", pady=(0, 12))
+customtkinter.CTkLabel(
+    guardian_info_card, text="GUARDIAN INFO",
+    font=("Arial", 18, "bold"), text_color="#3B2854"
+).pack(anchor="w", padx=18, pady=(14, 4))
+
+guardian_fields_grid = customtkinter.CTkFrame(
+    guardian_info_card, fg_color="transparent"
+)
+guardian_fields_grid.pack(fill="x", padx=8, pady=(0, 12))
+guardian_fields_grid.grid_columnconfigure((0, 1), weight=1)
+
+add_profile_field(
+    guardian_fields_grid, "NAME OF GUARDIAN", "guardian_name", 0, 0,
+    profile_details.get("guardian_name", "")
+)
+add_profile_field(
+    guardian_fields_grid, "RELATIONSHIP", "guardian_relationship", 0, 1,
+    profile_details.get("guardian_relationship", "")
+)
+add_profile_field(
+    guardian_fields_grid, "CONTACT NUMBER OF GUARDIAN",
+    "guardian_contact_number", 1, 0,
+    profile_details.get("guardian_contact_number", "")
+)
+add_profile_field(
+    guardian_fields_grid, "OCCUPATION", "guardian_occupation", 1, 1,
+    profile_details.get("guardian_occupation", "")
 )
 
-ProfileCard.pack(
-    fill="x",
-    pady=5
+profile_actions = customtkinter.CTkFrame(
+    profile_scroll, fg_color="transparent"
 )
+profile_actions.pack(fill="x", pady=(0, 16))
 
 
+def set_profile_editable(enabled):
+    for key in profile_editable_keys:
+        profile_fields[key].configure(
+            state="normal" if enabled else "disabled"
+        )
+    save_profile_button.configure(state="normal" if enabled else "disabled")
+    edit_profile_button.configure(state="disabled" if enabled else "normal")
 
 
+def clear_profile_fields():
+    for key in profile_editable_keys:
+        widget = profile_fields[key]
+        if isinstance(widget, customtkinter.CTkOptionMenu):
+            widget.set("Select")
+        else:
+            widget.delete(0, "end")
+    set_profile_editable(True)
 
 
+def save_profile():
+    details = {
+        key: profile_value(key)
+        for key in profile_fields
+    }
+    details["email_address"] = email
+    details["year_major"] = f"{year_level} - {program}"
+    saved, result = save_student_profile_details(user_id, details)
+    if not saved:
+        messagebox.showerror(
+            "Unable to Save Profile", str(result),
+            parent=studentDashboard
+        )
+        return
+    messagebox.showinfo(
+        "Profile Saved", str(result), parent=studentDashboard
+    )
+    set_profile_editable(False)
 
-# Full Name
-FullNameLabel = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text="FULL NAME",
-    font=("Arial", 12, "bold"),
-    text_color="#777080"
+
+save_profile_button = create_styled_button(
+    profile_actions, text="SAVE", width=130, height=38,
+    fg_color="#3B2854", hover_color="#49365F",
+    command=save_profile
 )
-
-FullNameLabel.pack(anchor="w", padx=25, pady=(20, 5))
-
-FullNameValue = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text=full_name,
-    font=("Arial", 16, "bold"),
-    text_color="#3B2854"
+save_profile_button.pack(side="left", padx=(0, 8))
+clear_profile_button = create_styled_button(
+    profile_actions, text="CLEAR", width=130, height=38,
+    fg_color="#777080", hover_color="#625B69",
+    command=clear_profile_fields
 )
-
-FullNameValue.pack(anchor="w", padx=25)
-
-# Email
-EmailLabel = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text="SCHOOL EMAIL",
-    font=("Arial", 12, "bold"),
-    text_color="#777080"
+clear_profile_button.pack(side="left", padx=8)
+edit_profile_button = create_styled_button(
+    profile_actions, text="EDIT", width=130, height=38,
+    fg_color="#E7BD35", hover_color="#D4A91E",
+    text_color="#111111",
+    command=lambda: set_profile_editable(True)
 )
+edit_profile_button.pack(side="left", padx=8)
 
-EmailLabel.pack(anchor="w", padx=25, pady=(20, 5))
-
-EmailValue = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text=email,
-    font=("Arial", 16),
-    text_color="#3B2854"
-)
-
-EmailValue.pack(anchor="w", padx=25)
-
-# Student ID
-ProfileStudentIDLabel = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text="STUDENT ID",
-    font=("Arial", 12, "bold"),
-    text_color="#777080"
-)
-
-ProfileStudentIDLabel.pack(anchor="w", padx=25, pady=(20, 5))
-
-ProfileStudentIDValue = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text=student_id,
-    font=("Arial", 16),
-    text_color="#3B2854"
-)
-
-ProfileStudentIDValue.pack(anchor="w", padx=25)
-
-# Program
-ProfileProgramLabel = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text="PROGRAM",
-    font=("Arial", 12, "bold"),
-    text_color="#777080"
-)
-
-ProfileProgramLabel.pack(anchor="w", padx=25, pady=(20, 5))
-
-ProfileProgramValue = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text=program,
-    font=("Arial", 16),
-    text_color="#3B2854"
-)
-
-ProfileProgramValue.pack(anchor="w", padx=25, pady=(0, 20))
-
-
-
-# Year Level
-ProfileYearLevelLabel = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text="YEAR LEVEL",
-    font=("Arial", 12, "bold"),
-    text_color="#777080"
-)
-
-ProfileYearLevelLabel.pack(
-    anchor="w",
-    padx=25,
-    pady=(20, 5)
-)
-
-ProfileYearLevelValue = customtkinter.CTkLabel(
-    master=ProfileCard,
-    text=year_level,
-    font=("Arial", 16),
-    text_color="#3B2854"
-)
-
-ProfileYearLevelValue.pack(
-    anchor="w",
-    padx=25,
-    pady=(0, 20)
-)
-
+profile_has_saved_data = bool(profile_details)
+set_profile_editable(not profile_has_saved_data)
+if not profile_has_saved_data:
+    edit_profile_button.configure(state="disabled")
 
 
 # Curriculum Checklist Page
@@ -960,32 +1086,7 @@ def show_enrollment_page():
         ).pack(anchor="w")
         return
 
-    customtkinter.CTkLabel(
-        EnrollmentFrame, text="Student Classification",
-        font=("Arial", 14, "bold"), text_color="#3B2854"
-    ).pack(anchor="w", pady=(0, 5))
-    allowed_types = list(context.get(
-        "allowed_student_types", ("1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular")
-    ))
-    initial_type = context.get("required_student_type") or allowed_types[0]
-    type_menu = customtkinter.CTkOptionMenu(
-        EnrollmentFrame,
-        values=allowed_types,
-        width=240, height=38,
-        fg_color="#3B2854", button_color="#59436F"
-    )
-    type_menu.set(initial_type)
-    type_menu.pack(anchor="w", pady=(0, 12))
-    if len(allowed_types) == 1:
-        customtkinter.CTkLabel(
-            EnrollmentFrame,
-            text=(
-                "Classification is automatic: new students start as 1st Year; "
-                "students with all previous grades passed follow their saved "
-                "year level; incomplete or failed records are Irregular."
-            ),
-            font=("Arial", 12), text_color="#777080"
-        ).pack(anchor="w", pady=(0, 8))
+    selected_type = context.get("required_student_type") or "1st Year"
 
     if previous_period:
         previous_label = (
@@ -1113,12 +1214,13 @@ def show_enrollment_page():
     )
     action_frame.pack(fill="x", pady=(0, 10))
 
-    add_subject_button = create_styled_button(
-        action_frame, text="ADD SUBJECT", height=38,
-        fg_color="#3B2854", hover_color="#49365F",
-        command=add_manual_subject_row
-    )
-    add_subject_button.pack(side="left", pady=4)
+    if manual_mode:
+        add_subject_button = create_styled_button(
+            action_frame, text="ADD SUBJECT", height=38,
+            fg_color="#3B2854", hover_color="#49365F",
+            command=add_manual_subject_row
+        )
+        add_subject_button.pack(side="left", pady=4)
 
     def submit_request():
         selected_type = type_menu.get()
