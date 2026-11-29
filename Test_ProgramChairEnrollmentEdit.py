@@ -134,7 +134,7 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.addCleanup(self.curriculum_patcher.stop)
 
         self.coreq_patcher = patch(
-            "BE_ProgramChairBulk._corequisite_warnings",
+            "BE_ProgramChairRules._corequisite_warnings",
             return_value=[]
         )
         self.coreq_patcher.start()
