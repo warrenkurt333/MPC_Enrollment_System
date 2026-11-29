@@ -3,6 +3,7 @@ import os
 import subprocess
 import customtkinter
 import tkinter
+from datetime import datetime
 from tkinter import messagebox
 
 
@@ -447,7 +448,7 @@ profile_fields = {}
 profile_editable_keys = (
     "student_name", "gender", "lrn", "email_address", "home_address",
     "contact_number", "civil_status", "birthdate", "birth_place",
-    "student_status", "guardian_name", "guardian_relationship",
+    "guardian_name", "guardian_relationship",
     "guardian_contact_number", "guardian_occupation",
 )
 
@@ -537,9 +538,19 @@ add_profile_field(
     profile_details.get("civil_status") or "Select",
     options=["Select", "Single", "Married"]
 )
+def format_profile_birthdate(value):
+    value = str(value or "").strip()
+    for old_format in ("%m/%d/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(value, old_format).strftime("%d-%m-%Y")
+        except ValueError:
+            pass
+    return value
+
+
 add_profile_field(
-    student_fields_grid, "BIRTHDATE (MM/DD/YYYY)", "birthdate", 3, 1,
-    profile_details.get("birthdate", "")
+    student_fields_grid, "BIRTHDATE (DD-MM-YYYY)", "birthdate", 3, 1,
+    format_profile_birthdate(profile_details.get("birthdate", ""))
 )
 add_profile_field(
     student_fields_grid, "BIRTH PLACE", "birth_place", 4, 0,
@@ -550,12 +561,6 @@ add_profile_field(
     f"{year_level} - {program}",
     readonly=True
 )
-add_profile_field(
-    student_fields_grid, "STUDENT STATUS", "student_status", 5, 0,
-    profile_details.get("student_status") or "Select",
-    options=["Select", "NEW", "OLD"]
-)
-
 guardian_info_card = customtkinter.CTkFrame(
     profile_scroll, fg_color="#FFFFFF", corner_radius=12,
     border_width=1, border_color="#E7BD35"
@@ -678,7 +683,6 @@ def show_profile_summary(details):
             ("Birthdate", "birthdate"),
             ("Birth Place", "birth_place"),
             ("Year and Major", "year_major"),
-            ("Student Status", "student_status"),
         ]),
         ("GUARDIAN INFO", [
             ("Name of Guardian", "guardian_name"),
