@@ -9,7 +9,7 @@ from DB_login import connect_db
 PROFILE_FIELDS = (
     "student_name", "gender", "lrn", "email_address", "home_address",
     "contact_number", "civil_status", "birthdate", "birth_place",
-    "year_major", "student_status", "guardian_name", "guardian_relationship",
+    "year_major", "guardian_name", "guardian_relationship",
     "guardian_contact_number", "guardian_occupation",
 )
 
@@ -81,7 +81,6 @@ def save_student_profile_details(user_id, details):
         "civil_status": "Civil status",
         "birthdate": "Birthdate",
         "birth_place": "Birth place",
-        "student_status": "Student status (NEW or OLD)",
         "guardian_name": "Guardian name",
         "guardian_relationship": "Guardian relationship",
         "guardian_contact_number": "Guardian contact number",
@@ -105,11 +104,6 @@ def save_student_profile_details(user_id, details):
         "Single", "Married", "Select"
     ):
         errors.append("Civil status must be Single or Married.")
-
-    if values["student_status"] and values["student_status"] not in (
-        "NEW", "OLD", "Select"
-    ):
-        errors.append("Student status must be NEW or OLD.")
 
     if values["email_address"] and not re.fullmatch(
         r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:[.][A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+",
@@ -135,11 +129,11 @@ def save_student_profile_details(user_id, details):
 
     if values["birthdate"]:
         try:
-            birth_date = datetime.strptime(values["birthdate"], "%m/%d/%Y").date()
+            birth_date = datetime.strptime(values["birthdate"], "%d-%m-%Y").date()
             if birth_date > datetime.today().date():
                 errors.append("Birthdate cannot be in the future.")
         except ValueError:
-            errors.append("Birthdate must be a valid date in MM/DD/YYYY format.")
+            errors.append("Birthdate must be a valid date in DD-MM-YYYY format.")
 
     if errors:
         return False, "Please correct the following:\n• " + "\n• ".join(errors)
