@@ -203,10 +203,10 @@ def export_curriculum_checklist_pdf(
             ])
         display_sem_units = int(sem_units) if sem_units.is_integer() else sem_units
         table_data.append([
-            "", "", "",
+            "", "",
             Paragraph("<b>Total</b>", styles["MPCCentered"]),
             Paragraph(f"<b>{display_sem_units}</b>", styles["MPCCentered"]),
-            "", "",
+            "", "", "",
         ])
         checklist_table = Table(
             table_data, colWidths=col_widths, repeatRows=1, hAlign="LEFT"
