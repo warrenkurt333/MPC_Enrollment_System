@@ -142,7 +142,7 @@ def save_student_profile_details(user_id, details):
             errors.append("Birthdate must be a valid date in MM/DD/YYYY format.")
 
     if errors:
-        return False, "Please correct the following:\\n• " + "\\n• ".join(errors)
+        return False, "Please correct the following:\n• " + "\n• ".join(errors)
 
 
     connection = connect_db()
