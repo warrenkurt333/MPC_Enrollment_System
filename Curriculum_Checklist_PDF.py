@@ -15,10 +15,11 @@ def export_curriculum_checklist_pdf(
     """Export a print-ready A4 portrait PDF; long checklists continue on later pages."""
     try:
         from reportlab.lib import colors
-        from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+        from reportlab.lib.enums import TA_CENTER
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
+        from reportlab.platypus import KeepTogether
         from reportlab.platypus import (
             SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
         )
@@ -49,8 +50,8 @@ def export_curriculum_checklist_pdf(
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="CCOneTitle", parent=styles["Title"], fontName="Helvetica-Bold",
-        fontSize=11, leading=12, alignment=TA_CENTER,
-        textColor=colors.HexColor("#352447"), spaceAfter=2,
+        fontSize=15, leading=18, alignment=TA_CENTER,
+        textColor=colors.HexColor("#352447"), spaceAfter=8,
     ))
     styles.add(ParagraphStyle(
         name="CCOneMeta", parent=styles["Normal"],
@@ -59,7 +60,7 @@ def export_curriculum_checklist_pdf(
     ))
     styles.add(ParagraphStyle(
         name="CCOneCell", parent=styles["Normal"],
-        fontName="Helvetica", fontSize=6.0, leading=7,
+        fontName="Helvetica", fontSize=7.5, leading=9,
         spaceAfter=0,
     ))
     styles.add(ParagraphStyle(
@@ -120,7 +121,7 @@ def export_curriculum_checklist_pdf(
     top_margin = 7 * mm
     bottom_margin = 7 * mm
     usable_width = page_width - left_margin - right_margin
-    col_widths = [25, 13, 24, 58, 13, 63]
+    col_widths = [23, 12, 23, 55, 12, 63]
     scale = usable_width / (sum(col_widths) * mm)
     col_widths = [width * mm * scale for width in col_widths]
 
@@ -149,16 +150,28 @@ def export_curriculum_checklist_pdf(
 
     story = [
         Paragraph("MPC - CURRICULUM CHECKLIST", styles["CCOneTitle"]),
-        Paragraph(
-            f"<b>Student:</b> {safe(student_name)}"
-            f" &nbsp; <b>Student ID:</b> {safe(student_id)}"
-            f" &nbsp; <b>Program:</b> {safe(program)}"
-            f" &nbsp; <b>Date Enrolled:</b> {safe(enrolled_date)}",
-            styles["CCOneMeta"],
+        Table(
+            [
+                [Paragraph(f"<b>STUDENT NAME</b><br/>{safe(student_name)}", styles["CCOneMeta"]),
+                 Paragraph(f"<b>STUDENT ID</b><br/>{safe(student_id)}", styles["CCOneMeta"])],
+                [Paragraph(f"<b>PROGRAM</b><br/>{safe(program)}", styles["CCOneMeta"]),
+                 Paragraph(f"<b>DATE ENROLLED</b><br/>{safe(enrolled_date)}", styles["CCOneMeta"])],
+            ],
+            colWidths=[(page_width - left_margin - right_margin) / 2] * 2,
+            style=TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F4F1F7")),
+                ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#B8AEC4")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#D5CEDD")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]),
         ),
-        Spacer(1, 2),
+        Spacer(1, 8),
         table,
-        Spacer(1, 2),
+        Spacer(1, 8),
         Paragraph(
             f"<b>Semester Units:</b> {' | '.join(summary_parts)}",
             styles["CCOneMeta"],
@@ -174,7 +187,7 @@ def export_curriculum_checklist_pdf(
         canvas.saveState()
         canvas.setFont("Helvetica", 5.5)
         canvas.setFillColor(colors.HexColor("#666666"))
-        canvas.drawRightString(page_width - 7 * mm, 3 * mm, "MPC Enrollment System")
+        canvas.drawString(12 * mm, 7 * mm, "MPC Enrollment System")\n        canvas.drawRightString(page_width - 12 * mm, 7 * mm, f"Page {document.page}")
         canvas.restoreState()
 
     try:
