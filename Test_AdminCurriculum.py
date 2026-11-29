@@ -211,7 +211,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.connection.commit()
         ok, message = delete_admin_program(1, 1)
         self.assertFalse(ok)
-        self.assertIn("program_sections", message)
+        self.assertIn("in use", message)
         self.assertIsNotNone(
             self.connection.execute(
                 "SELECT program_id FROM programs WHERE program_id = 1"
