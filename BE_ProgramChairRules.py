@@ -1,0 +1,77 @@
+"""Shared Program Chair subject-rule helpers used by individual enrollment workflows.
+
+Bulk assignment has been removed; these helpers remain because individual
+subject assignment and enrollment editing still validate corequisites and
+record assignment audit history.
+"""
+import re
+
+from BE_Grades import _is_passing_grade
+
+
+def _normalize_subject_reference(value):
+    return "".join(character for character in str(value or "").upper() if character.isalnum())
+
+
+def _corequisite_warnings(cursor, student_record_id, subject, curriculum, selected_ids):
+    """Return missing corequisite warnings; simultaneous selections satisfy one another."""
+    text = str(subject.get("corequisite") or "").strip()
+    if not text:
+        return []
+
+    references = [part.strip() for part in re.split(r"[,;]", text) if part.strip()]
+    warnings = []
+    for reference in references:
+        normalized = _normalize_subject_reference(reference)
+        matches = [
+            row for row in curriculum
+            if normalized in {
+                _normalize_subject_reference(row.get("subject_code")),
+                _normalize_subject_reference(row.get("subject_title"))
+            }
+        ]
+        if len(matches) != 1:
+            warnings.append(
+                f"{subject['subject_code']}: corequisite '{reference}' "
+                "could not be uniquely matched in the curriculum"
+            )
+            continue
+
+        coreq = matches[0]
+        coreq_id = coreq["curriculum_subject_id"]
+        if coreq_id in selected_ids:
+            continue
+
+        cursor.execute("""
+            SELECT g.final_grade
+            FROM student_subjects ss
+            JOIN grades g ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ?
+              AND ss.curriculum_subject_id = ?
+              AND g.is_released = 1
+              AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+        """, (student_record_id, coreq_id))
+        grades = [row[0] for row in cursor.fetchall()]
+        if not any(_is_passing_grade(grade) for grade in grades):
+            warnings.append(
+                f"{subject['subject_code']}: corequisite not completed "
+                f"or selected concurrently ({coreq.get('subject_code', reference)})"
+            )
+    return warnings
+
+
+def _ensure_assignment_audit_table(cursor):
+    """Create the audit table used by individual Program Chair enrollment edits."""
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS program_chair_assignment_audit (
+            audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_record_id INTEGER NOT NULL,
+            academic_period_id INTEGER NOT NULL,
+            changed_by INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            subject_ids TEXT NOT NULL,
+            warnings TEXT,
+            override_reason TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
