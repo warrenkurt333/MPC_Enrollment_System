@@ -1223,7 +1223,7 @@ def show_enrollment_page():
         add_subject_button.pack(side="left", pady=4)
 
     def submit_request():
-        selected_type = context.get("required_student_type") or selected_type
+        selected_type = context.get("required_student_type") or "1st Year"
         entries = []
         for row in manual_rows:
             if "previous_student_subject_id" in row:
@@ -1295,7 +1295,6 @@ def show_enrollment_status_page():
             f"Enrollment Request Status: {status[2]}"
         )
         details = (
-            f"Classification: {status[1]}\n"
             f"Academic Period: {status[6]} - {status[7]}\n"
             f"Submitted: {status[3] or '—'}\n"
             f"Last Reviewed: {status[4] or '—'}\n"
