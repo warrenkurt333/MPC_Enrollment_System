@@ -257,7 +257,7 @@ def update_enrollment_record(
     """Atomically update subjects and section for an editable For Assessment enrollment."""
     import json
     from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
-    from BE_ProgramChairBulk import _corequisite_warnings, _ensure_assignment_audit_table
+    from BE_ProgramChairRules import _corequisite_warnings, _ensure_assignment_audit_table
     from BE_Grades import _is_passing_grade
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
