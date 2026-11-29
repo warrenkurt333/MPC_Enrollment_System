@@ -423,17 +423,17 @@ ProfileTitle = customtkinter.CTkLabel(
     master=ProfileFrame, text="My Profile",
     font=("Arial", 26, "bold"), text_color="#3B2854"
 )
-ProfileTitle.pack(anchor="w", pady=(10, 12))
-
-profile_scroll = customtkinter.CTkScrollableFrame(
-    ProfileFrame, fg_color="transparent", corner_radius=0
-)
-profile_scroll.pack(fill="both", expand=True)
+ProfileTitle.pack(anchor="w", pady=(10, 4))
 customtkinter.CTkLabel(
     ProfileFrame,
     text="Keep your personal and guardian information up to date.",
     font=("Arial", 13), text_color="#777080"
 ).pack(anchor="w", pady=(0, 12))
+
+profile_scroll = customtkinter.CTkScrollableFrame(
+    ProfileFrame, fg_color="transparent", corner_radius=0
+)
+profile_scroll.pack(fill="both", expand=True)
 
 profile_details_ok, profile_details = get_student_profile_details(user_id)
 if not profile_details_ok:
@@ -444,7 +444,6 @@ if not profile_details_ok:
     )
 
 profile_fields = {}
-profile_readonly_fields = {"email_address", "year_major"}
 profile_editable_keys = (
     "student_name", "gender", "lrn", "email_address", "home_address",
     "contact_number", "civil_status", "birthdate", "birth_place",
