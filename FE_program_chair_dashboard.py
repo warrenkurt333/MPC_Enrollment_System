@@ -2897,7 +2897,6 @@ navigation_buttons = [
     "Student List",
     "Enrollment Verification",
     "Subject Selection",
-    "Bulk Subject Assignment",
     "Enrollment Records",
     "Section Management"
 ]
@@ -2906,7 +2905,6 @@ navigation_actions = {
     "Student List": open_student_list_window,
     "Enrollment Verification": open_enrollment_verification_window,
     "Subject Selection": open_subject_selection_window,
-    "Bulk Subject Assignment": open_bulk_subject_assignment_window,
     "Enrollment Records": open_enrollment_records_window,
     "Section Management": open_section_management_window
 }
