@@ -651,7 +651,7 @@ edit_profile_button = create_styled_button(
     profile_actions, text="EDIT", width=130, height=38,
     fg_color="#E7BD35", hover_color="#D4A91E",
     text_color="#111111",
-    command=edit_profile
+    command=lambda: set_profile_editable(True)
 )
 edit_profile_button.pack(side="left", padx=8)
 
