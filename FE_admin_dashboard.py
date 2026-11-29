@@ -1340,6 +1340,54 @@ def show_staff_accounts_page(staff_role):
     account_rows = customtkinter.CTkFrame(list_frame, fg_color="transparent")
     account_rows.pack(fill="both", expand=True, padx=15, pady=(0, 15))
 
+    def open_staff_details(account):
+        user_id, full_name, email, program_code, registrar_slot = account
+        details_window = customtkinter.CTkToplevel(mainDashboard)
+        bring_admin_window_to_front(details_window, mainDashboard)
+        details_window.title(f"{staff_role} Details")
+        details_window.geometry("470x390")
+        details_window.configure(fg_color="#F6F3F8")
+        details_window.transient(mainDashboard)
+
+        details_frame = customtkinter.CTkFrame(
+            details_window, fg_color="white", corner_radius=12
+        )
+        details_frame.pack(fill="both", expand=True, padx=18, pady=18)
+
+        customtkinter.CTkLabel(
+            details_frame, text=f"{staff_role.upper()} ACCOUNT DETAILS",
+            font=("Arial", 20, "bold"), text_color="#402D5A"
+        ).pack(anchor="w", padx=20, pady=(20, 14))
+
+        detail_values = [
+            ("User ID", user_id),
+            ("Full Name", full_name),
+            ("Email Address", email),
+            ("Assigned Program", program_code or "Unassigned"),
+        ]
+        if staff_role == "Registrar":
+            detail_values.append(("Assigned Slot", registrar_slot or "Unassigned"))
+
+        for label_text, value in detail_values:
+            row = customtkinter.CTkFrame(
+                details_frame, fg_color="#F6F3F8", corner_radius=7
+            )
+            row.pack(fill="x", padx=18, pady=4)
+            customtkinter.CTkLabel(
+                row, text=f"{label_text}: {value}",
+                font=("Arial", 12), text_color="#352447",
+                anchor="w", justify="left", wraplength=360
+            ).pack(anchor="w", padx=12, pady=9)
+
+        create_styled_button(
+            details_frame, text="EDIT ACCOUNT", height=38,
+            fg_color="#402D5A", hover_color="#352447",
+            command=lambda: (
+                details_window.destroy(),
+                open_account_form(account)
+            )
+        ).pack(pady=(14, 18))
+
     def refresh_account_list():
         for child in account_rows.winfo_children():
             child.destroy()
@@ -1390,6 +1438,13 @@ def show_staff_accounts_page(staff_role):
                 account_rows, fg_color="transparent"
             )
             actions.grid(row=row_index, column=action_col, padx=5, pady=4)
+
+            create_styled_button(
+                actions, text="VIEW", width=65, height=30,
+                fg_color="#59436F", hover_color="#402D5A",
+                text_color="white",
+                command=lambda item=account: open_staff_details(item)
+            ).pack(side="left", padx=3)
 
             create_styled_button(
                 actions, text="EDIT", width=70, height=30,
