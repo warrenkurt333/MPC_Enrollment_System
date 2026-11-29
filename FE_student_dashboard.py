@@ -277,29 +277,72 @@ CardsFrame.pack(
 # Enrollment instructions on the Student Main Dashboard
 InstructionsCard = customtkinter.CTkFrame(
     master=MainContent, fg_color="#FFFFFF",
-    corner_radius=12, border_width=1, border_color="#E7BD35"
+    corner_radius=14, border_width=1, border_color="#E4DFE9"
 )
-InstructionsCard.pack(fill="x", pady=(14, 8))
+InstructionsCard.pack(fill="both", expand=True, pady=(14, 8))
 customtkinter.CTkLabel(
-    InstructionsCard, text="HOW TO ENROLL",
-    font=("Arial", 19, "bold"), text_color="#3B2854"
-).pack(anchor="w", padx=20, pady=(16, 6))
+    InstructionsCard, text="ENROLLMENT GUIDE",
+    font=("Arial", 20, "bold"), text_color="#3B2854"
+).pack(anchor="w", padx=22, pady=(18, 2))
 customtkinter.CTkLabel(
     InstructionsCard,
-    text=(
-        "1. Open My Profile. Complete your Student Info and Guardian Info, then press SAVE.\\n"
-        "2. Wait for the Registrar to open the enrollment period.\\n"
-        "3. Open Enrollment and review your previous subjects. Enter the required previous instructor details. "
-        "If no previous subject records are available, enter the subjects you previously took.\\n"
-        "4. Press SUBMIT ENROLLMENT REQUEST and monitor your request in Enrollment Status.\\n"
-        "5. If the Registrar returns your request for correction, read the review notes, update the details, and resubmit.\\n"
-        "6. When subjects are assigned, review each subject in Enrollment Status. Accept or reject each one, then press "
-        "SUBMIT FOR EAF PROCESSING.\\n"
-        "7. When your EAF is released, open My EAF / Registration Forms to view or save your EAF."
-    ),
-    font=("Arial", 13), text_color="#51465E",
-    justify="left", anchor="w", wraplength=930
-).pack(fill="x", padx=20, pady=(0, 16))
+    text="Follow these steps to complete your enrollment.",
+    font=("Arial", 13), text_color="#777080"
+).pack(anchor="w", padx=22, pady=(0, 12))
+
+instruction_grid = customtkinter.CTkFrame(
+    InstructionsCard, fg_color="transparent"
+)
+instruction_grid.pack(fill="both", expand=True, padx=12, pady=(0, 14))
+instruction_grid.grid_columnconfigure((0, 1), weight=1, uniform="instruction")
+instruction_steps = [
+    ("01", "Complete your profile",
+     "Open My Profile. Fill in your Student Info and Guardian Info, then select SAVE."),
+    ("02", "Wait for enrollment opening",
+     "Submit an enrollment request when the Registrar opens the enrollment period."),
+    ("03", "Submit previous subjects",
+     "Open Enrollment and provide previous-subject details and instructor information. If no previous subjects are listed, add the subjects you previously took."),
+    ("04", "Track your request",
+     "Submit your request and monitor its status. If it is returned for correction, read the notes, update the details, and resubmit."),
+    ("05", "Review assigned subjects",
+     "When subjects are assigned, open Enrollment Status. Review each subject and choose which ones to accept."),
+    ("06", "Submit for EAF processing",
+     "After making your decisions, select SUBMIT FOR EAF PROCESSING. Accepted subjects proceed to the Registrar."),
+    ("07", "View your EAF",
+     "When the Registrar releases your EAF, open My EAF / Registration Forms to view or save it.")
+]
+for step_index, (number, heading, description) in enumerate(instruction_steps):
+    row = step_index // 2
+    column = step_index % 2
+    if step_index == 6:
+        row, column = 3, 0
+    step_card = customtkinter.CTkFrame(
+        instruction_grid, fg_color="#F8F6FA",
+        corner_radius=10, border_width=1, border_color="#ECE7F0"
+    )
+    step_card.grid(
+        row=row, column=column,
+        columnspan=2 if step_index == 6 else 1,
+        sticky="nsew", padx=7, pady=6
+    )
+    step_header = customtkinter.CTkFrame(
+        step_card, fg_color="transparent"
+    )
+    step_header.pack(fill="x", padx=13, pady=(11, 3))
+    customtkinter.CTkLabel(
+        step_header, text=number, width=38, height=30,
+        corner_radius=8, fg_color="#E7BD35",
+        text_color="#30263A", font=("Arial", 12, "bold")
+    ).pack(side="left", padx=(0, 9))
+    customtkinter.CTkLabel(
+        step_header, text=heading,
+        font=("Arial", 14, "bold"), text_color="#3B2854"
+    ).pack(side="left", anchor="w")
+    customtkinter.CTkLabel(
+        step_card, text=description,
+        font=("Arial", 12), text_color="#5E5368",
+        justify="left", anchor="w", wraplength=470
+    ).pack(fill="x", padx=15, pady=(2, 12))
 
 # Student ID Card
 StudentIDCard = customtkinter.CTkFrame(
@@ -386,6 +429,11 @@ profile_scroll = customtkinter.CTkScrollableFrame(
     ProfileFrame, fg_color="transparent", corner_radius=0
 )
 profile_scroll.pack(fill="both", expand=True)
+customtkinter.CTkLabel(
+    ProfileFrame,
+    text="Keep your personal and guardian information up to date.",
+    font=("Arial", 13), text_color="#777080"
+).pack(anchor="w", pady=(0, 12))
 
 profile_details_ok, profile_details = get_student_profile_details(user_id)
 if not profile_details_ok:
@@ -398,10 +446,10 @@ if not profile_details_ok:
 profile_fields = {}
 profile_readonly_fields = {"email_address", "year_major"}
 profile_editable_keys = (
-    "student_name", "gender", "lrn", "home_address", "contact_number",
-    "civil_status", "birthdate", "birth_place", "student_status",
-    "guardian_name", "guardian_relationship", "guardian_contact_number",
-    "guardian_occupation",
+    "student_name", "gender", "lrn", "email_address", "home_address",
+    "contact_number", "civil_status", "birthdate", "birth_place",
+    "student_status", "guardian_name", "guardian_relationship",
+    "guardian_contact_number", "guardian_occupation",
 )
 
 
@@ -412,12 +460,12 @@ def add_profile_field(parent, label, key, row, column, initial="",
     )
     field_frame.grid(
         row=row, column=column, sticky="ew",
-        padx=12, pady=7
+        padx=14, pady=9
     )
     customtkinter.CTkLabel(
-        field_frame, text=label, font=("Arial", 12, "bold"),
+        field_frame, text=label, font=("Arial", 11, "bold"),
         text_color="#5E5368"
-    ).pack(anchor="w", pady=(0, 4))
+    ).pack(anchor="w", pady=(0, 6))
     if options:
         widget = customtkinter.CTkOptionMenu(
             field_frame, values=options, height=36,
@@ -427,8 +475,10 @@ def add_profile_field(parent, label, key, row, column, initial="",
         widget.set(initial if initial in options else options[0])
     else:
         widget = customtkinter.CTkEntry(
-            field_frame, height=36, width=360,
-            state="disabled" if readonly else "normal"
+            field_frame, height=40, width=360,
+            state="disabled" if readonly else "normal",
+            fg_color="#F8F6FA" if readonly else "#FFFFFF",
+            border_color="#D8D1E0"
         )
         if initial:
             widget.insert(0, initial)
@@ -445,7 +495,7 @@ student_info_card = customtkinter.CTkFrame(
     profile_scroll, fg_color="#FFFFFF", corner_radius=12,
     border_width=1, border_color="#E7BD35"
 )
-student_info_card.pack(fill="x", pady=(0, 12))
+student_info_card.pack(fill="x", pady=(0, 16))
 customtkinter.CTkLabel(
     student_info_card, text="STUDENT INFO",
     font=("Arial", 18, "bold"), text_color="#3B2854"
@@ -472,8 +522,8 @@ add_profile_field(
     "lrn", 1, 0, profile_details.get("lrn", "")
 )
 add_profile_field(
-    student_fields_grid, "EMAIL ADDRESS", "email_address", 1, 1,
-    email, readonly=True
+    student_fields_grid, "EMAIL ADDRESS (CONTACT)", "email_address", 1, 1,
+    profile_details.get("email_address") or email
 )
 add_profile_field(
     student_fields_grid, "HOME ADDRESS", "home_address", 2, 0,
@@ -511,7 +561,7 @@ guardian_info_card = customtkinter.CTkFrame(
     profile_scroll, fg_color="#FFFFFF", corner_radius=12,
     border_width=1, border_color="#E7BD35"
 )
-guardian_info_card.pack(fill="x", pady=(0, 12))
+guardian_info_card.pack(fill="x", pady=(0, 16))
 customtkinter.CTkLabel(
     guardian_info_card, text="GUARDIAN INFO",
     font=("Arial", 18, "bold"), text_color="#3B2854"
@@ -571,7 +621,6 @@ def save_profile():
         key: profile_value(key)
         for key in profile_fields
     }
-    details["email_address"] = email
     details["year_major"] = f"{year_level} - {program}"
     saved, result = save_student_profile_details(user_id, details)
     if not saved:
