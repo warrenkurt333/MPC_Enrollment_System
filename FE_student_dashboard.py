@@ -1223,7 +1223,7 @@ def show_enrollment_page():
         add_subject_button.pack(side="left", pady=4)
 
     def submit_request():
-        selected_type = type_menu.get()
+        selected_type = context.get("required_student_type") or selected_type
         entries = []
         for row in manual_rows:
             if "previous_student_subject_id" in row:
