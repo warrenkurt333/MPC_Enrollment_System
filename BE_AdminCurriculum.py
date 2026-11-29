@@ -465,6 +465,7 @@ def delete_admin_program(admin_user_id, program_id):
             ("curriculum_subjects", "program_id", program_id),
             ("program_chairs", "program_id", program_id),
             ("registrar_assignments", "program_id", program_id),
+            ("program_sections", "program_id", program_id),
         )
         for table, column, value in checks:
             cursor.execute(
