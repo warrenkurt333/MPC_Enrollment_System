@@ -25,9 +25,9 @@ class StudentEditValidationTests(unittest.TestCase):
             );
             INSERT INTO users(user_id, full_name, email, role)
             VALUES
-                (1, 'Student One', 'one@example.com', 'Student'),
-                (2, 'Student Two', 'two@example.com', 'Student'),
-                (3, 'Staff Member', 'staff@example.com', 'Registrar');
+                (1, 'Student One', 'one@mpc.edu.ph', 'Student'),
+                (2, 'Student Two', 'two@mpc.edu.ph', 'Student'),
+                (3, 'Staff Member', 'staff@mpc.edu.ph', 'Registrar');
             INSERT INTO students(student_record_id, user_id, program, year_level)
             VALUES
                 (10, 1, 'BSCpE', '1st Year'),
@@ -50,7 +50,7 @@ class StudentEditValidationTests(unittest.TestCase):
         for user_id in range(4, 31):
             self.connection.execute(
                 "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
-                (user_id, f"Student {user_id}", f"student{user_id}@example.com")
+                (user_id, f"Student {user_id}", f"student{user_id}@mpc.edu.ph")
             )
             self.connection.execute(
                 "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
@@ -80,7 +80,7 @@ class StudentEditValidationTests(unittest.TestCase):
         for user_id in range(4, 31):
             self.connection.execute(
                 "INSERT INTO users(user_id, full_name, email, role) VALUES (?, ?, ?, 'Student')",
-                (user_id, f"Demo Student {user_id}", f"demo{user_id}@example.com")
+                (user_id, f"Demo Student {user_id}", f"demo{user_id}@mpc.edu.ph")
             )
             self.connection.execute(
                 "INSERT INTO students(student_record_id, user_id, program, year_level, student_id) VALUES (?, ?, 'BSCpE', '1st Year', ?)",
@@ -93,13 +93,13 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 4)
 
-        email_rows = search_students("demo4@example.com")
+        email_rows = search_students("demo4@mpc.edu.ph")
         self.assertEqual(len(email_rows), 1)
         self.assertEqual(email_rows[0][0], 4)
 
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
-            1, "  Updated Student  ", "UPDATED@example.com",
+            1, "  Updated Student  ", "UPDATED@mpc.edu.ph",
             "CPE", "Irregular"
         )
         self.assertTrue(success, message)
@@ -110,7 +110,7 @@ class StudentEditValidationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(
             row,
-            ("Updated Student", "updated@example.com", "BSCpE", "Irregular")
+            ("Updated Student", "updated@mpc.edu.ph", "BSCpE", "Irregular")
         )
 
     def test_accepts_ece_alias_and_all_supported_classifications(self):
@@ -119,7 +119,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "Irregular"
         ):
             success, message = update_student(
-                1, "Student One", "one@example.com", "ECE", year_level
+                1, "Student One", "one@mpc.edu.ph", "ECE", year_level
             )
             self.assertTrue(success, message)
         row = self.connection.execute(
@@ -129,7 +129,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_rejects_invalid_program(self):
         success, message = update_student(
-            1, "Student One", "one@example.com", "BSED", "1st Year"
+            1, "Student One", "one@mpc.edu.ph", "BSED", "1st Year"
         )
         self.assertFalse(success)
         self.assertIn("Only BSCpE and BSECE", message)
@@ -137,25 +137,25 @@ class StudentEditValidationTests(unittest.TestCase):
     def test_rejects_invalid_year_level(self):
         for invalid_year in ("5th Year", "Transferee"):
             success, message = update_student(
-                1, "Student One", "one@example.com", "BSCpE", invalid_year
+                1, "Student One", "one@mpc.edu.ph", "BSCpE", invalid_year
             )
             self.assertFalse(success)
             self.assertIn("valid year level", message)
 
     def test_rejects_blank_name_and_invalid_email(self):
         success, _ = update_student(
-            1, "   ", "one@example.com", "BSCpE", "1st Year"
+            1, "   ", "one@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         success, message = update_student(
             1, "Student One", "not-an-email", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
-        self.assertIn("valid email", message)
+        self.assertIn("@mpc.edu.ph", message)
 
     def test_duplicate_email_rolls_back_both_updates(self):
         success, message = update_student(
-            1, "Changed Name", "two@example.com", "BSECE", "4th Year"
+            1, "Changed Name", "two@mpc.edu.ph", "BSECE", "4th Year"
         )
         self.assertFalse(success)
         self.assertIn("Email already exists", message)
@@ -164,11 +164,11 @@ class StudentEditValidationTests(unittest.TestCase):
             FROM users u JOIN students s ON s.user_id = u.user_id
             WHERE u.user_id = 1
         """).fetchone()
-        self.assertEqual(row, ("Student One", "one@example.com", "BSCpE", "1st Year"))
+        self.assertEqual(row, ("Student One", "one@mpc.edu.ph", "BSCpE", "1st Year"))
 
     def test_cannot_update_non_student_account(self):
         success, message = update_student(
-            3, "Changed Staff", "staff@example.com", "BSCpE", "1st Year"
+            3, "Changed Staff", "staff@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         self.assertEqual(message, "Student account not found.")

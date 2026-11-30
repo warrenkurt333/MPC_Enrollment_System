@@ -23,13 +23,14 @@ ALLOWED_YEAR_LEVELS = {
 
 def _validate_student_details(full_name, email, program, year_level):
     full_name = full_name.strip() if isinstance(full_name, str) else ""
-    email = normalize_mpc_email(email)
+    email = email.strip().lower() if isinstance(email, str) else ""
     program_key = program.strip().upper() if isinstance(program, str) else ""
     year_key = year_level.strip().upper() if isinstance(year_level, str) else ""
 
     if not full_name or not email or not program_key or not year_key:
         return False, "Please complete all required fields.", None
 
+    email = normalize_mpc_email(email)
     if email is None:
         return False, "Please use an @mpc.edu.ph school email address.", None
 
