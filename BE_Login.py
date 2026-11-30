@@ -90,9 +90,9 @@ def login_user(email, password):
                 must_change_password, security_question,
                 security_answer_hash
             FROM users
-            WHERE email = ?
+            WHERE email = ? COLLATE NOCASE
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
-        """, (email.strip().lower(),))
+        """, (email.strip(),))
 
         user = cursor.fetchone()
 
@@ -245,8 +245,8 @@ def get_account_security_question(email):
         cursor.execute("""
             SELECT security_question
             FROM users
-            WHERE email = ? AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
-        """, (email.strip().lower(),))
+            WHERE email = ? COLLATE NOCASE AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+        """, (email.strip(),))
         row = cursor.fetchone()
 
         if row is None:
@@ -283,8 +283,8 @@ def reset_account_password(email, answer, new_password):
         cursor.execute("""
             SELECT user_id, security_answer_hash
             FROM users
-            WHERE email = ? AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
-        """, (email.strip().lower(),))
+            WHERE email = ? COLLATE NOCASE AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+        """, (email.strip(),))
         row = cursor.fetchone()
 
         if row is None:
