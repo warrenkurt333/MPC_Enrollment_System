@@ -954,6 +954,18 @@ def submit_student_enrollment_request(
             "status": "Pending Verification",
             "subject_count": len(prepared),
         }
+    except sqlite3.IntegrityError as error:
+        connection.rollback()
+        error_text = str(error).lower()
+        if "unique constraint failed" in error_text and (
+            "enrollment_requests.student_record_id" in error_text
+            or "enrollment_requests.academic_period_id" in error_text
+        ):
+            return False, (
+                "An enrollment request already exists for this academic period. "
+                "Duplicate enrollment submissions are not allowed."
+            )
+        return False, f"Database error: {error}"
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
