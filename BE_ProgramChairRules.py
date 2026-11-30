@@ -60,6 +60,25 @@ def _corequisite_warnings(cursor, student_record_id, subject, curriculum, select
     return warnings
 
 
+def _subject_rule_violations(
+    cursor, student_record_id, subjects, curriculum, selected_ids
+):
+    """Return prerequisite/corequisite violations that must block assignment."""
+    violations = []
+    for subject in subjects:
+        for prerequisite in subject.get("prerequisite_status") or []:
+            if prerequisite.get("satisfied") is not True:
+                violations.append(
+                    f"{subject.get('subject_code', 'Subject')}: prerequisite "
+                    f"'{prerequisite.get('prerequisite', 'unspecified')}' "
+                    "is not satisfied"
+                )
+        violations.extend(_corequisite_warnings(
+            cursor, student_record_id, subject, curriculum, selected_ids
+        ))
+    return sorted(set(violations))
+
+
 def _ensure_assignment_audit_table(cursor):
     """Create the audit table used by individual Program Chair enrollment edits."""
     cursor.execute("""
