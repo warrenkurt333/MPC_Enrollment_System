@@ -52,6 +52,16 @@ def _install_audit_schema(connection):
         if not primary_keys:
             continue
 
+        if table_name == "enrollment_assessments":
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_released_assessment_delete
+                BEFORE DELETE ON enrollment_assessments
+                WHEN OLD.status = 'Released'
+                BEGIN
+                    SELECT RAISE(ABORT, 'Released assessment history cannot be deleted');
+                END
+            """)
+
         quoted_table = '"' + table_name.replace('"', '""') + '"'
         safe_table_name = "".join(ch if ch.isalnum() else "_" for ch in table_name)
         trigger_base = "audit_" + safe_table_name
@@ -435,21 +445,8 @@ def create_tables():
         CREATE TRIGGER IF NOT EXISTS protect_finalized_enrollment_delete
         BEFORE DELETE ON enrollments
         WHEN OLD.status = 'Enrolled'
-          OR EXISTS (
-              SELECT 1 FROM enrollment_assessments ea
-              WHERE ea.enrollment_id = OLD.enrollment_id
-                AND ea.status = 'Released'
-          )
         BEGIN
             SELECT RAISE(ABORT, 'Finalized enrollment history cannot be deleted');
-        END
-    """)
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS protect_released_assessment_delete
-        BEFORE DELETE ON enrollment_assessments
-        WHEN OLD.status = 'Released'
-        BEGIN
-            SELECT RAISE(ABORT, 'Released assessment history cannot be deleted');
         END
     """)
 
