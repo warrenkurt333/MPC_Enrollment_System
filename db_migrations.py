@@ -237,9 +237,161 @@ def _migration_202612_relational_architecture(connection):
         """)
 
 
+
+def _migration_202612_student_data_management(connection):
+    """Standardize grade projections, LRN uniqueness, and profile identity."""
+    from decimal import Decimal, InvalidOperation
+
+    cursor = connection.cursor()
+
+    # Profile table is created centrally so integrity rules exist before the
+    # student portal first opens. The legacy shape is retained for compatibility.
+    if _table_exists(cursor, "users"):
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS student_profile_details (
+                user_id INTEGER PRIMARY KEY,
+                student_name TEXT NOT NULL DEFAULT '',
+                gender TEXT NOT NULL DEFAULT '',
+                lrn TEXT NOT NULL DEFAULT '',
+                email_address TEXT NOT NULL DEFAULT '',
+                home_address TEXT NOT NULL DEFAULT '',
+                contact_number TEXT NOT NULL DEFAULT '',
+                civil_status TEXT NOT NULL DEFAULT '',
+                birthdate TEXT NOT NULL DEFAULT '',
+                birth_place TEXT NOT NULL DEFAULT '',
+                year_major TEXT NOT NULL DEFAULT '',
+                student_status TEXT NOT NULL DEFAULT '',
+                guardian_name TEXT NOT NULL DEFAULT '',
+                guardian_relationship TEXT NOT NULL DEFAULT '',
+                guardian_contact_number TEXT NOT NULL DEFAULT '',
+                guardian_occupation TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )
+        """)
+        # users.full_name is the canonical account name; profile student_name
+        # is a compatibility field kept synchronized with it.
+        cursor.execute("""
+            UPDATE student_profile_details
+            SET student_name = (
+                SELECT u.full_name FROM users u
+                WHERE u.user_id=student_profile_details.user_id
+            )
+            WHERE EXISTS (
+                SELECT 1 FROM users u
+                WHERE u.user_id=student_profile_details.user_id
+                  AND TRIM(COALESCE(u.full_name,'')) <> ''
+            )
+        """)
+        cursor.executescript("""
+            CREATE TRIGGER IF NOT EXISTS sync_profile_name_from_user
+            AFTER UPDATE OF full_name ON users
+            WHEN NEW.full_name IS NOT OLD.full_name
+            BEGIN
+                UPDATE student_profile_details
+                SET student_name=NEW.full_name, updated_at=CURRENT_TIMESTAMP
+                WHERE user_id=NEW.user_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS sync_user_name_from_profile_insert
+            AFTER INSERT ON student_profile_details
+            WHEN TRIM(COALESCE(NEW.student_name,'')) <> ''
+            BEGIN
+                UPDATE users SET full_name=NEW.student_name
+                WHERE user_id=NEW.user_id AND full_name IS NOT NEW.student_name;
+            END;
+            CREATE TRIGGER IF NOT EXISTS sync_user_name_from_profile_update
+            AFTER UPDATE OF student_name ON student_profile_details
+            WHEN TRIM(COALESCE(NEW.student_name,'')) <> ''
+             AND NEW.student_name IS NOT OLD.student_name
+            BEGIN
+                UPDATE users SET full_name=NEW.student_name
+                WHERE user_id=NEW.user_id AND full_name IS NOT NEW.student_name;
+            END;
+        """)
+
+        # LRN is optional in the profile, but when supplied it must be exactly
+        # 12 digits and unique. Existing duplicate LRNs are not silently changed.
+        cursor.executescript("""
+            CREATE TRIGGER IF NOT EXISTS validate_profile_lrn_insert
+            BEFORE INSERT ON student_profile_details
+            WHEN TRIM(COALESCE(NEW.lrn,'')) <> ''
+             AND (
+                length(TRIM(NEW.lrn)) <> 12
+                OR TRIM(NEW.lrn) GLOB '*[^0-9]*'
+                OR EXISTS (
+                    SELECT 1 FROM student_profile_details p
+                    WHERE TRIM(p.lrn)=TRIM(NEW.lrn)
+                )
+             )
+            BEGIN
+                SELECT RAISE(ABORT, 'LRN must be 12 digits and unique');
+            END;
+            CREATE TRIGGER IF NOT EXISTS validate_profile_lrn_update
+            BEFORE UPDATE OF lrn ON student_profile_details
+            WHEN TRIM(COALESCE(NEW.lrn,'')) <> ''
+             AND (
+                length(TRIM(NEW.lrn)) <> 12
+                OR TRIM(NEW.lrn) GLOB '*[^0-9]*'
+                OR EXISTS (
+                    SELECT 1 FROM student_profile_details p
+                    WHERE TRIM(p.lrn)=TRIM(NEW.lrn)
+                      AND p.user_id<>NEW.user_id
+                )
+             )
+            BEGIN
+                SELECT RAISE(ABORT, 'LRN must be 12 digits and unique');
+            END;
+        """)
+        cursor.execute("""
+            SELECT 1 FROM student_profile_details
+            WHERE TRIM(COALESCE(lrn,'')) <> ''
+            GROUP BY TRIM(lrn) HAVING COUNT(*) > 1 LIMIT 1
+        """)
+        if cursor.fetchone() is None:
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_student_profile_lrn
+                ON student_profile_details(TRIM(lrn))
+                WHERE TRIM(COALESCE(lrn,'')) <> ''
+            """)
+
+    # Keep the legacy grade string for compatibility, and add typed projections:
+    # numeric marks use REAL; non-numeric marks (INC/DRP/etc.) use a text code.
+    if _table_exists(cursor, "grades"):
+        grade_columns = _columns(cursor, "grades")
+        if "final_grade_numeric" not in grade_columns:
+            cursor.execute("ALTER TABLE grades ADD COLUMN final_grade_numeric REAL")
+        if "final_grade_symbol" not in grade_columns:
+            cursor.execute("ALTER TABLE grades ADD COLUMN final_grade_symbol TEXT")
+
+        rows = cursor.execute(
+            "SELECT grade_id, final_grade FROM grades WHERE final_grade IS NOT NULL"
+        ).fetchall()
+        for grade_id, raw_grade in rows:
+            value = str(raw_grade).strip()
+            if not value:
+                continue
+            try:
+                numeric = Decimal(value)
+                if not numeric.is_finite():
+                    raise InvalidOperation
+                cursor.execute("""
+                    UPDATE grades
+                    SET final_grade_numeric=?, final_grade_symbol=NULL
+                    WHERE grade_id=?
+                """, (float(numeric), grade_id))
+            except (InvalidOperation, ValueError):
+                cursor.execute("""
+                    UPDATE grades
+                    SET final_grade_numeric=NULL, final_grade_symbol=?
+                    WHERE grade_id=?
+                """, (value.upper(), grade_id))
+
+
+
 MIGRATIONS = (
     ("2026_11_central_security_setup", _migration_202611_security_setup),
     ("2026_12_relational_architecture", _migration_202612_relational_architecture),
+    ("2026_12_student_data_management", _migration_202612_student_data_management),
 )
 
 
