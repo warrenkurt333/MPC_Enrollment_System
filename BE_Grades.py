@@ -772,7 +772,7 @@ def correct_released_student_subject_grade(
     if not reason:
         return False, "Please provide a reason for correcting this grade."
 
-    connection = connect_db()
+    connection = connect_db(actor_user_id=registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
@@ -822,6 +822,8 @@ def correct_released_student_subject_grade(
             grade_value, reason, registrar_user_id
         ))
 
+        from DB_login import authorize_released_grade_correction
+        authorize_released_grade_correction(connection)
         cursor.execute("""
             UPDATE grades
             SET final_grade = ?, encoded_by = ?,
