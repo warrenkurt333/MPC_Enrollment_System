@@ -1,3 +1,4 @@
+import contextlib
 import os
 import sqlite3
 import tempfile
@@ -16,7 +17,7 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
                 initialize_login_database()
 
             self.assertTrue(os.path.isfile(database_path))
-            with sqlite3.connect(database_path) as connection:
+            with contextlib.closing(sqlite3.connect(database_path)) as connection:
                 tables = {
                     row[0] for row in connection.execute(
                         "SELECT name FROM sqlite_master WHERE type = 'table'"
@@ -51,7 +52,7 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
             database_path = os.path.join(temp_dir, "Enrollment.db")
             with patch.object(DB_login, "DATABASE_PATH", database_path):
                 DB_login.create_tables()
-                with sqlite3.connect(database_path) as connection:
+                with contextlib.closing(sqlite3.connect(database_path)) as connection:
                     connection.execute(
                         "INSERT INTO users(full_name, email, password, role) "
                         "VALUES (?, ?, ?, ?)",
@@ -61,7 +62,7 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
 
                 initialize_login_database()
 
-            with sqlite3.connect(database_path) as connection:
+            with contextlib.closing(sqlite3.connect(database_path)) as connection:
                 row = connection.execute(
                     "SELECT full_name, email, role FROM users"
                 ).fetchone()
