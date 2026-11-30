@@ -436,7 +436,6 @@ def release_eaf(user_id, enrollment_id):
     """Release the EAF and mark enrollment/previous grades released atomically."""
     connection = connect_db()
     set_audit_actor(connection, user_id)
-    set_audit_actor(connection, user_id)
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
