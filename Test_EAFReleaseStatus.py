@@ -90,6 +90,19 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.connect_patch.stop()
         self.anchor.close()
 
+    def test_invalid_enrollment_and_request_status_transitions_are_rejected(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        with self.assertRaises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE enrollments SET status = 'Pending' WHERE enrollment_id = 30"
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE enrollment_requests SET status = 'Pending Verification' "
+                "WHERE request_id = 80"
+            )
+        connection.close()
+
     def test_eaf_release_advances_grades_encoded_request_and_releases_history(self):
         released, result = eaf.release_eaf(1, 30)
         self.assertTrue(released, result)
