@@ -5,7 +5,7 @@ import sqlite3
 
 from BE_Email import normalize_mpc_email
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_Login import validate_password_strength
 from BE_RegistrarAssignments import (
     REGISTRAR_SLOTS,
@@ -63,6 +63,7 @@ def reset_program_chair_password(
         return False, password_message
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
 
     try:
@@ -120,6 +121,7 @@ def reset_user_password(admin_user_id, target_user_id, new_password):
         return False, "Invalid account selected."
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -263,6 +265,7 @@ def create_staff_account(
         return False, "Select one program and exactly one valid Registrar slot."
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
@@ -375,6 +378,7 @@ def update_staff_account(
         return False, "Select one program and exactly one valid Registrar slot."
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
@@ -478,6 +482,7 @@ def delete_staff_account(admin_user_id, staff_user_id, staff_role):
     if staff_role not in ("Registrar", "Program Chair"):
         return False, "Invalid staff role."
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
