@@ -1,6 +1,6 @@
 import sqlite3
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_Curriculum import normalize_curriculum_year_level
 
 
@@ -66,7 +66,9 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
 def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason=""):
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     reason = str(reason or "").strip()
-    connection = connect_db(actor_user_id=chair_user_id)
+    connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_subject_approval_tables(cursor)
