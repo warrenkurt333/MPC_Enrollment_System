@@ -7,7 +7,7 @@ assessment marks the matching enrollment as Enrolled in the same transaction.
 import sqlite3
 from decimal import Decimal, InvalidOperation
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import registrar_can_access_student
 from BE_EnrollmentRequests import _ensure_request_tables
 from BE_StudentSubjectApproval import _ensure_subject_approval_tables
@@ -434,7 +434,9 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
 
 def release_eaf(user_id, enrollment_id):
     """Release the EAF and mark enrollment/previous grades released atomically."""
-    connection = connect_db(actor_user_id=user_id)
+    connection = connect_db()
+    set_audit_actor(connection, user_id)
+    set_audit_actor(connection, user_id)
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
