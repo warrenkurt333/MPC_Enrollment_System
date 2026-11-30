@@ -58,6 +58,8 @@ class DatabaseSecurityControlsTests(unittest.TestCase):
             self.assertIn("Audit Test", rows[0][4])
             self.assertIn("Updated Audit Test", rows[1][4])
             self.assertIn("Updated Audit Test", rows[2][3])
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Audit records are immutable"):
+                connection.execute("DELETE FROM audit_log WHERE audit_id = ?", (1,))
         finally:
             connection.close()
 
