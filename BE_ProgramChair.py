@@ -1,6 +1,6 @@
 import sqlite3
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import normalize_program_code
 from BE_EnrollmentRequests import _ensure_request_tables
 from BE_AddStudent import hash_password
@@ -220,7 +220,9 @@ def save_student_enrollment(
     if not success:
         return False, result
 
-    connection = connect_db(actor_user_id=user_id)
+    connection = connect_db()
+    set_audit_actor(connection, user_id)
+    set_audit_actor(connection, user_id)
     cursor = connection.cursor()
 
     try:
