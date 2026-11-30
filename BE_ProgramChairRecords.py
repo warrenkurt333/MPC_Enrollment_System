@@ -257,7 +257,7 @@ def update_enrollment_record(
     """Atomically update subjects and section for an editable For Assessment enrollment."""
     import json
     from BE_ProgramChair import prepare_subject_selection, get_curriculum_with_prerequisites
-    from BE_ProgramChairRules import _corequisite_warnings, _ensure_assignment_audit_table
+    from BE_ProgramChairRules import _subject_rule_violations, _ensure_assignment_audit_table
     from BE_Grades import _is_passing_grade
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
@@ -388,6 +388,21 @@ def update_enrollment_record(
             if normalize_curriculum_year_level(student_year).casefold() != normalize_curriculum_year_level(new_section[1]).casefold():
                 return False, "Student year level does not match the selected section."
 
+        removed_ids = existing_ids - selected_set
+        added_ids = selected_set - existing_ids
+        added_subjects = [
+            subject for subject in prepared["selected_subjects"]
+            if subject["curriculum_subject_id"] in added_ids
+        ]
+        rule_violations = _subject_rule_violations(
+            cursor, student_record_id, added_subjects, curriculum, selected_set
+        )
+        if rule_violations:
+            return False, (
+                "Subject assignment blocked. Resolve prerequisite/corequisite "
+                "requirements first: " + "; ".join(rule_violations)
+            )
+
         warnings = []
         cursor.execute("""
             SELECT semester FROM academic_periods
@@ -396,28 +411,16 @@ def update_enrollment_record(
         period_row = cursor.fetchone()
         period_semester = str(period_row[0] or "").strip().casefold() if period_row else ""
         for subject in prepared["selected_subjects"]:
-            for prerequisite in subject.get("prerequisite_status") or []:
-                if prerequisite.get("satisfied") is not True:
-                    warnings.append(
-                        f"{subject['subject_code']}: prerequisite not satisfied "
-                        f"({prerequisite.get('prerequisite', 'unspecified')})"
-                    )
             if normalize_curriculum_year_level(subject.get("year_level")).casefold() != normalize_curriculum_year_level(student_year).casefold():
                 warnings.append(f"{subject['subject_code']}: curriculum year level differs from the student's current year level")
             if str(subject.get("semester") or "").strip().casefold() != period_semester:
                 warnings.append(f"{subject['subject_code']}: subject semester differs from the enrollment academic period")
-            warnings.extend(_corequisite_warnings(
-                cursor, student_record_id, subject, curriculum, selected_set
-            ))
         warnings = sorted(set(warnings))
         if warnings and not reason:
             return False, (
-                "Subject rule warnings were found (prerequisite, corequisite, year level, or semester). "
+                "Subject rule warnings were found (year level or semester). "
                 "Enter a reason to document the override before saving."
             )
-
-        removed_ids = existing_ids - selected_set
-        added_ids = selected_set - existing_ids
 
         # A released passing subject is completed and cannot be assigned again.
         if has_grades and added_ids:
