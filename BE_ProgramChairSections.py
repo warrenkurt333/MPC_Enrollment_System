@@ -1,6 +1,6 @@
 import sqlite3
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import normalize_program_code
 from BE_Curriculum import normalize_curriculum_year_level
 
@@ -114,6 +114,7 @@ def create_program_section(chair_user_id, academic_period_id, year_level, sectio
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
@@ -281,6 +282,7 @@ def get_section_eligible_students(chair_user_id, section_id):
 def assign_student_to_section(chair_user_id, section_id, student_record_id):
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
@@ -361,6 +363,7 @@ def update_program_section(chair_user_id, section_id, section_number):
         return False, "Enter a valid positive section number (e.g. 1)."
 
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
@@ -409,6 +412,7 @@ def update_program_section(chair_user_id, section_id, section_number):
 def delete_program_section(chair_user_id, section_id):
     """Delete only an empty section; assigned student records are never cascaded."""
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_section_tables(cursor)
