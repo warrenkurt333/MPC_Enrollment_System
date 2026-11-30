@@ -6,6 +6,7 @@ from getpass import getpass
 
 from DB_login import connect_db
 from BE_Login import validate_password_strength
+from BE_Email import normalize_mpc_email
 
 
 def hash_password(password):
