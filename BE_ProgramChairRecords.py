@@ -68,7 +68,6 @@ def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason="
     reason = str(reason or "").strip()
     connection = connect_db()
     set_audit_actor(connection, chair_user_id)
-    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_subject_approval_tables(cursor)
