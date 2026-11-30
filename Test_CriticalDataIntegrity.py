@@ -53,6 +53,22 @@ class CriticalDataIntegrityTests(unittest.TestCase):
         self.patch.stop()
         self.temp_dir.cleanup()
 
+    def test_subject_approval_schema_declares_foreign_keys(self):
+        header_fks = {
+            row[3] for row in self.cursor.execute(
+                "PRAGMA foreign_key_list(enrollment_subject_approvals)"
+            )
+        }
+        item_fks = {
+            row[3] for row in self.cursor.execute(
+                "PRAGMA foreign_key_list(enrollment_subject_approval_items)"
+            )
+        }
+        self.assertTrue({"enrollment_id", "sent_by", "section_id"}.issubset(header_fks))
+        self.assertTrue({
+            "approval_id", "student_subject_id", "curriculum_subject_id"
+        }.issubset(item_fks))
+
     def test_student_program_must_reference_existing_program(self):
         self.cursor.execute(
             "INSERT INTO users(full_name,email,password,role) VALUES(?,?,?,?)",

@@ -7,7 +7,7 @@ The `students` row is the authoritative master record for student number, progra
 - Reject unknown student program codes and non-Student accounts in the student master table.
 - Prevent duplicate student + curriculum subject + academic period assignments.
 - Require section program and academic period to match the student's program and enrollment period.
-- Validate enrollment subject approval references to enrollment, sender, section, student-subject, and curriculum-subject rows.
+- Declare foreign keys for enrollment subject approval headers/items on newly created schemas; legacy schemas receive equivalent insert/update guards without destructive table rebuilds. These cover enrollment, sender, section, student-subject, and curriculum-subject references.
 - Preserve historical rows; no existing duplicate or inconsistent record is silently deleted.
 
 ## Legacy data
