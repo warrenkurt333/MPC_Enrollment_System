@@ -220,7 +220,7 @@ def save_student_enrollment(
     if not success:
         return False, result
 
-    connection = connect_db()
+    connection = connect_db(actor_user_id=user_id)
     cursor = connection.cursor()
 
     try:
