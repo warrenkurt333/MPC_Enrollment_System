@@ -2,7 +2,22 @@ import hashlib
 import hmac
 import os
 
+import DB_login
 from DB_login import connect_db
+
+
+def initialize_login_database():
+    """Create the application schema on first run without masking an empty DB."""
+    database_path = DB_login.DATABASE_PATH
+
+    if os.path.exists(database_path) and os.path.getsize(database_path) == 0:
+        raise RuntimeError(
+            "The configured MPES database file exists but is empty (0 bytes): "
+            f"{database_path}. Startup was stopped to protect your data. "
+            "Restore a verified database backup before signing in."
+        )
+
+    DB_login.create_tables()
 
 
 PASSWORD_ITERATIONS = 300000
