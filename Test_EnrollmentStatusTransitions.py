@@ -73,6 +73,29 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
         ):
             self.transition_request("Grades Released")
 
+
+    def test_cannot_skip_grade_encoding_stage(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Subjects Assigned' WHERE request_id = 1"
+        )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Invalid enrollment request status transition"
+        ):
+            self.connection.execute(
+                "UPDATE enrollment_requests SET status = 'Grades Released' WHERE request_id = 1"
+            )
+
+    def test_grade_release_requires_grades_encoded_stage(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Subjects Assigned' WHERE request_id = 1"
+        )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Invalid enrollment request status transition"
+        ):
+            self.connection.execute(
+                "UPDATE enrollment_requests SET status = 'Grades Released' WHERE request_id = 1"
+            )
+
     def test_same_request_status_is_allowed(self):
         self.transition_request("Pending Verification")
 
