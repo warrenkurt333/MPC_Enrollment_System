@@ -42,7 +42,7 @@ class EAFReleaseStatusTests(unittest.TestCase):
         """)
         self.anchor.commit()
 
-        def connect_test_db():
+        def connect_test_db(*args, **kwargs):
             connection = sqlite3.connect(self.db_uri, uri=True)
             connection.execute("PRAGMA foreign_keys = ON")
             return connection
