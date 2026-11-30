@@ -1,6 +1,6 @@
 import re
 from decimal import Decimal, InvalidOperation
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import registrar_can_access_student, normalize_program_code
 from BE_Curriculum import normalize_curriculum_year_level
 
@@ -84,6 +84,7 @@ def get_student_subjects(student_record_id, academic_period_id=None):
 def set_student_subject_drop(student_subject_id, registrar_user_id):
     """Mark one assigned subject as DROP without deleting its grade history."""
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
@@ -553,6 +554,7 @@ def save_and_release_student_subject_grade(
         return False, "Invalid grade. Please select an approved grade value."
 
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
@@ -616,6 +618,7 @@ def save_and_release_student_subject_grade(
 
 def save_all_student_period_grades(student_record_id, academic_period_id, grade_map, registrar_user_id):
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
@@ -697,6 +700,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
 
 def release_all_student_period_grades(student_record_id, academic_period_id, registrar_user_id):
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
@@ -772,7 +776,9 @@ def correct_released_student_subject_grade(
     if not reason:
         return False, "Please provide a reason for correcting this grade."
 
-    connection = connect_db(actor_user_id=registrar_user_id)
+    connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
