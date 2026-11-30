@@ -103,6 +103,41 @@ class EAFReleaseStatusTests(unittest.TestCase):
             )
         connection.close()
 
+    def test_eaf_release_rejects_request_that_has_not_reached_grade_finalization(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Subjects Assigned'
+            WHERE request_id = 80
+        """)
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+
+        self.assertFalse(released)
+        self.assertIn("not ready for grade release", message)
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollments WHERE enrollment_id = 30"
+            ).fetchone()[0],
+            "For Assessment",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_assessments WHERE assessment_id = 50"
+            ).fetchone()[0],
+            "Draft",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 80"
+            ).fetchone()[0],
+            "Subjects Assigned",
+        )
+        connection.close()
+
     def test_eaf_release_advances_grades_encoded_request_and_releases_history(self):
         released, result = eaf.release_eaf(1, 30)
         self.assertTrue(released, result)
