@@ -10,10 +10,120 @@ DATABASE_PATH = os.environ.get(
 )
 DATABASE_PATH = os.path.abspath(DATABASE_PATH)
 
-def connect_db():
+def _install_audit_schema(connection):
+    """Install a centralized row-level audit trail for every application table."""
+    cursor = connection.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS audit_log (
+            audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_user_id INTEGER,
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT,
+            old_values TEXT,
+            new_values TEXT,
+            occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_audit_log_entity
+        ON audit_log(entity_type, entity_id, audit_id)
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_audit_log_actor
+        ON audit_log(actor_user_id, audit_id)
+    """)
+
+    tables = cursor.execute("""
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+          AND name <> 'audit_log'
+    """).fetchall()
+    for (table_name,) in tables:
+        columns = cursor.execute(
+            'PRAGMA table_info("' + table_name.replace('"', '""') + '")'
+        ).fetchall()
+        if not columns:
+            continue
+        primary_keys = sorted(
+            (column for column in columns if column[5]),
+            key=lambda column: column[5]
+        )
+        if not primary_keys:
+            continue
+
+        quoted_table = '"' + table_name.replace('"', '""') + '"'
+        trigger_base = "audit_" + str(abs(hash(table_name)))
+        pk_old = "json_object(" + ", ".join(
+            "'" + column[1].replace("'", "''") + "', OLD."
+            + '"' + column[1].replace('"', '""') + '"'
+            for column in primary_keys
+        ) + ")"
+        pk_new = "json_object(" + ", ".join(
+            "'" + column[1].replace("'", "''") + "', NEW."
+            + '"' + column[1].replace('"', '""') + '"'
+            for column in primary_keys
+        ) + ")"
+        old_json = "json_object(" + ", ".join(
+            "'" + column[1].replace("'", "''") + "', OLD."
+            + '"' + column[1].replace('"', '""') + '"'
+            for column in columns
+        ) + ")"
+        new_json = "json_object(" + ", ".join(
+            "'" + column[1].replace("'", "''") + "', NEW."
+            + '"' + column[1].replace('"', '""') + '"'
+            for column in columns
+        ) + ")"
+
+        for operation, old_id, new_id, old_data, new_data in (
+            ("INSERT", "NULL", pk_new, "NULL", new_json),
+            ("UPDATE", pk_old, pk_new, old_json, new_json),
+            ("DELETE", pk_old, "NULL", old_json, "NULL"),
+        ):
+            trigger_name = trigger_base + "_" + operation.lower()
+            cursor.execute('DROP TRIGGER IF EXISTS "' + trigger_name + '"')
+            cursor.execute(f"""
+                CREATE TRIGGER "{trigger_name}"
+                AFTER {operation} ON {quoted_table}
+                BEGIN
+                    INSERT INTO audit_log (
+                        actor_user_id, action, entity_type, entity_id,
+                        old_values, new_values
+                    ) VALUES (
+                        audit_actor_id(), '{operation}',
+                        '{table_name.replace("'", "''")}',
+                        {new_id if operation == "INSERT" else old_id},
+                        {old_data}, {new_data}
+                    );
+                END
+            """)
+
+
+def connect_db(actor_user_id=None):
     connection = sqlite3.connect(DATABASE_PATH)
     connection.execute("PRAGMA foreign_keys = ON")
+    actor_context = {"user_id": actor_user_id, "grade_correction": 0}
+    connection.create_function(
+        "audit_actor_id", 0, lambda: actor_context["user_id"]
+    )
+    connection.create_function(
+        "grade_correction_authorized", 0,
+        lambda: actor_context["grade_correction"]
+    )
+    connection._audit_context = actor_context if hasattr(connection, "__dict__") else None
+    _install_audit_schema(connection)
     return connection
+
+
+def set_audit_actor(connection, actor_user_id):
+    """Set the authenticated actor for subsequent writes on this connection."""
+    # Connection-local SQL function is re-registered with the requested actor.
+    connection.create_function("audit_actor_id", 0, lambda: actor_user_id)
+
+
+def authorize_released_grade_correction(connection):
+    """Allow one controlled correction workflow to update a released grade."""
+    connection.create_function("grade_correction_authorized", 0, lambda: 1)
 
 
 def create_tables():
@@ -290,6 +400,54 @@ def create_tables():
 
 
 
+
+    # Protect finalized academic records at the database boundary. The explicit
+    # grade-correction workflow records its reason/history before authorizing
+    # a released-grade update.
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_released_grade_delete
+        BEFORE DELETE ON grades
+        WHEN OLD.is_released = 1
+        BEGIN
+            SELECT RAISE(ABORT, 'Released grades are immutable and cannot be deleted');
+        END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_released_grade_update
+        BEFORE UPDATE ON grades
+        WHEN OLD.is_released = 1
+         AND (
+            NEW.final_grade IS NOT OLD.final_grade
+            OR NEW.student_subject_id IS NOT OLD.student_subject_id
+         )
+         AND grade_correction_authorized() <> 1
+        BEGIN
+            SELECT RAISE(ABORT, 'Released grade changes require the authorized correction workflow');
+        END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_finalized_enrollment_delete
+        BEFORE DELETE ON enrollments
+        WHEN OLD.status = 'Enrolled'
+          OR EXISTS (
+              SELECT 1 FROM enrollment_assessments ea
+              WHERE ea.enrollment_id = OLD.enrollment_id
+                AND ea.status = 'Released'
+          )
+        BEGIN
+            SELECT RAISE(ABORT, 'Finalized enrollment history cannot be deleted');
+        END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_released_assessment_delete
+        BEFORE DELETE ON enrollment_assessments
+        WHEN OLD.status = 'Released'
+        BEGIN
+            SELECT RAISE(ABORT, 'Released assessment history cannot be deleted');
+        END
+    """)
+
+    _install_audit_schema(connection)
     connection.commit()
     connection.close()
 
