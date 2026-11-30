@@ -133,13 +133,6 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.curriculum_patcher.start()
         self.addCleanup(self.curriculum_patcher.stop)
 
-        self.coreq_patcher = patch(
-            "BE_ProgramChairRules._corequisite_warnings",
-            return_value=[]
-        )
-        self.coreq_patcher.start()
-        self.addCleanup(self.coreq_patcher.stop)
-
     def prepare_subject_selection(self, chair_id, student_id, subject_ids):
         selected = [
             item for item in self.curriculum
@@ -218,20 +211,47 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
             (401,)
         )
 
-    def test_requires_reason_for_prerequisite_warning(self):
+    def test_prerequisite_violation_cannot_be_overridden_with_reason(self):
         self.curriculum[1]["prerequisite_status"] = [{
             "prerequisite": "OLD101",
             "satisfied": False,
         }]
-        ok, message = update_enrollment_record(7, 301, [101], 401)
+        ok, message = update_enrollment_record(
+            7, 301, [101], 401, "Approved exception"
+        )
         self.assertFalse(ok)
-        self.assertIn("Enter a reason", message)
+        self.assertIn("prerequisite", message.lower())
+        self.assertIn("blocked", message.lower())
         self.assertEqual(
             self.connection.execute(
                 "SELECT curriculum_subject_id FROM student_subjects"
             ).fetchall(),
             [(100,)]
         )
+
+    def test_corequisite_violation_cannot_be_overridden_with_reason(self):
+        self.curriculum[1]["corequisite"] = "OLD101"
+        ok, message = update_enrollment_record(
+            7, 301, [101], 401, "Approved exception"
+        )
+        self.assertFalse(ok)
+        self.assertIn("corequisite", message.lower())
+        self.assertIn("blocked", message.lower())
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT curriculum_subject_id FROM student_subjects"
+            ).fetchall(),
+            [(100,)]
+        )
+
+    def test_selected_corequisite_is_allowed_concurrently(self):
+        self.curriculum[1]["corequisite"] = "OLD101"
+        # The old subject is already assigned in this period, so the
+        # required corequisite is present in the student's selected set.
+        ok, result = update_enrollment_record(
+            7, 301, [100, 101], 401, "Keep required corequisite"
+        )
+        self.assertTrue(ok, result)
 
 
 if __name__ == "__main__":
