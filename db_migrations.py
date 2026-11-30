@@ -189,6 +189,14 @@ def _migration_202612_relational_architecture(connection):
             WHERE status IS NOT NULL
             GROUP BY CAST(status AS TEXT)
         """, (table,))
+        # Empty tables have no established vocabulary yet; do not block their
+        # first legitimate workflow insert. Register their statuses when data
+        # exists and the migration is next versioned.
+        if cursor.execute(
+            "SELECT 1 FROM workflow_status_catalog WHERE entity_table=? LIMIT 1",
+            (table,)
+        ).fetchone() is None:
+            continue
         safe = re.sub(r"[^A-Za-z0-9_]", "_", table)
         cursor.executescript(f"""
             CREATE TRIGGER IF NOT EXISTS status_catalog_{safe}_insert
