@@ -34,6 +34,22 @@ def _install_audit_schema(connection):
         ON audit_log(actor_user_id, audit_id)
     """)
 
+    # Audit and historical ledgers are append-only.
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_audit_log_update
+        BEFORE UPDATE ON audit_log
+        BEGIN
+            SELECT RAISE(ABORT, 'Audit records are immutable');
+        END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_audit_log_delete
+        BEFORE DELETE ON audit_log
+        BEGIN
+            SELECT RAISE(ABORT, 'Audit records are immutable');
+        END
+    """)
+
     tables = cursor.execute("""
         SELECT name FROM sqlite_master
         WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
@@ -59,6 +75,83 @@ def _install_audit_schema(connection):
                 WHEN OLD.status = 'Released'
                 BEGIN
                     SELECT RAISE(ABORT, 'Released assessment history cannot be deleted');
+                END
+            """)
+
+        if table_name == "grade_correction_history":
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_grade_correction_history_update
+                BEFORE UPDATE ON grade_correction_history
+                BEGIN
+                    SELECT RAISE(ABORT, 'Grade correction history is immutable');
+                END
+            """)
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_grade_correction_history_delete
+                BEFORE DELETE ON grade_correction_history
+                BEGIN
+                    SELECT RAISE(ABORT, 'Grade correction history is immutable');
+                END
+            """)
+
+        if table_name in ("enrollment_request_revision_history",
+                          "enrollment_request_revision_subjects"):
+            safe_name = "".join(ch if ch.isalnum() else "_" for ch in table_name)
+            cursor.execute(f'''
+                CREATE TRIGGER IF NOT EXISTS "protect_{safe_name}_update"
+                BEFORE UPDATE ON "{table_name}"
+                BEGIN
+                    SELECT RAISE(ABORT, 'Enrollment revision history is immutable');
+                END
+            ''')
+            cursor.execute(f'''
+                CREATE TRIGGER IF NOT EXISTS "protect_{safe_name}_delete"
+                BEFORE DELETE ON "{table_name}"
+                BEGIN
+                    SELECT RAISE(ABORT, 'Enrollment revision history is immutable');
+                END
+            ''')
+
+        if table_name == "enrollment_requests":
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_released_request_delete
+                BEFORE DELETE ON enrollment_requests
+                WHEN OLD.status = 'Grades Released'
+                BEGIN
+                    SELECT RAISE(ABORT, 'Released enrollment history cannot be deleted');
+                END
+            """)
+
+        if table_name == "student_subjects":
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_finalized_student_subject_delete
+                BEFORE DELETE ON student_subjects
+                WHEN EXISTS (
+                    SELECT 1 FROM enrollments e
+                    WHERE e.student_record_id = OLD.student_record_id
+                      AND e.academic_period_id = OLD.academic_period_id
+                      AND e.status = 'Enrolled'
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'Finalized student subject history cannot be deleted');
+                END
+            """)
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS protect_finalized_student_subject_update
+                BEFORE UPDATE ON student_subjects
+                WHEN EXISTS (
+                    SELECT 1 FROM enrollments e
+                    WHERE e.student_record_id = OLD.student_record_id
+                      AND e.academic_period_id = OLD.academic_period_id
+                      AND e.status = 'Enrolled'
+                )
+                 AND (
+                    NEW.student_record_id IS NOT OLD.student_record_id
+                    OR NEW.curriculum_subject_id IS NOT OLD.curriculum_subject_id
+                    OR NEW.academic_period_id IS NOT OLD.academic_period_id
+                 )
+                BEGIN
+                    SELECT RAISE(ABORT, 'Finalized student subject history cannot be reassigned');
                 END
             """)
 
@@ -442,6 +535,9 @@ def create_tables():
          AND (
             NEW.final_grade IS NOT OLD.final_grade
             OR NEW.student_subject_id IS NOT OLD.student_subject_id
+            OR NEW.encoded_by IS NOT OLD.encoded_by
+            OR NEW.encoded_at IS NOT OLD.encoded_at
+            OR NEW.is_released IS NOT OLD.is_released
          )
          AND grade_correction_authorized() <> 1
         BEGIN
