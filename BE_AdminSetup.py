@@ -46,6 +46,11 @@ def create_default_admin():
             print("All fields are required!")
             return
 
+        email = normalize_mpc_email(email)
+        if email is None:
+            print("Please use an @mpc.edu.ph school email address.")
+            return
+
         password_ok, password_message = validate_password_strength(password)
         if not password_ok:
             print(password_message)

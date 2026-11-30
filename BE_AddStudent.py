@@ -4,6 +4,8 @@ import os
 import re
 import sqlite3
 
+from BE_Email import normalize_mpc_email
+
 from DB_login import connect_db
 from BE_Login import validate_password_strength
 
@@ -36,8 +38,9 @@ def add_student(student_id, full_name, email, program, year_level, password):
         password
     ]):
         return False, "Please complete all fields."
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email.strip()):
-        return False, "Please enter a valid school email address."
+    normalized_email = normalize_mpc_email(email)
+    if normalized_email is None:
+        return False, "Please use an @mpc.edu.ph school email address."
     if not normalized_program:
         return False, "Only CPE and ECE programs are allowed."
     if year_level.strip() not in allowed_year_levels:
@@ -60,7 +63,7 @@ def add_student(student_id, full_name, email, program, year_level, password):
             VALUES (?, ?, ?, ?, 1)
         """, (
             full_name.strip(),
-            email.strip(),
+            normalized_email,
             hashed_password,
             "Student"
         ))

@@ -1,6 +1,8 @@
 import re
 import sqlite3
 
+from BE_Email import normalize_mpc_email
+
 from DB_login import connect_db
 
 
@@ -21,15 +23,15 @@ ALLOWED_YEAR_LEVELS = {
 
 def _validate_student_details(full_name, email, program, year_level):
     full_name = full_name.strip() if isinstance(full_name, str) else ""
-    email = email.strip().lower() if isinstance(email, str) else ""
+    email = normalize_mpc_email(email)
     program_key = program.strip().upper() if isinstance(program, str) else ""
     year_key = year_level.strip().upper() if isinstance(year_level, str) else ""
 
     if not full_name or not email or not program_key or not year_key:
         return False, "Please complete all required fields.", None
 
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        return False, "Please enter a valid email address.", None
+    if email is None:
+        return False, "Please use an @mpc.edu.ph school email address.", None
 
     normalized_program = PROGRAM_ALIASES.get(program_key)
     if normalized_program is None:

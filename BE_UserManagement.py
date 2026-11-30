@@ -3,6 +3,8 @@ import re
 import secrets
 import sqlite3
 
+from BE_Email import normalize_mpc_email
+
 from DB_login import connect_db
 from BE_Login import validate_password_strength
 from BE_RegistrarAssignments import (
@@ -246,8 +248,10 @@ def create_staff_account(
 
     if not full_name or not email or not password:
         return False, "Please complete all required fields."
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        return False, "Please enter a valid school email address."
+    normalized_email = normalize_mpc_email(email)
+    if normalized_email is None:
+        return False, "Please use an @mpc.edu.ph school email address."
+    email = normalized_email
     password_ok, password_message = validate_password_strength(password)
     if not password_ok:
         return False, password_message
