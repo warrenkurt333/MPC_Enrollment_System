@@ -1,7 +1,7 @@
 """Student subject approval workflow between Program Chair, student, and EAF."""
 
 import sqlite3
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 
 
 def _ensure_subject_approval_tables(cursor):
@@ -89,6 +89,7 @@ def get_enrollment_approval_status(chair_user_id, enrollment_id):
 def send_enrollment_for_student_approval(chair_user_id, enrollment_id):
     """Snapshot current subjects/section and send them to the owning student."""
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_subject_approval_tables(cursor)
@@ -285,6 +286,7 @@ def submit_student_subject_approval(student_user_id, decisions):
         return False, "Choose Accept or Reject for every assigned subject."
 
     connection = connect_db()
+    set_audit_actor(connection, student_user_id)
     cursor = connection.cursor()
     try:
         _ensure_subject_approval_tables(cursor)
