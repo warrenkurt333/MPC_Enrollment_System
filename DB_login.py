@@ -201,6 +201,7 @@ def _install_audit_schema(connection):
                 END
             """)
 
+    _install_relational_integrity_controls(connection)
 
 def _table_exists(cursor, table_name):
     cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
