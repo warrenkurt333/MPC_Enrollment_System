@@ -778,7 +778,6 @@ def correct_released_student_subject_grade(
 
     connection = connect_db()
     set_audit_actor(connection, registrar_user_id)
-    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         if not _validate_registrar(registrar_user_id, cursor):
