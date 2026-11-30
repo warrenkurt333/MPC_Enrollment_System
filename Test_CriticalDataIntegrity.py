@@ -54,10 +54,14 @@ class CriticalDataIntegrityTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_student_program_must_reference_existing_program(self):
+        self.cursor.execute(
+            "INSERT INTO users(full_name,email,password,role) VALUES(?,?,?,?)",
+            ("Second Student","integrity.second@example.test","hash","Student"))
+        second_student_user_id = self.cursor.lastrowid
         with self.assertRaisesRegex(sqlite3.IntegrityError,"existing program"):
             self.cursor.execute(
                 "INSERT INTO students(user_id,student_id,program,year_level) VALUES(?,?,?,?)",
-                (self.admin_id,"BAD-PROGRAM","NOT-A-PROGRAM","1st Year"))
+                (second_student_user_id,"BAD-PROGRAM","NOT-A-PROGRAM","1st Year"))
 
     def test_duplicate_student_subject_for_same_period_is_rejected(self):
         values=(self.student_id,self.curriculum_subject_id,self.period_id)
