@@ -66,8 +66,8 @@ def _migration_202612_relational_architecture(connection):
                 UPDATE students
                 SET program_id = (
                     SELECT p.program_id FROM programs p
-                    WHERE UPPER(REPLACE(TRIM(p.program_code),' ',' ')) =
-                          UPPER(REPLACE(TRIM(NEW.program),' ',' '))
+                    WHERE UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                          UPPER(REPLACE(TRIM(NEW.program),' ',''))
                 )
                 WHERE student_record_id = NEW.student_record_id;
             END;
@@ -77,8 +77,8 @@ def _migration_202612_relational_architecture(connection):
                 UPDATE students
                 SET program_id = (
                     SELECT p.program_id FROM programs p
-                    WHERE UPPER(REPLACE(TRIM(p.program_code),' ',' ')) =
-                          UPPER(REPLACE(TRIM(NEW.program),' ',' '))
+                    WHERE UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                          UPPER(REPLACE(TRIM(NEW.program),' ',''))
                 )
                 WHERE student_record_id = NEW.student_record_id;
             END;
@@ -86,8 +86,8 @@ def _migration_202612_relational_architecture(connection):
             BEFORE UPDATE OF program_id ON students
             WHEN NEW.program_id IS NOT (
                 SELECT p.program_id FROM programs p
-                WHERE UPPER(REPLACE(TRIM(p.program_code),' ',' ')) =
-                      UPPER(REPLACE(TRIM(NEW.program),' ',' '))
+                WHERE UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                      UPPER(REPLACE(TRIM(NEW.program),' ',''))
             )
             BEGIN
                 SELECT RAISE(ABORT, 'Student program_id must match the canonical program code');
