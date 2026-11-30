@@ -7,7 +7,7 @@ session on the server side.
 
 import sqlite3
 
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 
 
 YEAR_LEVELS = ("1st Year", "2nd Year", "3rd Year", "4th Year")
@@ -159,6 +159,7 @@ def add_admin_curriculum_subject(
     corequisite = (corequisite or "").strip() or None
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
@@ -254,6 +255,7 @@ def update_admin_curriculum_subject(
     corequisite = (corequisite or "").strip() or None
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
@@ -320,6 +322,7 @@ def update_admin_curriculum_subject(
 
 def delete_admin_curriculum_subject(admin_user_id, curriculum_subject_id):
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
@@ -384,6 +387,7 @@ def add_admin_program(admin_user_id, program_code, program_name):
     if not code or not name:
         return False, "Program code and program name are required."
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
@@ -411,6 +415,7 @@ def update_admin_program(admin_user_id, program_id, program_code, program_name):
     if not code or not name:
         return False, "Program code and program name are required."
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
@@ -449,6 +454,7 @@ def update_admin_program(admin_user_id, program_id, program_code, program_name):
 def delete_admin_program(admin_user_id, program_id):
     """Delete only unused programs; preserve every program referenced by records."""
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         if not _admin_authorized(cursor, admin_user_id):
