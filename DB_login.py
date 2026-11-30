@@ -1,6 +1,7 @@
 
 import sqlite3
 import os
+from db_migrations import apply_migrations
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -428,71 +429,6 @@ def create_tables():
         )
     """)
 
-    # Add account-security fields safely to existing databases.
-    # Existing password hashes and user records are preserved.
-    cursor.execute("PRAGMA table_info(users)")
-    user_columns = {row[1] for row in cursor.fetchall()}
-
-    if "must_change_password" not in user_columns:
-        cursor.execute("""
-            ALTER TABLE users
-            ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
-        """)
-
-    if "security_question" not in user_columns:
-        cursor.execute("""
-            ALTER TABLE users
-            ADD COLUMN security_question TEXT
-        """)
-
-    if "security_answer_hash" not in user_columns:
-        cursor.execute("""
-            ALTER TABLE users
-            ADD COLUMN security_answer_hash TEXT
-        """)
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            migration_id TEXT PRIMARY KEY,
-            applied_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    migration_id = "2026_11_student_first_login_security_setup"
-    cursor.execute(
-        "SELECT migration_id FROM schema_migrations WHERE migration_id = ?",
-        (migration_id,)
-    )
-
-    if cursor.fetchone() is None:
-        # Existing student accounts complete the new setup once.
-        cursor.execute("""
-            UPDATE users
-            SET must_change_password = 1
-            WHERE role = 'Student'
-        """)
-        cursor.execute(
-            "INSERT INTO schema_migrations (migration_id) VALUES (?)",
-            (migration_id,)
-        )
-
-    # Extend first-login security to existing staff and Admin accounts.
-    staff_migration_id = "2026_11_staff_first_login_security_setup"
-    cursor.execute(
-        "SELECT migration_id FROM schema_migrations WHERE migration_id = ?",
-        (staff_migration_id,)
-    )
-    if cursor.fetchone() is None:
-        cursor.execute("""
-            UPDATE users
-            SET must_change_password = 1
-            WHERE role IN ('Registrar', 'Program Chair', 'Admin')
-        """)
-        cursor.execute(
-            "INSERT INTO schema_migrations (migration_id) VALUES (?)",
-            (staff_migration_id,)
-        )
-
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS students (
             student_record_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -723,6 +659,7 @@ def create_tables():
         END
     """)
 
+    apply_migrations(connection)
     _install_audit_schema(connection)
     connection.commit()
     connection.close()
