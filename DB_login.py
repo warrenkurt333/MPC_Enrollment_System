@@ -82,9 +82,8 @@ def _install_audit_schema(connection):
             ("DELETE", pk_old, "NULL", old_json, "NULL"),
         ):
             trigger_name = trigger_base + "_" + operation.lower()
-            cursor.execute('DROP TRIGGER IF EXISTS "' + trigger_name + '"')
             cursor.execute(f"""
-                CREATE TRIGGER "{trigger_name}"
+                CREATE TRIGGER IF NOT EXISTS "{trigger_name}"
                 AFTER {operation} ON {quoted_table}
                 BEGIN
                     INSERT INTO audit_log (
