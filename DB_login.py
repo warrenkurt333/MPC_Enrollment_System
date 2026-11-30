@@ -53,7 +53,8 @@ def _install_audit_schema(connection):
             continue
 
         quoted_table = '"' + table_name.replace('"', '""') + '"'
-        trigger_base = "audit_" + str(abs(hash(table_name)))
+        safe_table_name = "".join(ch if ch.isalnum() else "_" for ch in table_name)
+        trigger_base = "audit_" + safe_table_name
         pk_old = "json_object(" + ", ".join(
             "'" + column[1].replace("'", "''") + "', OLD."
             + '"' + column[1].replace('"', '""') + '"'
@@ -110,7 +111,6 @@ def connect_db(actor_user_id=None):
         "grade_correction_authorized", 0,
         lambda: actor_context["grade_correction"]
     )
-    connection._audit_context = actor_context if hasattr(connection, "__dict__") else None
     _install_audit_schema(connection)
     return connection
 
