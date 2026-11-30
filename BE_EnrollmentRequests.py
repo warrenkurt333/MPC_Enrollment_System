@@ -191,7 +191,7 @@ def _ensure_request_tables(cursor):
             OR (OLD.status = 'Program Chair Verified'
                 AND NEW.status = 'Subjects Assigned')
             OR (OLD.status = 'Subjects Assigned'
-                AND NEW.status IN ('Grades Encoded', 'Grades Released'))
+                AND NEW.status = 'Grades Encoded')
             OR (OLD.status IN ('Grades Encoded', 'Verified')
                 AND NEW.status = 'Grades Released')
             OR (OLD.status = 'For Subject Assignment'
