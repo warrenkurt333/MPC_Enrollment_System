@@ -338,6 +338,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
         return False, str(error)
 
     connection = connect_db()
+    set_audit_actor(connection, user_id)
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
