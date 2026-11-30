@@ -1,0 +1,301 @@
+"""Regression tests for enrollment request workflow scenarios."""
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+import BE_EnrollmentRequests as workflow
+
+
+class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:enrollment_scenarios_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.execute("PRAGMA foreign_keys = ON")
+        self.connection.executescript("""
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                program TEXT NOT NULL,
+                year_level TEXT NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                school_year TEXT NOT NULL,
+                semester TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_control (
+                control_id INTEGER PRIMARY KEY,
+                is_open INTEGER NOT NULL,
+                year_levels TEXT
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                student_type TEXT NOT NULL,
+                student_classification TEXT,
+                status TEXT NOT NULL DEFAULT 'Pending Verification',
+                submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                verified_by INTEGER,
+                verified_at TEXT,
+                verification_notes TEXT
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id INTEGER NOT NULL,
+                previous_student_subject_id INTEGER,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL,
+                student_reported_instructor TEXT,
+                previous_school_year TEXT,
+                previous_semester TEXT
+            );
+            INSERT INTO students VALUES (10, 100, 'BSCpE', '1st Year');
+            INSERT INTO academic_periods VALUES (20, '2026-2027', 'First Semester');
+        """)
+
+        self.connection_patcher = patch(
+            "BE_EnrollmentRequests.connect_db",
+            side_effect=lambda: sqlite3.connect(self.db_uri, uri=True)
+        )
+        self.connection_patcher.start()
+        self.addCleanup(self.connection_patcher.stop)
+
+        for target in (
+            "BE_EnrollmentRequests._ensure_request_tables",
+            "BE_EnrollmentRequests._ensure_enrollment_control_table",
+        ):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        self.student_context_patcher = patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=(
+                (10, "BSCpE", "1st Year"),
+                (20, "2026-2027", "First Semester"),
+                None,
+            ),
+        )
+        self.student_context_patcher.start()
+        self.addCleanup(self.student_context_patcher.stop)
+
+        self.classification_patcher = patch(
+            "BE_EnrollmentRequests._determine_previous_term_classification",
+            return_value=("1st Year", False),
+        )
+        self.classification_patcher.start()
+        self.addCleanup(self.classification_patcher.stop)
+
+        self.curriculum_patcher = patch(
+            "BE_EnrollmentRequests._find_student_curriculum_subject",
+            return_value=(1, "MATH101", "College Algebra"),
+        )
+        self.curriculum_patcher.start()
+        self.addCleanup(self.curriculum_patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def _open_enrollment(self):
+        self.connection.execute(
+            "INSERT INTO enrollment_control VALUES (1, 1, '1st Year')"
+        )
+        self.connection.commit()
+
+    def _subject_entry(self):
+        return [{
+            "subject_code": "MATH101",
+            "instructor": "Instructor A",
+            "school_year_start": "2024",
+            "school_year_end": "2025",
+            "semester": "First Semester",
+        }]
+
+    def test_student_cannot_submit_when_enrollment_is_closed(self):
+        self.connection.execute(
+            "INSERT INTO enrollment_control VALUES (1, 0, '')"
+        )
+        self.connection.commit()
+
+        ok, message = workflow.submit_student_enrollment_request(
+            100, "1st Year", self._subject_entry()
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("currently closed", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_requests"
+            ).fetchone()[0],
+            0,
+        )
+
+    def test_student_cannot_submit_a_duplicate_request(self):
+        self._open_enrollment()
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (student_record_id, academic_period_id, student_type,
+                 student_classification, status)
+            VALUES (10, 20, 'Regular', '1st Year', 'Pending Verification')
+        """)
+        self.connection.commit()
+
+        ok, message = workflow.submit_student_enrollment_request(
+            100, "1st Year", self._subject_entry()
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_requests"
+            ).fetchone()[0],
+            1,
+        )
+
+    def test_failed_subject_save_rolls_back_new_request(self):
+        self._open_enrollment()
+        self.connection.execute("""
+            CREATE TRIGGER reject_subject_insert
+            BEFORE INSERT ON enrollment_request_subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated subject save failure');
+            END;
+        """)
+        self.connection.commit()
+
+        ok, message = workflow.submit_student_enrollment_request(
+            100, "1st Year", self._subject_entry()
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_requests"
+            ).fetchone()[0],
+            0,
+            "The request header must also be rolled back.",
+        )
+
+
+class RegistrarRequestReviewScenarioTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:registrar_review_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                verified_by INTEGER,
+                verified_at TEXT,
+                verification_notes TEXT
+            );
+            INSERT INTO users VALUES (2, 'Registrar');
+            INSERT INTO users VALUES (3, 'Student');
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, status)
+            VALUES (501, 10, 'Pending Verification');
+        """)
+
+        patcher = patch("BE_EnrollmentRequests.connect_db",
+                        side_effect=lambda: sqlite3.connect(self.db_uri, uri=True))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        patcher = patch("BE_EnrollmentRequests._ensure_request_tables")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        patcher = patch(
+            "BE_EnrollmentRequests.registrar_can_access_student",
+            return_value=(True, ""),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_registrar_can_approve_request_for_grade_processing(self):
+        ok, message = workflow.review_enrollment_request(
+            2, 501, "Pending Grades"
+        )
+
+        self.assertTrue(ok, message)
+        row = self.connection.execute("""
+            SELECT status, verified_by
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(row, ("Pending Grades", 2))
+
+    def test_registrar_can_reject_request_with_reason(self):
+        ok, message = workflow.review_enrollment_request(
+            2, 501, "Rejected", "Submitted information needs review."
+        )
+
+        self.assertTrue(ok, message)
+        row = self.connection.execute("""
+            SELECT status, verification_notes
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(
+            row, ("Rejected", "Submitted information needs review.")
+        )
+
+    def test_registrar_can_return_request_for_correction(self):
+        ok, message = workflow.review_enrollment_request(
+            2, 501, "For Correction", "Please correct the submitted details."
+        )
+
+        self.assertTrue(ok, message)
+        row = self.connection.execute("""
+            SELECT status, verification_notes
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(
+            row, ("For Correction", "Please correct the submitted details.")
+        )
+
+    def test_registrar_cannot_review_request_outside_assigned_scope(self):
+        with patch(
+            "BE_EnrollmentRequests.registrar_can_access_student",
+            return_value=(False, "Access denied for this assignment."),
+        ):
+            ok, message = workflow.review_enrollment_request(
+                2, 501, "Pending Grades"
+            )
+
+        self.assertFalse(ok)
+        self.assertIn("Access denied", message)
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 501"
+        ).fetchone()[0]
+        self.assertEqual(status, "Pending Verification")
+
+    def test_non_registrar_cannot_review_request(self):
+        ok, message = workflow.review_enrollment_request(
+            3, 501, "Pending Grades"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("Only Admin or Registrar", message)
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 501"
+        ).fetchone()[0]
+        self.assertEqual(status, "Pending Verification")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
