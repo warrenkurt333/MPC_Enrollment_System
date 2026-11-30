@@ -105,6 +105,10 @@ class EAFReleaseStatusTests(unittest.TestCase):
 
     def test_eaf_release_rejects_request_that_has_not_reached_grade_finalization(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
+        # Simulate a legacy/inconsistent row that predates the transition trigger.
+        connection.execute(
+            "DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition"
+        )
         connection.execute("""
             UPDATE enrollment_requests
             SET status = 'Subjects Assigned'
