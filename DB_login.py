@@ -99,8 +99,15 @@ def _install_audit_schema(connection):
             """)
 
 
+class AuditedConnection(sqlite3.Connection):
+    """Install audit triggers for tables created during the current transaction."""
+    def commit(self):
+        _install_audit_schema(self)
+        super().commit()
+
+
 def connect_db(actor_user_id=None):
-    connection = sqlite3.connect(DATABASE_PATH)
+    connection = sqlite3.connect(DATABASE_PATH, factory=AuditedConnection)
     connection.execute("PRAGMA foreign_keys = ON")
     actor_context = {"user_id": actor_user_id, "grade_correction": 0}
     connection.create_function(
