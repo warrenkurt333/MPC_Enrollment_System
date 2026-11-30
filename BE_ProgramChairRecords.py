@@ -66,7 +66,7 @@ def get_enrollment_section_options(chair_user_id, enrollment_id):
 def update_enrollment_section(chair_user_id, enrollment_id, section_id, reason=""):
     from BE_StudentSubjectApproval import _ensure_subject_approval_tables
     reason = str(reason or "").strip()
-    connection = connect_db()
+    connection = connect_db(actor_user_id=chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_subject_approval_tables(cursor)
