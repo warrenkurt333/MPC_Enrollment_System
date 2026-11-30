@@ -1,0 +1,212 @@
+"""Regression tests for student account creation."""
+
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from BE_AddStudent import add_student, hash_password
+from BE_Login import verify_password
+
+
+class AddStudentTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:add_student_{id(self)}?mode=memory&cache=shared"
+        self.anchor = sqlite3.connect(self.db_uri, uri=True)
+        self.anchor.execute("PRAGMA foreign_keys = ON")
+        self._create_schema()
+
+        def connect_test_db():
+            connection = sqlite3.connect(self.db_uri, uri=True)
+            connection.execute("PRAGMA foreign_keys = ON")
+            return connection
+
+        self.connect_patch = patch(
+            "BE_AddStudent.connect_db", side_effect=connect_test_db
+        )
+        self.connect_patch.start()
+
+    def _create_schema(self, include_students=True):
+        self.anchor.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                role TEXT NOT NULL,
+                must_change_password INTEGER NOT NULL DEFAULT 0
+            );
+        """)
+        if include_students:
+            self.anchor.executescript("""
+                CREATE TABLE students (
+                    student_record_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER UNIQUE NOT NULL,
+                    student_id TEXT UNIQUE NOT NULL,
+                    program TEXT NOT NULL,
+                    year_level TEXT NOT NULL,
+                    FOREIGN KEY (user_id) REFERENCES users(user_id)
+                        ON DELETE CASCADE
+                );
+            """)
+        self.anchor.commit()
+
+    def tearDown(self):
+        self.connect_patch.stop()
+        self.anchor.close()
+
+    def _add(self, student_id="DEMO-001", full_name="Demo Student",
+             email="demo@mpc.edu.ph", program="BSCpE",
+             year_level="1st Year", password="StrongPass2026"):
+        return add_student(
+            student_id, full_name, email, program, year_level, password
+        )
+
+    def test_hash_password_creates_verifiable_salted_hash(self):
+        stored_hash = hash_password("StrongPass2026")
+        salt, digest = stored_hash.split("$", 1)
+
+        self.assertEqual(len(bytes.fromhex(salt)), 16)
+        self.assertEqual(len(bytes.fromhex(digest)), 32)
+        self.assertTrue(verify_password("StrongPass2026", stored_hash))
+        self.assertFalse(verify_password("DifferentPass2026", stored_hash))
+
+    def test_creates_student_and_normalizes_saved_fields(self):
+        success, message = self._add(
+            student_id="  DEMO-001  ",
+            full_name="  Demo Student  ",
+            email="  DEMO@MPC.EDU.PH  ",
+            program="CPE",
+            year_level="2nd Year",
+        )
+
+        self.assertTrue(success, message)
+        user = self.anchor.execute("""
+            SELECT full_name, email, role, must_change_password, password
+            FROM users
+        """).fetchone()
+        student = self.anchor.execute("""
+            SELECT student_id, program, year_level FROM students
+        """).fetchone()
+
+        self.assertEqual(user[:4], (
+            "Demo Student", "demo@mpc.edu.ph", "Student", 1
+        ))
+        self.assertTrue(verify_password("StrongPass2026", user[4]))
+        self.assertEqual(student, ("DEMO-001", "BSCpE", "2nd Year"))
+
+    def test_accepts_all_supported_program_aliases_and_year_levels(self):
+        cases = (
+            ("CPE", "1st Year", "BSCpE"),
+            ("BSCPE", "2nd Year", "BSCpE"),
+            ("ECE", "3rd Year", "BSECE"),
+            ("BSECE", "4th Year", "BSECE"),
+            ("CPE", "Irregular", "BSCpE"),
+        )
+        for index, (program, year_level, expected_program) in enumerate(cases):
+            with self.subTest(program=program, year_level=year_level):
+                success, message = self._add(
+                    student_id=f"DEMO-{index:03d}",
+                    email=f"demo{index}@mpc.edu.ph",
+                    program=program,
+                    year_level=year_level,
+                )
+                self.assertTrue(success, message)
+                saved = self.anchor.execute(
+                    "SELECT program, year_level FROM students "
+                    "WHERE student_id = ?",
+                    (f"DEMO-{index:03d}",),
+                ).fetchone()
+                self.assertEqual(saved, (expected_program, year_level))
+
+    def test_rejects_each_missing_required_field_without_database_access(self):
+        valid = {
+            "student_id": "DEMO-001",
+            "full_name": "Demo Student",
+            "email": "demo@mpc.edu.ph",
+            "program": "BSCpE",
+            "year_level": "1st Year",
+            "password": "StrongPass2026",
+        }
+        for field in valid:
+            values = dict(valid)
+            values[field] = "   " if field != "password" else ""
+            with self.subTest(field=field):
+                with patch("BE_AddStudent.connect_db") as connect:
+                    success, message = add_student(**values)
+                self.assertFalse(success)
+                self.assertEqual(message, "Please complete all fields.")
+                connect.assert_not_called()
+
+    def test_rejects_non_mpc_email_without_database_access(self):
+        with patch("BE_AddStudent.connect_db") as connect:
+            success, message = self._add(email="demo@example.com")
+        self.assertFalse(success)
+        self.assertIn("@mpc.edu.ph", message)
+        connect.assert_not_called()
+
+    def test_rejects_unsupported_program_without_database_access(self):
+        with patch("BE_AddStudent.connect_db") as connect:
+            success, message = self._add(program="BSED")
+        self.assertFalse(success)
+        self.assertEqual(message, "Only CPE and ECE programs are allowed.")
+        connect.assert_not_called()
+
+    def test_rejects_unsupported_year_level_without_database_access(self):
+        with patch("BE_AddStudent.connect_db") as connect:
+            success, message = self._add(year_level="5th Year")
+        self.assertFalse(success)
+        self.assertEqual(
+            message, "Select a valid year level or classification."
+        )
+        connect.assert_not_called()
+
+    def test_rejects_weak_password_without_database_access(self):
+        with patch("BE_AddStudent.connect_db") as connect:
+            success, message = self._add(password="weak")
+        self.assertFalse(success)
+        self.assertIn("at least 8 characters", message)
+        connect.assert_not_called()
+
+    def test_duplicate_email_returns_integrity_error_message(self):
+        self.assertTrue(self._add()[0])
+        success, message = self._add(
+            student_id="DEMO-002", full_name="Another Student"
+        )
+        self.assertFalse(success)
+        self.assertEqual(message, "Email or Student ID already exists.")
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+        )
+
+    def test_duplicate_student_id_rolls_back_new_user(self):
+        self.assertTrue(self._add()[0])
+        success, message = self._add(
+            student_id="DEMO-001",
+            full_name="Another Student",
+            email="another@mpc.edu.ph",
+        )
+        self.assertFalse(success)
+        self.assertEqual(message, "Email or Student ID already exists.")
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0],
+            1,
+        )
+
+    def test_database_error_rolls_back_partial_account_creation(self):
+        self.anchor.execute("DROP TABLE students")
+        self.anchor.commit()
+
+        success, message = self._add()
+
+        self.assertFalse(success)
+        self.assertIn("Database error:", message)
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
