@@ -11,12 +11,27 @@ from UI_Styles import create_styled_button
 from BE_Login import (
     login_user, complete_first_login,
     get_account_security_question, reset_account_password,
-    validate_password_strength
+    validate_password_strength, initialize_login_database
 )
 
 import customtkinter
 import tkinter
 from tkinter import messagebox
+
+# Prepare the schema on first run. Never silently recreate an existing
+# zero-byte database, because it may indicate that a populated DB was lost.
+try:
+    initialize_login_database()
+except Exception as error:
+    error_root = tkinter.Tk()
+    error_root.withdraw()
+    messagebox.showerror(
+        "Database Initialization Failed",
+        str(error),
+        parent=error_root
+    )
+    error_root.destroy()
+    raise SystemExit(1)
 
 customtkinter.set_appearance_mode("light")
 customtkinter.set_default_color_theme("blue")
