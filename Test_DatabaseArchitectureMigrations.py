@@ -123,9 +123,9 @@ class DatabaseArchitectureMigrationTests(unittest.TestCase):
         }
         self.assertIn("2026_11_central_security_setup", applied)
         self.assertIn("2026_12_relational_architecture", applied)
-        self.assertTrue(self.cursor.execute(
-            "SELECT 1 FROM workflow_status_catalog LIMIT 1"
-        ).fetchone() is None or True)
+        self.assertIsNotNone(self.cursor.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_status_catalog'"
+        ).fetchone())
 
 
 if __name__ == "__main__":
