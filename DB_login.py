@@ -371,7 +371,6 @@ def _install_relational_integrity_controls(connection):
             BEGIN SELECT RAISE(ABORT, 'Subject approval item must match the enrollment student, period, and assigned curriculum subject'); END
         """)
 
-    _install_relational_integrity_controls(connection)
 
 class AuditedConnection(sqlite3.Connection):
     """Install audit triggers for tables created during the current transaction."""
