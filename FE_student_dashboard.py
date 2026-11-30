@@ -1379,7 +1379,13 @@ def show_enrollment_page():
         )
         add_subject_button.pack(side="left", pady=4)
 
+    submission_in_progress = False
+
     def submit_request():
+        nonlocal submission_in_progress
+        if submission_in_progress:
+            return
+
         selected_type = context.get("required_student_type") or "1st Year"
         entries = []
         for row in manual_rows:
@@ -1403,10 +1409,16 @@ def show_enrollment_page():
         )
         if not confirmed:
             return
+
+        # Prevent repeated clicks while the database submission is in progress.
+        submission_in_progress = True
+        submit_button.configure(state="disabled")
         success, result = submit_student_enrollment_request(
             user_id, selected_type, entries
         )
         if not success:
+            submission_in_progress = False
+            submit_button.configure(state="normal")
             messagebox.showerror("Unable to Submit", str(result), parent=studentDashboard)
             return
         messagebox.showinfo(
