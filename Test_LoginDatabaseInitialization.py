@@ -17,7 +17,7 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
                 initialize_login_database()
 
             self.assertTrue(os.path.isfile(database_path))
-            with contextlib.closing(sqlite3.connect(database_path)) as connection:
+            with contextlib.closing(DB_login.connect_db()) as connection:
                 tables = {
                     row[0] for row in connection.execute(
                         "SELECT name FROM sqlite_master WHERE type = 'table'"
