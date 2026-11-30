@@ -202,6 +202,133 @@ def _install_audit_schema(connection):
             """)
 
 
+def _table_exists(cursor, table_name):
+    cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
+    return cursor.fetchone() is not None
+
+
+def _install_relational_integrity_controls(connection):
+    """Enforce relational rules; students is the authoritative student master."""
+    cursor = connection.cursor()
+    if _table_exists(cursor, "students") and _table_exists(cursor, "programs"):
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_student_program_insert
+            BEFORE INSERT ON students
+            WHEN NOT EXISTS (SELECT 1 FROM programs p
+                WHERE UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                      UPPER(REPLACE(TRIM(NEW.program),' ','')))
+            BEGIN SELECT RAISE(ABORT, 'Student program must match an existing program'); END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_student_program_update
+            BEFORE UPDATE OF program ON students
+            WHEN NOT EXISTS (SELECT 1 FROM programs p
+                WHERE UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                      UPPER(REPLACE(TRIM(NEW.program),' ','')))
+            BEGIN SELECT RAISE(ABORT, 'Student program must match an existing program'); END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_student_account_role
+            BEFORE INSERT ON students
+            WHEN NOT EXISTS (SELECT 1 FROM users u
+                WHERE u.user_id=NEW.user_id AND u.role='Student')
+            BEGIN SELECT RAISE(ABORT, 'A student master record requires a Student account'); END
+        """)
+
+    if _table_exists(cursor, "student_subjects"):
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_duplicate_student_subject_insert
+            BEFORE INSERT ON student_subjects
+            WHEN EXISTS (SELECT 1 FROM student_subjects x
+                WHERE x.student_record_id=NEW.student_record_id
+                  AND x.curriculum_subject_id=NEW.curriculum_subject_id
+                  AND x.academic_period_id=NEW.academic_period_id)
+            BEGIN SELECT RAISE(ABORT, 'This subject is already assigned to the student for this academic period'); END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS prevent_duplicate_student_subject_update
+            BEFORE UPDATE OF student_record_id,curriculum_subject_id,academic_period_id
+            ON student_subjects
+            WHEN EXISTS (SELECT 1 FROM student_subjects x
+                WHERE x.student_record_id=NEW.student_record_id
+                  AND x.curriculum_subject_id=NEW.curriculum_subject_id
+                  AND x.academic_period_id=NEW.academic_period_id
+                  AND x.student_subject_id<>OLD.student_subject_id)
+            BEGIN SELECT RAISE(ABORT, 'This subject is already assigned to the student for this academic period'); END
+        """)
+        cursor.execute("""
+            SELECT 1 FROM student_subjects
+            GROUP BY student_record_id,curriculum_subject_id,academic_period_id
+            HAVING COUNT(*)>1 LIMIT 1
+        """)
+        if cursor.fetchone() is None:
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_student_subject_period
+                ON student_subjects(student_record_id,curriculum_subject_id,academic_period_id)
+            """)
+
+    if all(_table_exists(cursor, t) for t in
+           ("student_section_assignments","program_sections","students","programs")):
+        for suffix, operation, fields in (
+            ("insert","INSERT",""),
+            ("update","UPDATE OF section_id,student_record_id,academic_period_id",""),
+        ):
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS validate_student_section_{suffix}
+                BEFORE {operation} ON student_section_assignments
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM students st
+                    JOIN programs p ON UPPER(REPLACE(TRIM(p.program_code),' ','')) =
+                                         UPPER(REPLACE(TRIM(st.program),' ',''))
+                    JOIN program_sections sec ON sec.program_id=p.program_id
+                    WHERE st.student_record_id=NEW.student_record_id
+                      AND sec.section_id=NEW.section_id
+                      AND sec.academic_period_id=NEW.academic_period_id
+                )
+                BEGIN SELECT RAISE(ABORT, 'Student, program, section, and academic period must match'); END
+            """)
+
+    if _table_exists(cursor, "enrollment_subject_approvals"):
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_references_insert
+            BEFORE INSERT ON enrollment_subject_approvals
+            WHEN NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.enrollment_id=NEW.enrollment_id)
+              OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id=NEW.sent_by)
+              OR (NEW.section_id IS NOT NULL AND NOT EXISTS
+                  (SELECT 1 FROM program_sections ps WHERE ps.section_id=NEW.section_id))
+            BEGIN SELECT RAISE(ABORT, 'Subject approval contains an unknown enrollment, sender, or section'); END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_references_update
+            BEFORE UPDATE OF enrollment_id,sent_by,section_id ON enrollment_subject_approvals
+            WHEN NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.enrollment_id=NEW.enrollment_id)
+              OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id=NEW.sent_by)
+              OR (NEW.section_id IS NOT NULL AND NOT EXISTS
+                  (SELECT 1 FROM program_sections ps WHERE ps.section_id=NEW.section_id))
+            BEGIN SELECT RAISE(ABORT, 'Subject approval contains an unknown enrollment, sender, or section'); END
+        """)
+
+    if _table_exists(cursor, "enrollment_subject_approval_items"):
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_refs_insert
+            BEFORE INSERT ON enrollment_subject_approval_items
+            WHEN NOT EXISTS (SELECT 1 FROM enrollment_subject_approvals a WHERE a.approval_id=NEW.approval_id)
+              OR NOT EXISTS (SELECT 1 FROM student_subjects ss WHERE ss.student_subject_id=NEW.student_subject_id)
+              OR NOT EXISTS (SELECT 1 FROM curriculum_subjects cs WHERE cs.curriculum_subject_id=NEW.curriculum_subject_id)
+            BEGIN SELECT RAISE(ABORT, 'Subject approval item contains an unknown approval or subject'); END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_refs_update
+            BEFORE UPDATE OF approval_id,student_subject_id,curriculum_subject_id
+            ON enrollment_subject_approval_items
+            WHEN NOT EXISTS (SELECT 1 FROM enrollment_subject_approvals a WHERE a.approval_id=NEW.approval_id)
+              OR NOT EXISTS (SELECT 1 FROM student_subjects ss WHERE ss.student_subject_id=NEW.student_subject_id)
+              OR NOT EXISTS (SELECT 1 FROM curriculum_subjects cs WHERE cs.curriculum_subject_id=NEW.curriculum_subject_id)
+            BEGIN SELECT RAISE(ABORT, 'Subject approval item contains an unknown approval or subject'); END
+        """)
+
+    _install_relational_integrity_controls(connection)
+
 class AuditedConnection(sqlite3.Connection):
     """Install audit triggers for tables created during the current transaction."""
     def commit(self):
