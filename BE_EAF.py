@@ -434,7 +434,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
 
 def release_eaf(user_id, enrollment_id):
     """Release the EAF and mark enrollment/previous grades released atomically."""
-    connection = connect_db()
+    connection = connect_db(actor_user_id=user_id)
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
