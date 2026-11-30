@@ -4,7 +4,7 @@ This module uses separate request tables so existing enrollments, assigned
 subjects, and grades remain intact during the workflow migration.
 """
 import sqlite3
-from DB_login import connect_db
+from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import (
     registrar_can_access_student,
     normalize_program_code,
@@ -367,6 +367,7 @@ def create_academic_period(admin_user_id, school_year, semester):
         return False, "Select First Semester, Second Semester, or Summer."
 
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -461,6 +462,7 @@ def get_enrollment_control_status(year_level=None):
 def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year_levels=None):
     """Allow only Admin to open/close enrollment for a selected academic period."""
     connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
         cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
@@ -734,6 +736,7 @@ def submit_student_enrollment_request(
     if any(not isinstance(item, dict) for item in entries):
         return False, "Each previous-subject entry must be a valid form entry."
     connection = connect_db()
+    set_audit_actor(connection, user_id)
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
@@ -1239,6 +1242,7 @@ def review_enrollment_request(
         return False, "Please provide a note for this decision."
 
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
@@ -1436,6 +1440,7 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         for key, value in (grade_map or {}).items()
     }
     connection = connect_db()
+    set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
@@ -1595,6 +1600,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
 def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id, notes=""):
     """Verify previous-subject details and grades before subject assignment."""
     connection = connect_db()
+    set_audit_actor(connection, program_chair_user_id)
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
