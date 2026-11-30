@@ -925,7 +925,7 @@ def get_registrar_students(
             JOIN enrollment_requests er
                 ON er.student_record_id = st.student_record_id
                AND er.academic_period_id = ?
-               AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+               AND er.status IN ('Grades Encoded', 'Grades Released')
             JOIN enrollments e
                 ON e.student_record_id = st.student_record_id
                AND e.academic_period_id = er.academic_period_id
