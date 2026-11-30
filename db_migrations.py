@@ -363,6 +363,44 @@ def _migration_202612_student_data_management(connection):
         if "final_grade_symbol" not in grade_columns:
             cursor.execute("ALTER TABLE grades ADD COLUMN final_grade_symbol TEXT")
 
+        # Keep typed projections current for all subsequent application writes.
+        numeric_condition = """
+            TRIM(COALESCE(NEW.final_grade,'')) <> ''
+            AND TRIM(NEW.final_grade) NOT GLOB '*[^0-9.]*'
+            AND TRIM(NEW.final_grade) NOT GLOB '*.*.*'
+            AND TRIM(NEW.final_grade) GLOB '[0-9]*'
+        """
+        cursor.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS normalize_grade_after_insert
+            AFTER INSERT ON grades
+            BEGIN
+                UPDATE grades
+                SET final_grade_numeric = CASE
+                        WHEN {numeric_condition} THEN CAST(TRIM(NEW.final_grade) AS REAL)
+                        ELSE NULL END,
+                    final_grade_symbol = CASE
+                        WHEN TRIM(COALESCE(NEW.final_grade,'')) = '' THEN NULL
+                        WHEN {numeric_condition} THEN NULL
+                        ELSE UPPER(TRIM(NEW.final_grade)) END
+                WHERE grade_id=NEW.grade_id;
+            END
+        """)
+        cursor.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS normalize_grade_after_update
+            AFTER UPDATE OF final_grade ON grades
+            BEGIN
+                UPDATE grades
+                SET final_grade_numeric = CASE
+                        WHEN {numeric_condition} THEN CAST(TRIM(NEW.final_grade) AS REAL)
+                        ELSE NULL END,
+                    final_grade_symbol = CASE
+                        WHEN TRIM(COALESCE(NEW.final_grade,'')) = '' THEN NULL
+                        WHEN {numeric_condition} THEN NULL
+                        ELSE UPPER(TRIM(NEW.final_grade)) END
+                WHERE grade_id=NEW.grade_id;
+            END
+        """)
+
         rows = cursor.execute(
             "SELECT grade_id, final_grade FROM grades WHERE final_grade IS NOT NULL"
         ).fetchall()
