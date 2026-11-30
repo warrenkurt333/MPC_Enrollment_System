@@ -174,8 +174,9 @@ def _ensure_request_tables(cursor):
 
     # Enforce the workflow graph in SQLite so every caller (including direct
     # SQL updates) must follow the same status transitions.
+    cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
     cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS validate_enrollment_request_status_transition
+        CREATE TRIGGER validate_enrollment_request_status_transition
         BEFORE UPDATE OF status ON enrollment_requests
         WHEN OLD.status IS NOT NEW.status
          AND NOT (
@@ -189,7 +190,9 @@ def _ensure_request_tables(cursor):
                 AND NEW.status = 'Program Chair Verified')
             OR (OLD.status = 'Program Chair Verified'
                 AND NEW.status = 'Subjects Assigned')
-            OR (OLD.status IN ('Subjects Assigned', 'Grades Encoded', 'Verified')
+            OR (OLD.status = 'Subjects Assigned'
+                AND NEW.status IN ('Grades Encoded', 'Grades Released'))
+            OR (OLD.status IN ('Grades Encoded', 'Verified')
                 AND NEW.status = 'Grades Released')
             OR (OLD.status = 'For Subject Assignment'
                 AND NEW.status = 'Subjects Assigned')
@@ -204,8 +207,9 @@ def _ensure_request_tables(cursor):
     cursor.execute("PRAGMA table_info(enrollments)")
     enrollment_columns = {row[1] for row in cursor.fetchall()}
     if "status" in enrollment_columns:
+        cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_status_transition")
         cursor.execute("""
-            CREATE TRIGGER IF NOT EXISTS validate_enrollment_status_transition
+            CREATE TRIGGER validate_enrollment_status_transition
             BEFORE UPDATE OF status ON enrollments
             WHEN OLD.status IS NOT NEW.status
              AND NOT (

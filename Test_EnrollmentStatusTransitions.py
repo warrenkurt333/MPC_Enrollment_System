@@ -1,0 +1,111 @@
+import sqlite3
+import unittest
+
+from BE_EnrollmentRequests import _ensure_request_tables
+
+
+class EnrollmentStatusTransitionTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.executescript("""
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY);
+            CREATE TABLE students (student_record_id INTEGER PRIMARY KEY);
+            CREATE TABLE academic_periods (academic_period_id INTEGER PRIMARY KEY);
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL
+            );
+            INSERT INTO users VALUES (1);
+            INSERT INTO students VALUES (1);
+            INSERT INTO academic_periods VALUES (1);
+            INSERT INTO enrollments VALUES (1, 'Pending');
+        """)
+        _ensure_request_tables(self.connection.cursor())
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (student_record_id, academic_period_id, student_type, status)
+            VALUES (1, 1, 'Regular', 'Pending Verification')
+        """)
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+
+    def transition_request(self, new_status):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = ? WHERE request_id = 1",
+            (new_status,)
+        )
+
+    def test_valid_request_workflow_transitions_are_allowed(self):
+        transitions = (
+            ("Pending Verification", "Pending Grades"),
+            ("Pending Grades", "Previous Grades Encoded"),
+            ("Previous Grades Encoded", "Program Chair Verified"),
+            ("Program Chair Verified", "Subjects Assigned"),
+            ("Subjects Assigned", "Grades Encoded"),
+            ("Grades Encoded", "Grades Released"),
+        )
+        for old_status, new_status in transitions:
+            self.connection.execute(
+                "UPDATE enrollment_requests SET status = ? WHERE request_id = 1",
+                (old_status,)
+            )
+            self.transition_request(new_status)
+            self.assertEqual(
+                self.connection.execute(
+                    "SELECT status FROM enrollment_requests WHERE request_id = 1"
+                ).fetchone()[0],
+                new_status
+            )
+
+    def test_correction_and_rejection_can_be_resubmitted(self):
+        for terminal_review_status in ("For Correction", "Rejected"):
+            self.connection.execute(
+                "UPDATE enrollment_requests SET status = ? WHERE request_id = 1",
+                (terminal_review_status,)
+            )
+            self.transition_request("Pending Verification")
+
+    def test_invalid_request_transition_is_rejected(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Invalid enrollment request status transition"
+        ):
+            self.transition_request("Grades Released")
+
+    def test_same_request_status_is_allowed(self):
+        self.transition_request("Pending Verification")
+
+    def test_valid_enrollment_transitions_are_allowed(self):
+        self.connection.execute(
+            "UPDATE enrollments SET status = 'For Assessment' WHERE enrollment_id = 1"
+        )
+        self.connection.execute(
+            "UPDATE enrollments SET status = 'Enrolled' WHERE enrollment_id = 1"
+        )
+
+    def test_invalid_enrollment_transition_is_rejected(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Invalid enrollment status transition"
+        ):
+            self.connection.execute(
+                "UPDATE enrollments SET status = 'Enrolled' WHERE enrollment_id = 1"
+            )
+
+    def test_existing_triggers_are_recreated_with_current_rules(self):
+        self.connection.execute("DROP TRIGGER validate_enrollment_request_status_transition")
+        self.connection.executescript("""
+            CREATE TRIGGER validate_enrollment_request_status_transition
+            BEFORE UPDATE OF status ON enrollment_requests
+            BEGIN
+                SELECT RAISE(ABORT, 'stale trigger');
+            END;
+        """)
+        _ensure_request_tables(self.connection.cursor())
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Pending Grades' WHERE request_id = 1"
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
