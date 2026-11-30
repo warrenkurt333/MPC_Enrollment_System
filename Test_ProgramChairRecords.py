@@ -63,7 +63,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
                 (402, 1, 3, 'Second Year', '2-1');
         """)
 
-        def open_test_connection():
+        def open_test_connection(*args, **kwargs):
             return sqlite3.connect(self.db_uri, uri=True)
 
         patcher = patch(
