@@ -363,8 +363,10 @@ def update_staff_account(
         return False, "Invalid staff role."
     if not full_name or not email:
         return False, "Full name and email are required."
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        return False, "Please enter a valid school email address."
+    normalized_email = normalize_mpc_email(email)
+    if normalized_email is None:
+        return False, "Please use an @mpc.edu.ph school email address."
+    email = normalized_email
     if staff_role == "Program Chair" and not program_code:
         return False, "Select an assigned program."
     if staff_role == "Registrar" and (
