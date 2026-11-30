@@ -32,10 +32,25 @@ def _migration_202611_security_setup(connection):
     if "security_answer_hash" not in columns:
         cursor.execute("ALTER TABLE users ADD COLUMN security_answer_hash TEXT")
 
-    cursor.execute("""
-        UPDATE users SET must_change_password=1
-        WHERE role IN ('Student','Registrar','Program Chair','Admin')
-    """)
+    legacy_migrations = (
+        ("2026_11_student_first_login_security_setup", ("Student",)),
+        ("2026_11_staff_first_login_security_setup",
+         ("Registrar", "Program Chair", "Admin")),
+    )
+    for legacy_id, roles in legacy_migrations:
+        if cursor.execute(
+            "SELECT 1 FROM schema_migrations WHERE migration_id=?", (legacy_id,)
+        ).fetchone():
+            continue
+        placeholders = ",".join("?" for _ in roles)
+        cursor.execute(
+            f"UPDATE users SET must_change_password=1 WHERE role IN ({placeholders})",
+            roles
+        )
+        cursor.execute(
+            "INSERT OR IGNORE INTO schema_migrations(migration_id) VALUES (?)",
+            (legacy_id,)
+        )
 
 
 def _migration_202612_relational_architecture(connection):
