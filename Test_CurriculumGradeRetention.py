@@ -79,7 +79,7 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
             );
         """)
 
-        def open_test_connection():
+        def open_test_connection(*args, **kwargs):
             return sqlite3.connect(self.db_uri, uri=True)
 
         patcher = patch(
@@ -209,7 +209,7 @@ class SubjectDropBackendTests(unittest.TestCase):
             INSERT INTO student_subjects VALUES (100, 10, 101, 3, 'For Assessment');
         """)
 
-        def open_test_connection():
+        def open_test_connection(*args, **kwargs):
             return sqlite3.connect(self.db_uri, uri=True)
 
         patcher = patch("BE_Grades.connect_db", side_effect=open_test_connection)
@@ -297,7 +297,7 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
             INSERT INTO enrollments VALUES (400, 10, 3);
         """)
 
-        def open_test_connection():
+        def open_test_connection(*args, **kwargs):
             return sqlite3.connect(self.db_uri, uri=True)
 
         patcher = patch("BE_Grades.connect_db", side_effect=open_test_connection)
@@ -533,7 +533,7 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
                 (300, 10, 3, 'program chair verified');
         """)
 
-        def open_test_connection():
+        def open_test_connection(*args, **kwargs):
             return sqlite3.connect(self.db_uri, uri=True)
 
         patches = [
