@@ -76,6 +76,23 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
     def tearDown(self):
         self.connection.close()
 
+    def test_program_chair_cannot_access_another_program_enrollment(self):
+        self.connection.executescript("""
+            INSERT INTO programs VALUES (2, 'BSECE');
+            INSERT INTO users VALUES (9, 'Student');
+            INSERT INTO students VALUES (102, 9, 'BSECE', '1st Year');
+            INSERT INTO enrollments VALUES (302, 102, 3);
+            INSERT INTO program_sections VALUES
+                (403, 2, 3, '1st Year', 'ECE-1');
+        """)
+        ok, message = get_enrollment_section_options(7, 302)
+        self.assertFalse(ok)
+        self.assertIn("not in your assigned program", message)
+
+        ok, message = update_enrollment_section(7, 302, 403)
+        self.assertFalse(ok)
+        self.assertIn("not in your assigned program", message)
+
     def test_section_options_only_include_student_year_level(self):
         ok, data = get_enrollment_section_options(7, 301)
         self.assertTrue(ok, data)
