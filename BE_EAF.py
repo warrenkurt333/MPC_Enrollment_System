@@ -475,6 +475,26 @@ def release_eaf(user_id, enrollment_id):
         if cursor.fetchone()[0] == 0:
             return False, "No student-approved subjects were found. EAF cannot be released."
 
+        # A linked enrollment request may only be finalized from a state
+        # that the enrollment workflow explicitly permits to become Grades Released.
+        # Reject inconsistent intermediate states before changing either record.
+        cursor.execute("""
+            SELECT request_id, status
+            FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student_record_id, period_id))
+        linked_requests = cursor.fetchall()
+        invalid_requests = [
+            status for _request_id, status in linked_requests
+            if status not in ("Grades Encoded", "Verified")
+        ]
+        if invalid_requests:
+            return False, (
+                "Enrollment cannot be finalized because its linked enrollment "
+                "request is not ready for grade release. Complete the required "
+                "workflow steps first."
+            )
+
         cursor.execute("""
             UPDATE enrollment_assessments
             SET status = 'Released', released_by = ?,
@@ -495,8 +515,7 @@ def release_eaf(user_id, enrollment_id):
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status IN ('Verified', 'Subjects Assigned', 'Grades Encoded',
-                             'Program Chair Verified', 'Previous Grades Encoded')
+              AND status IN ('Grades Encoded', 'Verified')
         """, (student_record_id, period_id))
         cursor.execute("""
             UPDATE enrollment_request_subjects
