@@ -15,7 +15,13 @@ def _ensure_subject_approval_tables(cursor):
             sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             submitted_at TEXT,
             section_id INTEGER,
-            section_name TEXT NOT NULL DEFAULT 'Not Assigned'
+            section_name TEXT NOT NULL DEFAULT 'Not Assigned',
+            FOREIGN KEY (enrollment_id)
+                REFERENCES enrollments(enrollment_id) ON DELETE CASCADE,
+            FOREIGN KEY (sent_by)
+                REFERENCES users(user_id),
+            FOREIGN KEY (section_id)
+                REFERENCES program_sections(section_id)
         )
     """)
     cursor.execute("""
@@ -32,7 +38,11 @@ def _ensure_subject_approval_tables(cursor):
             UNIQUE (approval_id, student_subject_id),
             FOREIGN KEY (approval_id)
                 REFERENCES enrollment_subject_approvals(approval_id)
-                ON DELETE CASCADE
+                ON DELETE CASCADE,
+            FOREIGN KEY (student_subject_id)
+                REFERENCES student_subjects(student_subject_id),
+            FOREIGN KEY (curriculum_subject_id)
+                REFERENCES curriculum_subjects(curriculum_subject_id)
         )
     """)
     cursor.execute("""
