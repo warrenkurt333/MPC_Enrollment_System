@@ -537,7 +537,7 @@ def _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
           ON e.student_record_id = ss.student_record_id
          AND e.academic_period_id = ss.academic_period_id
         WHERE ss.student_subject_id = ?
-          AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+          AND er.status IN ('Grades Encoded', 'Grades Released')
     """, (student_subject_id,))
     return cursor.fetchone() is not None
 
@@ -632,7 +632,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
               ON e.student_record_id = er.student_record_id
              AND e.academic_period_id = er.academic_period_id
             WHERE er.student_record_id = ? AND er.academic_period_id = ?
-              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+              AND er.status IN ('Grades Encoded', 'Grades Released')
         """, (student_record_id, academic_period_id))
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
@@ -713,7 +713,7 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
               ON e.student_record_id = er.student_record_id
              AND e.academic_period_id = er.academic_period_id
             WHERE er.student_record_id = ? AND er.academic_period_id = ?
-              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+              AND er.status IN ('Grades Encoded', 'Grades Released')
         """, (student_record_id, academic_period_id))
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
