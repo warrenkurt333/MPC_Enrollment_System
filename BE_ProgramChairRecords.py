@@ -274,6 +274,7 @@ def update_enrollment_record(
 
     reason = str(reason or "").strip()
     connection = connect_db()
+    set_audit_actor(connection, chair_user_id)
     cursor = connection.cursor()
     try:
         program_id = _chair_program(cursor, chair_user_id)
