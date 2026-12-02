@@ -135,8 +135,6 @@ def save_student_profile_details(user_id, details):
             birth_date = datetime.strptime(values["birthdate"], "%d-%m-%Y").date()
             if birth_date > datetime.today().date():
                 errors.append("Birthdate cannot be in the future.")
-            elif birth_date.year < 1900:
-                errors.append("Birthdate must be later than 1899.")
         except ValueError:
             errors.append("Birthdate must be a valid date in DD-MM-YYYY format.")
 
