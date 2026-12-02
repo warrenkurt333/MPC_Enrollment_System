@@ -138,14 +138,14 @@ class StudentEditValidationTests(unittest.TestCase):
     def test_rejects_invalid_year_level(self):
         for invalid_year in ("5th Year", "Transferee"):
             success, message = update_student(
-                1, "Student One", "one@mpc.edu.ph", "BSCpE", invalid_year
+                4, 1, "Student One", "one@mpc.edu.ph", "BSCpE", invalid_year
             )
             self.assertFalse(success)
             self.assertIn("valid year level", message)
 
     def test_rejects_blank_name_and_invalid_email(self):
         success, _ = update_student(
-            1, "   ", "one@mpc.edu.ph", "BSCpE", "1st Year"
+            4, 1, "   ", "one@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         success, message = update_student(
@@ -169,7 +169,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_cannot_update_non_student_account(self):
         success, message = update_student(
-            3, "Changed Staff", "staff@mpc.edu.ph", "BSCpE", "1st Year"
+            4, 3, "Changed Staff", "staff@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         self.assertEqual(message, "Student account not found.")
