@@ -40,6 +40,8 @@ def get_program_chair_student_documents(chair_user_id, student_record_id, academ
         student = cursor.fetchone()
         if not student:
             return False, "Student record not found."
+        if student[5] is None:
+            return False, "Access denied. The student has no enrollment in the selected academic period."
         if normalize_program_code(student[1]) != normalize_program_code(chair[0]):
             return False, "Access denied. Student is outside your assigned program."
 
