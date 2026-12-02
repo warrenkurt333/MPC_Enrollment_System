@@ -324,7 +324,7 @@ def build_subject_status_page(parent, registrar_user_id):
             status_label.configure(text="Select a student to view assigned subjects.")
             drop_button.configure(state="disabled")
             return
-        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()), registrar_user_id)
         labels = []
         row_by_label = {}
         for row in rows:
