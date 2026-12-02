@@ -356,7 +356,7 @@ def build_subject_status_page(parent, registrar_user_id):
             drop_button.configure(state="disabled")
             return
         student_record_id = state["students"].get(student_menu.get())
-        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()))
+        rows = get_student_subjects(student_record_id, period_labels.get(period_menu.get()), registrar_user_id)
         selected = next((row for row in rows if row[0] == subject_id), None)
         if not selected:
             drop_button.configure(state="disabled")
