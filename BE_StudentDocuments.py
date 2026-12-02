@@ -13,9 +13,10 @@ ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
 
 def _is_admin(cursor, user_id):
     row = cursor.execute(
-        "SELECT role FROM users WHERE user_id=?", (user_id,)
+        "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id=?",
+        (user_id,)
     ).fetchone()
-    return bool(row and row[0] == "Admin")
+    return bool(row and row[0] == "Admin" and row[1] == "Active")
 
 
 def _student_for_user(cursor, user_id):
@@ -30,9 +31,10 @@ def _student_for_user(cursor, user_id):
 
 def _registrar_can_access(cursor, registrar_user_id, student_record_id):
     actor = cursor.execute(
-        "SELECT role FROM users WHERE user_id=?", (registrar_user_id,)
+        "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id=?",
+        (registrar_user_id,)
     ).fetchone()
-    if not actor:
+    if not actor or actor[1] != "Active":
         return False
     if actor[0] == "Admin":
         return True
@@ -245,9 +247,10 @@ def get_documents_for_registrar(registrar_user_id, academic_period_id=None):
     cursor = connection.cursor()
     try:
         role = cursor.execute(
-            "SELECT role FROM users WHERE user_id=?", (registrar_user_id,)
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id=?",
+            (registrar_user_id,)
         ).fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Registrar authorization required."
         query = """
             SELECT d.document_id, d.student_record_id, u.full_name,
@@ -258,7 +261,13 @@ def get_documents_for_registrar(registrar_user_id, academic_period_id=None):
             JOIN students st ON st.student_record_id=d.student_record_id
             JOIN users u ON u.user_id=st.user_id
             JOIN document_requirements r ON r.requirement_id=d.requirement_id
-            WHERE 1=1
+            WHERE d.version_number = (
+                SELECT MAX(latest.version_number)
+                FROM student_documents latest
+                WHERE latest.requirement_id=d.requirement_id
+                  AND latest.student_record_id=d.student_record_id
+                  AND latest.academic_period_id=d.academic_period_id
+            )
         """
         params = []
         if academic_period_id is not None:
