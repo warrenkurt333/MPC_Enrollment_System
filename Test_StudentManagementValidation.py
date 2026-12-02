@@ -72,7 +72,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "UPDATE students SET year_level = 'Transferee' WHERE user_id = 2"
         )
         self.connection.commit()
-        rows = get_all_students()
+        rows = get_all_students(4)
         self.assertEqual(rows[0][0], 2)
         self.assertEqual(rows[0][5], "Irregular")
 
@@ -120,7 +120,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "Irregular"
         ):
             success, message = update_student(
-                1, "Student One", "one@mpc.edu.ph", "ECE", year_level
+                4, 1, "Student One", "one@mpc.edu.ph", "ECE", year_level
             )
             self.assertTrue(success, message)
         row = self.connection.execute(
@@ -130,7 +130,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_rejects_invalid_program(self):
         success, message = update_student(
-            1, "Student One", "one@mpc.edu.ph", "BSED", "1st Year"
+            4, 1, "Student One", "one@mpc.edu.ph", "BSED", "1st Year"
         )
         self.assertFalse(success)
         self.assertIn("Only BSCpE and BSECE", message)
@@ -200,7 +200,7 @@ class StudentEditValidationTests(unittest.TestCase):
         )
 
     def test_allows_deletion_when_student_has_no_academic_history(self):
-        success, message = delete_student(1)
+        success, message = delete_student(4, 1)
         self.assertTrue(success, message)
         self.assertIsNone(
             self.connection.execute(
