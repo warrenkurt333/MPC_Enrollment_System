@@ -11,6 +11,7 @@ from DB_login import connect_db, set_audit_actor
 from BE_RegistrarAssignments import registrar_can_access_student
 from BE_EnrollmentRequests import _ensure_request_tables
 from BE_StudentSubjectApproval import _ensure_subject_approval_tables
+from BE_ProgramChairSections import _ensure_section_tables
 
 
 FEE_CATEGORIES = (
@@ -22,6 +23,8 @@ FEE_CATEGORIES = (
 
 
 def _ensure_eaf_tables(cursor):
+    # Approval tables reference program_sections, so create that dependency first.
+    _ensure_section_tables(cursor)
     _ensure_subject_approval_tables(cursor)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS enrollment_assessments (
