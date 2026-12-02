@@ -57,6 +57,17 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
                 final_grade TEXT,
                 is_released INTEGER NOT NULL
             );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_assessments (
+                assessment_id INTEGER PRIMARY KEY,
+                enrollment_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
@@ -207,6 +218,8 @@ class SubjectDropBackendTests(unittest.TestCase):
             INSERT INTO users VALUES (8, 'Registrar');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
             INSERT INTO student_subjects VALUES (100, 10, 101, 3, 'For Assessment');
+            INSERT INTO enrollments VALUES (200, 10, 3, 'For Assessment');
+            INSERT INTO enrollment_assessments VALUES (300, 200, 'Draft');
         """)
 
         def open_test_connection(*args, **kwargs):
@@ -232,6 +245,40 @@ class SubjectDropBackendTests(unittest.TestCase):
             "SELECT status FROM student_subjects WHERE student_subject_id = 100"
         ).fetchone()
         self.assertEqual(row[0], "DROP")
+
+    def test_released_eaf_prevents_subject_from_being_marked_as_drop(self):
+        self.connection.execute(
+            "UPDATE enrollment_assessments SET status = 'Released' WHERE assessment_id = 300"
+        )
+        self.connection.commit()
+
+        ok, message = set_student_subject_drop(100, 8)
+
+        self.assertFalse(ok)
+        self.assertIn("EAF has been released", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM student_subjects WHERE student_subject_id = 100"
+            ).fetchone()[0],
+            "For Assessment",
+        )
+
+    def test_enrolled_status_prevents_subject_from_being_marked_as_drop(self):
+        self.connection.execute(
+            "UPDATE enrollments SET status = 'Enrolled' WHERE enrollment_id = 200"
+        )
+        self.connection.commit()
+
+        ok, message = set_student_subject_drop(100, 8)
+
+        self.assertFalse(ok)
+        self.assertIn("enrollment is finalized", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM student_subjects WHERE student_subject_id = 100"
+            ).fetchone()[0],
+            "For Assessment",
+        )
 
     def test_released_grade_cannot_be_marked_as_drop(self):
         self.connection.execute(

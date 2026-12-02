@@ -110,6 +110,25 @@ def set_student_subject_drop(student_subject_id, registrar_user_id):
             return False, "Student subject record not found."
 
         student_record_id, academic_period_id, current_status = subject
+        cursor.execute("""
+            SELECT e.status, ea.status
+            FROM enrollments e
+            LEFT JOIN enrollment_assessments ea
+              ON ea.enrollment_id = e.enrollment_id
+            WHERE e.student_record_id = ? AND e.academic_period_id = ?
+            ORDER BY e.enrollment_id DESC
+            LIMIT 1
+        """, (student_record_id, academic_period_id))
+        enrollment = cursor.fetchone()
+        if enrollment and (
+            str(enrollment[0] or "").strip().casefold() == "enrolled"
+            or str(enrollment[1] or "").strip().casefold() == "released"
+        ):
+            return False, (
+                "Subjects cannot be marked as DROP after the enrollment is "
+                "finalized or the EAF has been released."
+            )
+
         permitted, reason = registrar_can_access_student(
             cursor, registrar_user_id, student_record_id,
             academic_period_id=academic_period_id
