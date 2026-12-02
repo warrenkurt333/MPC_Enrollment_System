@@ -1237,6 +1237,7 @@ def open_printable_curriculum_window():
 # Enrollment Request Pages
 from BE_EnrollmentRequests import (
     get_student_enrollment_context,
+    get_student_enrollment_request_for_correction,
     submit_student_enrollment_request,
     get_student_enrollment_request_status,
     get_student_enrollment_history_grades,
@@ -1289,13 +1290,25 @@ def show_enrollment_page():
     current_period = context["current_period"]
     previous_period = context["previous_period"]
     existing = context["existing_request"]
+    correction_data = None
+    if existing and existing[2] == "For Correction":
+        correction_ok, correction_data = get_student_enrollment_request_for_correction(
+            user_id
+        )
+        if not correction_ok:
+            customtkinter.CTkLabel(
+                EnrollmentFrame, text=str(correction_data),
+                font=("Arial", 13), text_color="#B00020",
+                wraplength=760, justify="left"
+            ).pack(anchor="w", pady=10)
+            return
 
     # Once a request exists, the single Enrollment page becomes its status tracker.
-    if existing and existing[2] not in ("For Correction", "Rejected"):
+    if existing and existing[2] not in ("For Correction",):
         show_enrollment_status_page()
         return
     if not context.get("enrollment_open", False) and (
-        not existing or existing[2] not in ("For Correction", "Rejected")
+        not existing or existing[2] not in ("For Correction",)
     ):
         customtkinter.CTkLabel(
             EnrollmentFrame, text="ENROLLMENT IS CURRENTLY CLOSED",
@@ -1315,7 +1328,7 @@ def show_enrollment_page():
     ).pack(anchor="w", pady=(0, 12))
 
     # Make Registrar feedback visible beside the correction/resubmission form.
-    if existing and existing[2] in ("For Correction", "Rejected"):
+    if existing and existing[2] in ("For Correction",):
         feedback_card = customtkinter.CTkFrame(
             EnrollmentFrame, fg_color="#FFF8E1",
             corner_radius=10, border_width=1, border_color="#E7BD35"
@@ -1334,7 +1347,7 @@ def show_enrollment_page():
             justify="left", anchor="w", wraplength=760
         ).pack(anchor="w", padx=14, pady=(0, 10))
 
-    if existing and existing[2] not in ("For Correction", "Rejected"):
+    if existing and existing[2] not in ("For Correction",):
         customtkinter.CTkLabel(
             EnrollmentFrame,
             text=f"You already submitted a request. Current status: {existing[2]}",
@@ -1391,7 +1404,7 @@ def show_enrollment_page():
         if row_data in manual_rows:
             manual_rows.remove(row_data)
 
-    def add_manual_subject_row():
+    def add_manual_subject_row(initial=None):
         line = customtkinter.CTkFrame(rows_frame, fg_color="#F8F6FA", corner_radius=8)
         line.pack(fill="x", padx=10, pady=(8, 2))
         code_entry = customtkinter.CTkEntry(
@@ -1424,6 +1437,17 @@ def show_enrollment_page():
         )
         semester_menu.set("First Semester")
         semester_menu.pack(side="left")
+        if initial:
+            code_entry.insert(0, initial[1] or "")
+            instructor_entry.insert(0, initial[3] or "")
+            school_year = str(initial[4] or "")
+            if "-" in school_year:
+                start_value, end_value = school_year.split("-", 1)
+                start_year_entry.insert(0, start_value.strip())
+                end_year_entry.insert(0, end_value.strip())
+            if initial[5] in ("First Semester", "Second Semester", "Summer"):
+                semester_menu.set(initial[5])
+
         row_data = {
             "line_widget": line,
             "details_widget": details,
@@ -1442,6 +1466,16 @@ def show_enrollment_page():
             command=lambda target=row_data: delete_additional_subject_row(target)
         ).pack(side="right", padx=8)
 
+    saved_subject_rows = (
+        correction_data.get("subjects", []) if correction_data else []
+    )
+    saved_instructors = {
+        row[0]: row[3] for row in saved_subject_rows if row[0] is not None
+    }
+    saved_additional_rows = [
+        row for row in saved_subject_rows if row[0] is None
+    ]
+
     if not manual_mode:
         for subject in context.get("previous_subjects", []):
             line = customtkinter.CTkFrame(
@@ -1457,13 +1491,22 @@ def show_enrollment_page():
                 line, placeholder_text="Previous instructor name",
                 width=245, height=36
             )
+            saved_instructor = saved_instructors.get(subject[0], "")
+            if saved_instructor:
+                instructor.insert(0, saved_instructor)
             instructor.pack(side="right", padx=10, pady=6)
             manual_rows.append({
                 "previous_student_subject_id": subject[0],
                 "instructor_widget": instructor
             })
+        for saved_row in saved_additional_rows:
+            add_manual_subject_row(saved_row)
     else:
-        add_manual_subject_row()
+        if saved_subject_rows:
+            for saved_row in saved_subject_rows:
+                add_manual_subject_row(saved_row)
+        else:
+            add_manual_subject_row()
 
     # Keep the action buttons outside the scrollable subject list so they
     # remain visible even when the student has many previous subjects.
@@ -1472,7 +1515,7 @@ def show_enrollment_page():
     )
     action_frame.pack(fill="x", pady=(0, 10))
 
-    if manual_mode:
+    if manual_mode or (existing and existing[2] == "For Correction"):
         add_subject_button = create_styled_button(
             action_frame, text="ADD SUBJECT", height=38,
             fg_color="#3B2854", hover_color="#49365F",
@@ -1532,7 +1575,7 @@ def show_enrollment_page():
     submit_button = create_styled_button(
         action_frame,
         text=("RESUBMIT CORRECTED REQUEST" if existing and existing[2] in
-              ("For Correction", "Rejected") else "SUBMIT ENROLLMENT REQUEST"),
+              ("For Correction",) else "SUBMIT ENROLLMENT REQUEST"),
         height=42, fg_color="#E7BD35", hover_color="#D4A91E",
         text_color="#111111", command=submit_request
     )
