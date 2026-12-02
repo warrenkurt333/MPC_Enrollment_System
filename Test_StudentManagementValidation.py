@@ -72,7 +72,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "UPDATE students SET year_level = 'Transferee' WHERE user_id = 2"
         )
         self.connection.commit()
-        rows = get_all_students(4)
+        rows = get_all_students(99)
         self.assertEqual(rows[0][0], 2)
         self.assertEqual(rows[0][5], "Irregular")
 
@@ -94,7 +94,7 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 4)
 
-        email_rows = search_students(4, "demo4@mpc.edu.ph")
+        email_rows = search_students(99, "demo4@mpc.edu.ph")
         self.assertEqual(len(email_rows), 1)
         self.assertEqual(email_rows[0][0], 4)
 
@@ -130,7 +130,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_rejects_invalid_program(self):
         success, message = update_student(
-            4, 1, "Student One", "one@mpc.edu.ph", "BSED", "1st Year"
+            99, 1, "Student One", "one@mpc.edu.ph", "BSED", "1st Year"
         )
         self.assertFalse(success)
         self.assertIn("Only BSCpE and BSECE", message)
@@ -138,7 +138,7 @@ class StudentEditValidationTests(unittest.TestCase):
     def test_rejects_invalid_year_level(self):
         for invalid_year in ("5th Year", "Transferee"):
             success, message = update_student(
-                4, 1, "Student One", "one@mpc.edu.ph", "BSCpE", invalid_year
+                99, 1, "Student One", "one@mpc.edu.ph", "BSCpE", invalid_year
             )
             self.assertFalse(success)
             self.assertIn("valid year level", message)
@@ -149,7 +149,7 @@ class StudentEditValidationTests(unittest.TestCase):
         )
         self.assertFalse(success)
         success, message = update_student(
-            1, "Student One", "not-an-email", "BSCpE", "1st Year"
+            99, 1, "Student One", "not-an-email", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         self.assertIn("@mpc.edu.ph", message)
@@ -200,7 +200,7 @@ class StudentEditValidationTests(unittest.TestCase):
         )
 
     def test_allows_deletion_when_student_has_no_academic_history(self):
-        success, message = delete_student(4, 1)
+        success, message = delete_student(99, 1)
         self.assertTrue(success, message)
         self.assertIsNone(
             self.connection.execute(
