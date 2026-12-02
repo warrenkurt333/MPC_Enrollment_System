@@ -2252,19 +2252,6 @@ ProgramChairAccountsButton = create_styled_button(
 )
 ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
 
-CurriculumManagementButton = create_styled_button(
-    master=Sidebar,
-    text="Curriculum Management",
-    font=("Arial", 13),
-    height=40,
-    corner_radius=8,
-    fg_color="transparent",
-    hover_color="#503B65",
-    text_color="white",
-    command=show_curriculum_management_page
-)
-CurriculumManagementButton.pack(padx=15, pady=8, fill="x")
-
 PreviousGradesQueueButton = create_styled_button(
     master=Sidebar,
     text="Previous Grades Queue",
@@ -2367,7 +2354,6 @@ if not IS_ADMIN:
         PasswordResetButton,
         RegistrarAccountsButton,
         ProgramChairAccountsButton,
-        CurriculumManagementButton
     ):
         admin_only_button.pack_forget()
 
