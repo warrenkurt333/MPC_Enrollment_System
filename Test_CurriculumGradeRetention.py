@@ -351,6 +351,9 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
             INSERT INTO grades (student_subject_id, final_grade, is_released)
             VALUES (100, '2.00', 0), (101, '2.50', 0)
         """)
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Grades Encoded' WHERE request_id = 300"
+        )
         self.connection.commit()
         ok, message = release_all_student_period_grades(10, 3, 7)
         self.assertTrue(ok, message)
@@ -363,6 +366,9 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
     def test_batch_release_rejects_all_drop_subjects(self):
         self.connection.execute(
             "UPDATE student_subjects SET status = 'DROP' WHERE student_subject_id = 101"
+        )
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Grades Encoded' WHERE request_id = 300"
         )
         self.connection.commit()
         ok, message = release_all_student_period_grades(10, 3, 7)
