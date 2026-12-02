@@ -53,6 +53,13 @@ from BE_UserManagement import (
     reset_user_password
 )
 from BE_RegistrarAssignments import REGISTRAR_SLOTS
+from BE_AccountLifecycle import (
+    get_student_lifecycle,
+    set_account_status,
+    set_student_academic_status,
+    ACCOUNT_STATUSES,
+    ACADEMIC_STATUSES,
+)
 from FE_admin_curriculum import build_admin_curriculum_page
 from FE_admin_reports import build_admin_reports_page
 
@@ -456,6 +463,125 @@ def show_dashboard_page():
                     expand=True
                 )
         
+
+
+def show_student_lifecycle_page():
+    """Admin page for login access and academic lifecycle status."""
+    if not IS_ADMIN:
+        messagebox.showerror("Access Denied", "Only Admin can manage student lifecycle.")
+        return
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    customtkinter.CTkLabel(
+        MainContent, text="STUDENT ACCOUNT & ACADEMIC LIFECYCLE",
+        font=("Arial", 25, "bold"), text_color="#402D5A"
+    ).pack(anchor="w", padx=30, pady=(25, 5))
+    customtkinter.CTkLabel(
+        MainContent,
+        text="Manage login access separately from academic standing. Graduated and transferred records remain in the database.",
+        font=("Arial", 13), text_color="#777777", wraplength=950
+    ).pack(anchor="w", padx=30, pady=(0, 14))
+
+    search_row = customtkinter.CTkFrame(MainContent, fg_color="transparent")
+    search_row.pack(fill="x", padx=30, pady=(0, 10))
+    search_entry = customtkinter.CTkEntry(
+        search_row, width=360, height=36,
+        placeholder_text="Search student ID, name, or email"
+    )
+    search_entry.pack(side="left", padx=(0, 8))
+    results = customtkinter.CTkScrollableFrame(
+        MainContent, fg_color="#FFFFFF"
+    )
+    results.pack(fill="both", expand=True, padx=25, pady=(0, 20))
+
+    def refresh():
+        for child in results.winfo_children():
+            child.destroy()
+        ok, rows = get_student_lifecycle(
+            MANAGEMENT_USER_ID, search_entry.get()
+        )
+        if not ok:
+            customtkinter.CTkLabel(
+                results, text=str(rows), text_color="#B00020"
+            ).pack(anchor="w", padx=12, pady=12)
+            return
+        if not rows:
+            customtkinter.CTkLabel(
+                results, text="No student records found.",
+                text_color="#777777"
+            ).pack(anchor="w", padx=12, pady=16)
+            return
+        for row in rows:
+            (target_user_id, target_student_id, name, email,
+             account_status, academic_status, program_code, year) = row
+            card = customtkinter.CTkFrame(
+                results, fg_color="#F8F6FA", corner_radius=10
+            )
+            card.pack(fill="x", padx=8, pady=6)
+            customtkinter.CTkLabel(
+                card,
+                text=f"{name} • {target_student_id} • {program_code} / {year}\n{email}",
+                font=("Arial", 13, "bold"), text_color="#402D5A",
+                justify="left", anchor="w"
+            ).pack(anchor="w", padx=14, pady=(12, 8))
+            controls = customtkinter.CTkFrame(card, fg_color="transparent")
+            controls.pack(fill="x", padx=10, pady=(0, 12))
+            account_menu = customtkinter.CTkOptionMenu(
+                controls, values=list(ACCOUNT_STATUSES),
+                width=150, height=34
+            )
+            account_menu.set(account_status)
+            account_menu.pack(side="left", padx=4)
+            academic_menu = customtkinter.CTkOptionMenu(
+                controls, values=list(ACADEMIC_STATUSES),
+                width=190, height=34
+            )
+            academic_menu.set(academic_status)
+            academic_menu.pack(side="left", padx=4)
+
+            def save_account(uid=target_user_id, menu=account_menu):
+                saved, message = set_account_status(
+                    MANAGEMENT_USER_ID, uid, menu.get()
+                )
+                if not saved:
+                    messagebox.showerror("Account Status", str(message), parent=mainDashboard)
+                    return
+                messagebox.showinfo("Account Status", str(message), parent=mainDashboard)
+                refresh()
+
+            def save_academic(uid=target_user_id, menu=academic_menu):
+                saved, message = set_student_academic_status(
+                    MANAGEMENT_USER_ID, uid, menu.get()
+                )
+                if not saved:
+                    messagebox.showerror("Academic Status", str(message), parent=mainDashboard)
+                    return
+                messagebox.showinfo("Academic Status", str(message), parent=mainDashboard)
+                refresh()
+
+            create_styled_button(
+                controls, text="SAVE ACCOUNT", width=130, height=34,
+                fg_color="#402D5A", hover_color="#59436F",
+                command=save_account
+            ).pack(side="left", padx=4)
+            create_styled_button(
+                controls, text="SAVE ACADEMIC", width=140, height=34,
+                fg_color="#E5BD20", hover_color="#CDA719",
+                text_color="#252525", command=save_academic
+            ).pack(side="left", padx=4)
+
+    create_styled_button(
+        search_row, text="SEARCH", width=100, height=36,
+        fg_color="#402D5A", hover_color="#59436F",
+        command=refresh
+    ).pack(side="left", padx=4)
+    create_styled_button(
+        search_row, text="REFRESH", width=100, height=36,
+        fg_color="#777777", hover_color="#626262",
+        command=refresh
+    ).pack(side="left", padx=4)
+    refresh()
 
 
 def show_students_page():
@@ -2113,6 +2239,20 @@ StudentsButton.pack(
     pady=8,
     fill="x"
 )
+
+if IS_ADMIN:
+    StudentLifecycleButton = create_styled_button(
+        master=Sidebar,
+        text="Student Lifecycle",
+        font=("Arial", 13),
+        height=40,
+        corner_radius=8,
+        fg_color="transparent",
+        hover_color="#503B65",
+        text_color="white",
+        command=show_student_lifecycle_page
+    )
+    StudentLifecycleButton.pack(padx=15, pady=8, fill="x")
 
 
 EnrollmentButton = create_styled_button(
