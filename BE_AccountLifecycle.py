@@ -8,9 +8,10 @@ ACADEMIC_STATUSES = ("Continuing", "Graduated", "Transferred", "Leave of Absence
 
 def _admin(cursor, user_id):
     row = cursor.execute(
-        "SELECT role FROM users WHERE user_id=?", (user_id,)
+        "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id=?",
+        (user_id,)
     ).fetchone()
-    return bool(row and row[0] == "Admin")
+    return bool(row and row[0] == "Admin" and row[1] == "Active")
 
 
 def set_account_status(admin_user_id, target_user_id, status):
