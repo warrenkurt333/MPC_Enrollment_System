@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -141,7 +142,7 @@ class DatabaseSecurityControlsTests(unittest.TestCase):
         ok, result = restore_database_backup(backup_path, restored_path)
         self.assertTrue(ok, result)
 
-        with sqlite3.connect(restored_path) as restored:
+        with closing(sqlite3.connect(restored_path)) as restored:
             self.assertEqual(
                 restored.execute(
                     "SELECT full_name FROM users WHERE email = ?",
