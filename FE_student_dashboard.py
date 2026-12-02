@@ -649,8 +649,13 @@ def save_profile():
     messagebox.showinfo(
         "Profile Saved", str(result), parent=studentDashboard
     )
+    saved_details = {key: profile_value(key) for key in profile_fields}
     set_profile_editable(False)
-    show_profile_summary({key: profile_value(key) for key in profile_fields})
+    show_profile_summary(saved_details)
+
+    # Switch from the editable form to the read-only profile view after saving.
+    profile_scroll.pack_forget()
+    profile_view.pack(fill="both", expand=True)
 
 
 save_profile_button = create_styled_button(
