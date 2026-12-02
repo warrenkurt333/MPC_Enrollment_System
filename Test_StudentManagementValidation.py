@@ -27,7 +27,8 @@ class StudentEditValidationTests(unittest.TestCase):
             VALUES
                 (1, 'Student One', 'one@mpc.edu.ph', 'Student'),
                 (2, 'Student Two', 'two@mpc.edu.ph', 'Student'),
-                (3, 'Staff Member', 'staff@mpc.edu.ph', 'Registrar');
+                (3, 'Staff Member', 'staff@mpc.edu.ph', 'Registrar'),
+                (4, 'System Admin', 'admin@mpc.edu.ph', 'Admin');
             INSERT INTO students(student_record_id, user_id, program, year_level)
             VALUES
                 (10, 1, 'BSCpE', '1st Year'),
@@ -58,7 +59,7 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         self.connection.commit()
 
-        rows = get_all_students()
+        rows = get_all_students(4)
         self.assertEqual(len(rows), 20)
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 11)
@@ -88,18 +89,18 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         self.connection.commit()
 
-        rows = search_students("DEMO")
+        rows = search_students(4, "DEMO")
         self.assertEqual(len(rows), 27)
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 4)
 
-        email_rows = search_students("demo4@mpc.edu.ph")
+        email_rows = search_students(4, "demo4@mpc.edu.ph")
         self.assertEqual(len(email_rows), 1)
         self.assertEqual(email_rows[0][0], 4)
 
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
-            1, "  Updated Student  ", "UPDATED@mpc.edu.ph",
+            4, 1, "  Updated Student  ", "UPDATED@mpc.edu.ph",
             "CPE", "Irregular"
         )
         self.assertTrue(success, message)
@@ -184,7 +185,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 10)"
         )
         self.connection.commit()
-        success, message = delete_student(1)
+        success, message = delete_student(4, 1)
         self.assertFalse(success)
         self.assertIn("Deletion is blocked", message)
         self.assertIsNotNone(
@@ -202,6 +203,27 @@ class StudentEditValidationTests(unittest.TestCase):
         success, message = delete_student(1)
         self.assertTrue(success, message)
         self.assertIsNone(
+            self.connection.execute(
+                "SELECT user_id FROM users WHERE user_id = 1"
+            ).fetchone()
+        )
+
+
+    def test_non_admin_cannot_list_or_search_students(self):
+        self.assertEqual(get_all_students(3), [])
+        self.assertEqual(search_students(3, "Student"), [])
+
+    def test_non_admin_cannot_update_or_delete_students(self):
+        success, message = update_student(
+            3, 1, "Changed", "one@mpc.edu.ph", "BSCpE", "1st Year"
+        )
+        self.assertFalse(success)
+        self.assertIn("Admin authorization", message)
+
+        success, message = delete_student(3, 1)
+        self.assertFalse(success)
+        self.assertIn("Admin authorization", message)
+        self.assertIsNotNone(
             self.connection.execute(
                 "SELECT user_id FROM users WHERE user_id = 1"
             ).fetchone()
