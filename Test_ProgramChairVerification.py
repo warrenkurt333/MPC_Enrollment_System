@@ -12,7 +12,8 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                full_name TEXT
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -24,24 +25,39 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
+                student_id TEXT,
+                user_id INTEGER,
                 program TEXT NOT NULL
             );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
                 status TEXT NOT NULL,
-                verification_notes TEXT
+                verification_notes TEXT,
+                program_chair_verified_by INTEGER,
+                program_chair_verified_at TEXT,
+                program_chair_decision TEXT,
+                program_chair_reason TEXT
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                school_year TEXT,
+                semester TEXT
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY,
+                request_id INTEGER NOT NULL
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair');
-            INSERT INTO users VALUES (8, 'Student');
-            INSERT INTO users VALUES (9, 'Registrar');
+            INSERT INTO users VALUES (7, 'Program Chair', 'Chair A');
+            INSERT INTO users VALUES (8, 'Student', 'Student A');
+            INSERT INTO users VALUES (9, 'Registrar', 'Registrar A');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO programs VALUES (2, 'BSECE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO program_chairs VALUES (8, 1);
-            INSERT INTO students VALUES (101, 'BSCpE');
-            INSERT INTO students VALUES (102, 'BSECE');
+            INSERT INTO students VALUES (101, 'S101', 8, 'BSCpE');
+            INSERT INTO students VALUES (102, 'S102', 8, 'BSECE');
             INSERT INTO enrollment_requests VALUES
                 (501, 101, 'Previous Grades Encoded', ''),
                 (502, 102, 'Previous Grades Encoded', ''),
@@ -95,6 +111,39 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(row[0], "Program Chair Verified")
         self.assertIn("Academic history reviewed", row[1])
+        audit = self.connection.execute("""
+            SELECT program_chair_verified_by, program_chair_verified_at,
+                   program_chair_decision, program_chair_reason,
+                   verified_by, verified_at, verification_notes
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(audit[0], 7)
+        self.assertTrue(audit[1])
+        self.assertEqual(audit[2], "Verified")
+        self.assertEqual(audit[3], "Academic history reviewed")
+        self.assertIsNone(audit[4])
+        self.assertIsNone(audit[5])
+        self.assertEqual(audit[6], "")
+
+    def test_verified_request_leaves_pending_chair_queue(self):
+        from BE_EnrollmentRequests import get_program_chair_verification_queue
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
+            ok, rows = get_program_chair_verification_queue(7)
+        self.assertTrue(ok)
+        self.assertEqual([row[0] for row in rows], [501])
+
+        ok, message = verify_enrollment_request_by_program_chair(7, 501)
+        self.assertTrue(ok, message)
+
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
+            ok, rows = get_program_chair_verification_queue(7)
+        self.assertTrue(ok)
+        self.assertEqual(rows, [])
+        retained = self.connection.execute("""
+            SELECT request_id, status, program_chair_verified_by
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(retained, (501, "Program Chair Verified", 7))
 
     def test_request_not_ready_for_verification_is_rejected(self):
         ok, message = verify_enrollment_request_by_program_chair(7, 503)
