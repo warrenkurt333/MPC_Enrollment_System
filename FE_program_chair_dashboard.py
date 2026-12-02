@@ -1538,6 +1538,21 @@ def open_enrollment_verification_window():
                         checklist_tab, fg_color="#FFFFFF"
                     )
                     checklist_frame.pack(fill="both", expand=True, padx=6, pady=6)
+                    from Curriculum_Checklist_PDF import open_curriculum_checklist_preview
+                    from EAF_Print import open_eaf_print_preview
+                    create_styled_button(
+                        checklist_frame,
+                        text="OPEN PRINT-READY CURRICULUM CHECKLIST",
+                        height=36, fg_color="#352447",
+                        hover_color="#59436F",
+                        command=lambda: open_curriculum_checklist_preview(
+                            checklist_rows,
+                            student_info["full_name"],
+                            student_info["student_id"],
+                            student_info["program"],
+                            docs["enrolled_date"]
+                        )
+                    ).pack(anchor="e", padx=10, pady=(8, 4))
                     ctk.CTkLabel(
                         checklist_frame,
                         text="SUBJECT CODE | SUBJECT | UNITS | YEAR / SEMESTER | GRADE",
@@ -1576,6 +1591,12 @@ def open_enrollment_verification_window():
                         text=f"{eaf['eaf_number']} | {enrollment[6]} / {enrollment[7]} | Status: {enrollment[11] or 'Not Started'}",
                         font=("Arial", 14, "bold"), text_color="#352447"
                     ).pack(anchor="w", padx=12, pady=(12, 5))
+                    create_styled_button(
+                        eaf_frame, text="OPEN / PRINT STANDARD EAF",
+                        height=36, fg_color="#59436F",
+                        hover_color="#402D5A",
+                        command=lambda: open_eaf_print_preview(eaf)
+                    ).pack(anchor="e", padx=12, pady=(10, 4))
                     ctk.CTkLabel(
                         eaf_frame, text="ASSESSED SUBJECTS",
                         font=("Arial", 12, "bold"), text_color="#352447"
