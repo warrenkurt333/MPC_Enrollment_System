@@ -1501,7 +1501,16 @@ def get_registrar_previous_grade_queue(registrar_user_id):
                 ON ap.academic_period_id = er.academic_period_id
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
-            WHERE er.status IN ('Pending Grades', 'Previous Grades Encoded')
+            WHERE er.status = 'Pending Grades'
+               OR (
+                    er.status = 'Previous Grades Encoded'
+                    AND EXISTS (
+                        SELECT 1
+                        FROM enrollment_request_subjects pending_drop
+                        WHERE pending_drop.request_id = er.request_id
+                          AND UPPER(TRIM(COALESCE(pending_drop.previous_grade, ''))) = 'DROP'
+                    )
+               )
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
         """)
