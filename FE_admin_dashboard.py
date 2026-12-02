@@ -16,7 +16,7 @@ from FE_registrar_dashboard import (
     build_enrollment_control_page,
     build_subject_status_page,
 )
-from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
+from Curriculum_Checklist_PDF import (\n    export_curriculum_checklist_pdf, open_curriculum_checklist_preview\n)
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
@@ -1811,58 +1811,13 @@ def show_enrollment_requests_page():
             if documents is None:
                 return
             student = documents["student"]
-            curriculum_window = customtkinter.CTkToplevel(review_window)
-            bring_admin_window_to_front(curriculum_window, review_window)
-            curriculum_window.title("Student Curriculum Checklist")
-            curriculum_window.geometry("900x650")
-            curriculum_window.transient(review_window)
-            customtkinter.CTkLabel(
-                curriculum_window,
-                text=f"{student['full_name']} | {student['student_id']}",
-                font=("Arial", 18, "bold"), text_color="#402D5A"
-            ).pack(anchor="w", padx=18, pady=(16, 4))
-            customtkinter.CTkLabel(
-                curriculum_window,
-                text=f"{student['program']} | {student['year_level']} | "
-                     f"Date Enrolled: {documents['enrolled_date']}",
-                font=("Arial", 12), text_color="#666666"
-            ).pack(anchor="w", padx=18, pady=(0, 10))
-            table_frame = customtkinter.CTkScrollableFrame(
-                curriculum_window, fg_color="#F6F3F8"
+            open_curriculum_checklist_preview(
+                documents["curriculum"],
+                student["full_name"],
+                student["student_id"],
+                student["program"],
+                documents["enrolled_date"]
             )
-            table_frame.pack(fill="both", expand=True, padx=16, pady=8)
-            headers = ("Year", "Semester", "Grade", "Code", "Subject", "Units")
-            widths = (100, 115, 55, 105, 360, 55)
-            header_row = customtkinter.CTkFrame(table_frame, fg_color="#402D5A")
-            header_row.pack(fill="x", pady=(0, 4))
-            for label, width in zip(headers, widths):
-                customtkinter.CTkLabel(
-                    header_row, text=label, width=width,
-                    text_color="white", font=("Arial", 11, "bold")
-                ).pack(side="left", padx=2, pady=7)
-            for subject in documents["curriculum"]:
-                row_frame = customtkinter.CTkFrame(
-                    table_frame, fg_color="#FFFFFF"
-                )
-                row_frame.pack(fill="x", pady=1)
-                values = (
-                    subject[4], subject[5], subject[9] or "—",
-                    subject[1], subject[2], subject[3]
-                )
-                for value, width in zip(values, widths):
-                    customtkinter.CTkLabel(
-                        row_frame, text=str(value), width=width,
-                        anchor="w", font=("Arial", 10)
-                    ).pack(side="left", padx=2, pady=5)
-            create_styled_button(
-                curriculum_window, text="SAVE CURRICULUM CHECKLIST AS PDF",
-                height=38, fg_color="#402D5A", hover_color="#59436F",
-                command=lambda: export_curriculum_checklist_pdf(
-                    documents["curriculum"], student["full_name"],
-                    student["student_id"], student["program"],
-                    curriculum_window, documents["enrolled_date"]
-                )
-            ).pack(anchor="e", padx=18, pady=12)
 
         def view_request_eaf():
             documents = load_request_documents()
