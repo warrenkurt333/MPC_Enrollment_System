@@ -36,6 +36,7 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
                 academic_period_id INTEGER,
                 student_type TEXT DEFAULT 'Regular',
                 status TEXT NOT NULL,
+                submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 verification_notes TEXT,
                 verified_by INTEGER,
                 verified_at TEXT,
@@ -143,7 +144,7 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
         from BE_EnrollmentRequests import get_program_chair_verification_queue
         with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
             ok, rows = get_program_chair_verification_queue(7)
-        self.assertTrue(ok)
+        self.assertTrue(ok, rows)
         self.assertEqual([row[0] for row in rows], [501])
 
         ok, message = verify_enrollment_request_by_program_chair(7, 501)
@@ -171,7 +172,7 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
                      (request_id == 501, "")
              ):
             ok, registrar_rows = get_registrar_previous_grade_queue(9)
-        self.assertTrue(ok)
+        self.assertTrue(ok, registrar_rows)
         self.assertEqual(registrar_rows, [])
 
         with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
