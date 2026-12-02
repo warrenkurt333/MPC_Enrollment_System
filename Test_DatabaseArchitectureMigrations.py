@@ -115,6 +115,57 @@ class DatabaseArchitectureMigrationTests(unittest.TestCase):
                 (curriculum_ids["ARCH102"], curriculum_ids["ARCH201"], "Prerequisite")
             )
 
+
+    def test_migration_batch_rolls_back_all_changes_when_a_migration_fails(self):
+        import db_migrations
+
+        self.connection.commit()
+
+        def first_migration(connection):
+            connection.execute(
+                "CREATE TABLE migration_batch_probe (value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO migration_batch_probe(value) VALUES ('created')"
+            )
+
+        def failing_migration(connection):
+            connection.execute(
+                "CREATE TABLE migration_batch_failure_probe (value TEXT NOT NULL)"
+            )
+            raise RuntimeError("simulated migration failure")
+
+        with patch.object(
+            db_migrations,
+            "MIGRATIONS",
+            (
+                ("test_atomic_first", first_migration),
+                ("test_atomic_failure", failing_migration),
+            ),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated migration failure"):
+                db_migrations.apply_migrations(self.connection)
+
+        for table_name in (
+            "migration_batch_probe",
+            "migration_batch_failure_probe",
+        ):
+            self.assertIsNone(self.cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table_name,),
+            ).fetchone())
+
+        applied_ids = {
+            row[0] for row in self.cursor.execute(
+                "SELECT migration_id FROM schema_migrations"
+            )
+        }
+        self.assertNotIn("test_atomic_first", applied_ids)
+        self.assertNotIn("test_atomic_failure", applied_ids)
+
+        # The savepoint rollback must leave the caller's connection usable.
+        self.cursor.execute("SELECT 1").fetchone()
+
     def test_central_migration_registry_records_applied_migrations(self):
         applied = {
             row[0] for row in self.cursor.execute(

@@ -4,6 +4,25 @@ Migrations are additive and preserve legacy columns/records. Run through
 DB_login.create_tables() after the base tables have been created.
 """
 import re
+import sqlite3
+
+
+def _execute_script(cursor, script):
+    """Execute a SQL script statement-by-statement without implicit commits.
+
+    sqlite3.Connection.executescript() commits any pending transaction before
+    running its script. Parsing complete SQL statements keeps DDL and trigger
+    creation inside the migration savepoint instead.
+    """
+    statement = ""
+    for line in script.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            if statement.strip():
+                cursor.execute(statement)
+            statement = ""
+    if statement.strip():
+        raise ValueError("Incomplete SQL statement in migration script")
 
 
 def _table_exists(cursor, name):
@@ -74,7 +93,7 @@ def _migration_202612_relational_architecture(connection):
             WHERE program_id IS NULL
         """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_program_id ON students(program_id)")
-        cursor.executescript("""
+        _execute_script(cursor, """
             CREATE TRIGGER IF NOT EXISTS sync_student_program_id_insert
             AFTER INSERT ON students
             BEGIN
@@ -213,7 +232,7 @@ def _migration_202612_relational_architecture(connection):
         ).fetchone() is None:
             continue
         safe = re.sub(r"[^A-Za-z0-9_]", "_", table)
-        cursor.executescript(f"""
+        _execute_script(cursor, f"""
             CREATE TRIGGER IF NOT EXISTS status_catalog_{safe}_insert
             BEFORE INSERT ON {quoted}
             WHEN NEW.status IS NOT NULL AND NOT EXISTS (
@@ -283,7 +302,7 @@ def _migration_202612_student_data_management(connection):
                   AND TRIM(COALESCE(u.full_name,'')) <> ''
             )
         """)
-        cursor.executescript("""
+        _execute_script(cursor, """
             CREATE TRIGGER IF NOT EXISTS sync_profile_name_from_user
             AFTER UPDATE OF full_name ON users
             WHEN NEW.full_name IS NOT OLD.full_name
@@ -311,7 +330,7 @@ def _migration_202612_student_data_management(connection):
 
         # LRN is optional in the profile, but when supplied it must be exactly
         # 12 digits and unique. Existing duplicate LRNs are not silently changed.
-        cursor.executescript("""
+        _execute_script(cursor, """
             CREATE TRIGGER IF NOT EXISTS validate_profile_lrn_insert
             BEFORE INSERT ON student_profile_details
             WHEN TRIM(COALESCE(NEW.lrn,'')) <> ''
@@ -434,7 +453,7 @@ def _migration_202612_fix_profile_lrn_upsert(connection):
 
     # Recreate the INSERT trigger because the earlier version incorrectly
     # treated the same user's existing row as a duplicate during UPSERT.
-    cursor.executescript("""
+    _execute_script(cursor, """
         DROP TRIGGER IF EXISTS validate_profile_lrn_insert;
         CREATE TRIGGER validate_profile_lrn_insert
         BEFORE INSERT ON student_profile_details
@@ -480,20 +499,27 @@ MIGRATIONS = (
 
 
 def apply_migrations(connection):
-    """Apply each unapplied migration once, atomically within caller transaction."""
+    """Apply the pending migration batch atomically using a savepoint."""
     cursor = connection.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            migration_id TEXT PRIMARY KEY,
-            applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    for migration_id, migration in MIGRATIONS:
-        if cursor.execute(
-            "SELECT 1 FROM schema_migrations WHERE migration_id=?", (migration_id,)
-        ).fetchone():
-            continue
-        migration(connection)
-        cursor.execute(
-            "INSERT INTO schema_migrations(migration_id) VALUES (?)", (migration_id,)
-        )
+    cursor.execute("SAVEPOINT mpes_apply_migrations")
+    try:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                migration_id TEXT PRIMARY KEY,
+                applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        for migration_id, migration in MIGRATIONS:
+            if cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE migration_id=?", (migration_id,)
+            ).fetchone():
+                continue
+            migration(connection)
+            cursor.execute(
+                "INSERT INTO schema_migrations(migration_id) VALUES (?)", (migration_id,)
+            )
+        cursor.execute("RELEASE SAVEPOINT mpes_apply_migrations")
+    except Exception:
+        cursor.execute("ROLLBACK TO SAVEPOINT mpes_apply_migrations")
+        cursor.execute("RELEASE SAVEPOINT mpes_apply_migrations")
+        raise
