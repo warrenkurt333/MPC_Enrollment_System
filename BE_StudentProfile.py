@@ -43,6 +43,10 @@ def get_student_profile_details(user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+        account = cursor.fetchone()
+        if not account or account[0] != "Student":
+            return False, "Access denied. Student account is required."
         _ensure_student_profile_table(cursor)
         cursor.execute(
             "SELECT " + ", ".join(PROFILE_FIELDS) +
@@ -145,6 +149,10 @@ def save_student_profile_details(user_id, details):
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+        account = cursor.fetchone()
+        if not account or account[0] != "Student":
+            return False, "Access denied. Student account is required."
         _ensure_student_profile_table(cursor)
         columns = ", ".join(("user_id",) + PROFILE_FIELDS)
         placeholders = ", ".join("?" for _ in range(len(PROFILE_FIELDS) + 1))
