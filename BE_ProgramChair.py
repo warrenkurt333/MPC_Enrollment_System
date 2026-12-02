@@ -116,21 +116,46 @@ def get_program_chair_curriculum(user_id):
 
 
 def get_curriculum_with_prerequisites(user_id, student_record_id):
-    success, curriculum = get_program_chair_curriculum(user_id)
+    """Return prerequisite details only when the Chair owns the student's program."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT p.program_code, st.program
+            FROM program_chairs pc
+            JOIN programs p ON p.program_id = pc.program_id
+            JOIN users chair
+              ON chair.user_id = pc.user_id
+             AND chair.role = 'Program Chair'
+            JOIN students st
+              ON st.student_record_id = ?
+            WHERE pc.user_id = ?
+        """, (student_record_id, user_id))
+        assignment = cursor.fetchone()
+        if assignment is None:
+            return False, (
+                "Access denied. Program Chair account or student record not found."
+            )
+        if normalize_program_code(assignment[0]) != normalize_program_code(assignment[1]):
+            return False, (
+                "Access denied. Student is outside your assigned program."
+            )
+    except sqlite3.Error as error:
+        return False, f"Unable to verify Program Chair access: {error}"
+    finally:
+        connection.close()
 
+    success, curriculum = get_program_chair_curriculum(user_id)
     if not success:
         return False, curriculum
 
     subjects_with_status = []
-
     for subject in curriculum:
         curriculum_subject_id = subject[0]
-
         prerequisite_status = check_subject_prerequisites(
             student_record_id,
             curriculum_subject_id
         )
-
         subjects_with_status.append({
             "curriculum_subject_id": subject[0],
             "subject_code": subject[1],
@@ -143,7 +168,6 @@ def get_curriculum_with_prerequisites(user_id, student_record_id):
             "display_order": subject[8],
             "prerequisite_status": prerequisite_status
         })
-
     return True, subjects_with_status
 
 
