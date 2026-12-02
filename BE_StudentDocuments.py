@@ -50,13 +50,15 @@ def _registrar_can_access(cursor, registrar_user_id, student_record_id):
     """, (student_record_id,)).fetchone()
     if not assignment or not student:
         return False
+    raw_level = str(student[1] or "").strip().casefold()
+    student_slot = (
+        "Transferee" if raw_level == "transferee"
+        else "Irregular" if raw_level == "irregular"
+        else normalize_year_level(student[1])
+    )
     return (
         normalize_program_code(assignment[0]) == normalize_program_code(student[0])
-        and (
-            normalize_year_level(student[1]) == assignment[1]
-            or (str(student[1]).strip().casefold() == "irregular"
-                and assignment[1] == "Irregular")
-        )
+        and student_slot == assignment[1]
     )
 
 
@@ -184,6 +186,15 @@ def submit_student_document(user_id, requirement_id, academic_period_id, source_
         file_size = os.path.getsize(source_path)
         if file_size <= 0 or file_size > MAX_DOCUMENT_BYTES:
             return False, "Document must be between 1 byte and 10 MB."
+        with open(source_path, "rb") as document_file:
+            signature = document_file.read(8)
+        valid_signature = (
+            (extension == ".pdf" and signature.startswith(b"%PDF-"))
+            or (extension == ".png" and signature.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])))
+            or (extension in (".jpg", ".jpeg") and signature.startswith(bytes([255, 216, 255])))
+        )
+        if not valid_signature:
+            return False, "The selected file content does not match its PDF, PNG, or JPG extension."
         latest = cursor.execute("""
             SELECT version_number, status FROM student_documents
             WHERE requirement_id=? AND student_record_id=? AND academic_period_id=?
@@ -192,9 +203,12 @@ def submit_student_document(user_id, requirement_id, academic_period_id, source_
         if latest and latest[1] not in ("For Correction", "Rejected"):
             return False, "A new version is allowed only after the Registrar requests correction or rejects the prior submission."
         version = (latest[0] + 1) if latest else 1
+        default_storage_root = os.environ.get("LOCALAPPDATA") or os.path.join(
+            os.path.expanduser("~"), ".mpc_enrollment_system"
+        )
         storage_dir = os.environ.get(
             "MPES_DOCUMENT_STORAGE_DIR",
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "student_documents")
+            os.path.join(default_storage_root, "student_documents")
         )
         os.makedirs(storage_dir, exist_ok=True)
         stored_filename = f"{student[0]}_{requirement_id}_{uuid.uuid4().hex}{extension}"
@@ -335,5 +349,50 @@ def get_student_document_history(user_id, document_id):
     except Exception as error:
         connection.rollback()
         return False, f"Unable to load document history: {error}"
+    finally:
+        connection.close()
+
+
+def get_document_storage_path(actor_user_id, document_id):
+    """Return a stored file path only to its owner or an authorized Registrar/Admin."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        row = cursor.execute("""
+            SELECT d.student_record_id, d.stored_filename
+            FROM student_documents d WHERE d.document_id=?
+        """, (document_id,)).fetchone()
+        if not row:
+            return False, "Document not found."
+        actor = cursor.execute(
+            "SELECT role FROM users WHERE user_id=?", (actor_user_id,)
+        ).fetchone()
+        if not actor:
+            return False, "Account not found."
+        if actor[0] == "Student":
+            owner = cursor.execute(
+                "SELECT student_record_id FROM students WHERE user_id=?",
+                (actor_user_id,)
+            ).fetchone()
+            if not owner or owner[0] != row[0]:
+                return False, "Document not found."
+        elif actor[0] in ("Registrar", "Admin"):
+            if not _registrar_can_access(cursor, actor_user_id, row[0]):
+                return False, "Access denied."
+        else:
+            return False, "Access denied."
+        default_root = os.environ.get("LOCALAPPDATA") or os.path.join(
+            os.path.expanduser("~"), ".mpc_enrollment_system"
+        )
+        storage_root = os.path.abspath(os.environ.get(
+            "MPES_DOCUMENT_STORAGE_DIR",
+            os.path.join(default_root, "student_documents")
+        ))
+        path = os.path.abspath(os.path.join(storage_root, row[1]))
+        if os.path.commonpath((storage_root, path)) != storage_root or not os.path.isfile(path):
+            return False, "Stored document file is missing."
+        return True, path
+    except Exception as error:
+        return False, f"Unable to access document: {error}"
     finally:
         connection.close()
