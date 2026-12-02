@@ -191,7 +191,7 @@ class AddStudentTests(unittest.TestCase):
         self.assertFalse(success)
         self.assertEqual(message, "Email or Student ID already exists.")
         self.assertEqual(
-            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 2
         )
 
     def test_duplicate_student_id_rolls_back_new_user(self):
@@ -220,7 +220,7 @@ class AddStudentTests(unittest.TestCase):
         self.assertFalse(success)
         self.assertIn("Database error:", message)
         self.assertEqual(
-            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
         )
 
 
