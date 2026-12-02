@@ -65,10 +65,17 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             INSERT INTO program_chairs VALUES (8, 1);
             INSERT INTO students VALUES (101, 'S101', 8, 'BSCpE', '1st Year');
             INSERT INTO students VALUES (102, 'S102', 8, 'BSECE', '1st Year');
-            INSERT INTO enrollment_requests VALUES
-                (501, 101, 'Previous Grades Encoded', ''),
-                (502, 102, 'Previous Grades Encoded', ''),
-                (503, 101, 'Pending Grades', '');
+            INSERT INTO academic_periods
+                (academic_period_id, school_year, semester)
+            VALUES (20, '2026-2027', 'First Semester');
+
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id,
+                 student_type, status, verification_notes)
+            VALUES
+                (501, 101, 20, 'Regular', 'Previous Grades Encoded', ''),
+                (502, 102, 20, 'Regular', 'Previous Grades Encoded', ''),
+                (503, 101, 20, 'Regular', 'Pending Grades', '');
         """)
 
         def open_test_connection():
