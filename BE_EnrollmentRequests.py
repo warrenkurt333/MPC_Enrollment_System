@@ -1076,7 +1076,14 @@ def submit_student_enrollment_request(
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
+                  AND status = 'For Correction'
             """, (stored_student_type, student_type, request_id))
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return False, (
+                    "This enrollment request is no longer awaiting correction. "
+                    "Refresh the enrollment page and review its current status."
+                )
             cursor.execute(
                 "DELETE FROM enrollment_request_subjects WHERE request_id = ?",
                 (request_id,)

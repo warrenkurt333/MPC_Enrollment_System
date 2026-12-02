@@ -159,6 +159,49 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
             1,
         )
 
+    def test_correction_resubmission_does_not_overwrite_changed_status(self):
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id,
+                 student_type, student_classification, status)
+            VALUES (501, 10, 20, 'Regular', '1st Year', 'For Correction')
+        """)
+        self.connection.execute("""
+            INSERT INTO enrollment_request_subjects
+                (request_id, subject_code, subject_title,
+                 student_reported_instructor)
+            VALUES (501, 'OLD101', 'Existing Subject', 'Original Instructor')
+        """)
+        self.connection.commit()
+
+        def change_request_status_during_archive(_cursor, _request_id):
+            self.connection.execute("""
+                UPDATE enrollment_requests
+                SET status = 'Rejected'
+                WHERE request_id = 501
+            """)
+            self.connection.commit()
+
+        with patch(
+            "BE_EnrollmentRequests._archive_enrollment_request_revision",
+            side_effect=change_request_status_during_archive,
+        ):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry()
+            )
+
+        self.assertFalse(ok)
+        self.assertIn("no longer awaiting correction", message.lower())
+        row = self.connection.execute("""
+            SELECT status FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(row[0], "Rejected")
+        subjects = self.connection.execute("""
+            SELECT subject_code, student_reported_instructor
+            FROM enrollment_request_subjects WHERE request_id = 501
+        """).fetchall()
+        self.assertEqual(subjects, [("OLD101", "Original Instructor")])
+
     def test_failed_subject_save_rolls_back_new_request(self):
         self._open_enrollment()
         self.connection.execute("""
