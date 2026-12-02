@@ -181,10 +181,15 @@ def registrar_can_access_student(cursor, user_id, student_record_id,
                                  request_id=None, academic_period_id=None,
                                  allow_admin=True):
     """Enforce exact program+slot access; Admin may bypass the Registrar scope."""
-    cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+    cursor.execute("""
+        SELECT role, COALESCE(account_status, 'Active')
+        FROM users WHERE user_id = ?
+    """, (user_id,))
     user = cursor.fetchone()
     if not user:
         return False, "Access denied. User account not found."
+    if user[1] != "Active":
+        return False, "Access denied. This account is inactive or suspended."
     if allow_admin and user[0] == "Admin":
         return True, None
     if user[0] != "Registrar":
