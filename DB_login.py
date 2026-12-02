@@ -1,6 +1,7 @@
 
 import sqlite3
 import os
+import threading
 from db_migrations import apply_migrations
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -10,6 +11,9 @@ DATABASE_PATH = os.environ.get(
     os.path.join(BASE_DIR, "database", "Enrollment.db")
 )
 DATABASE_PATH = os.path.abspath(DATABASE_PATH)
+
+_AUDIT_SCHEMA_LOCK = threading.RLock()
+_AUDIT_SCHEMA_VERSIONS = {}
 
 def _install_audit_schema(connection):
     """Install a centralized row-level audit trail for every application table."""
@@ -425,15 +429,35 @@ def _install_relational_integrity_controls(connection):
 
 
 
+def _ensure_audit_schema(connection):
+    """Refresh audit triggers only when the database schema has changed."""
+    database_key = os.path.abspath(DATABASE_PATH)
+    with _AUDIT_SCHEMA_LOCK:
+        schema_version = connection.execute(
+            "PRAGMA schema_version"
+        ).fetchone()[0]
+        if _AUDIT_SCHEMA_VERSIONS.get(database_key) == schema_version:
+            return
+        _install_audit_schema(connection)
+        _AUDIT_SCHEMA_VERSIONS[database_key] = connection.execute(
+            "PRAGMA schema_version"
+        ).fetchone()[0]
+
+
 class AuditedConnection(sqlite3.Connection):
-    """Install audit triggers for tables created during the current transaction."""
+    """Install audit triggers only when tables change, not on every commit."""
     def commit(self):
-        _install_audit_schema(self)
+        _ensure_audit_schema(self)
         super().commit()
 
 
 def connect_db(actor_user_id=None):
-    connection = sqlite3.connect(DATABASE_PATH, factory=AuditedConnection)
+    connection = sqlite3.connect(
+        DATABASE_PATH,
+        timeout=15.0,
+        factory=AuditedConnection
+    )
+    connection.execute("PRAGMA busy_timeout = 15000")
     connection.execute("PRAGMA foreign_keys = ON")
     actor_context = {"user_id": actor_user_id, "grade_correction": 0}
     connection.create_function(
@@ -443,7 +467,7 @@ def connect_db(actor_user_id=None):
         "grade_correction_authorized", 0,
         lambda: actor_context["grade_correction"]
     )
-    _install_audit_schema(connection)
+    _ensure_audit_schema(connection)
     return connection
 
 

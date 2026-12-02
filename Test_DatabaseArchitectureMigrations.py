@@ -35,6 +35,27 @@ class DatabaseArchitectureMigrationTests(unittest.TestCase):
         self.patch.stop()
         self.temp_dir.cleanup()
 
+    def test_connections_wait_for_short_sqlite_write_locks(self):
+        self.assertEqual(
+            self.connection.execute("PRAGMA busy_timeout").fetchone()[0],
+            15000,
+        )
+
+    def test_audit_schema_is_not_rebuilt_on_every_commit(self):
+        with patch.object(DB_login, "_install_audit_schema") as install:
+            self.cursor.execute(
+                "UPDATE users SET full_name=? WHERE user_id=?",
+                ("Updated Architecture Student", self.user_id),
+            )
+            self.connection.commit()
+            install.assert_not_called()
+
+            self.cursor.execute(
+                "CREATE TABLE concurrency_schema_probe (probe_id INTEGER PRIMARY KEY)"
+            )
+            self.connection.commit()
+            install.assert_called_once_with(self.connection)
+
     def test_student_program_id_is_backfilled_and_synced(self):
         program_id = self.cursor.execute(
             "SELECT program_id FROM programs WHERE program_code='BSCpE'"
