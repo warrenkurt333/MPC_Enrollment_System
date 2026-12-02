@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 
+# VS Code Code Runner temporary files
+tempCodeRunnerFile.py
+
 # Local databases and backups
 database/*.db
 database/*.db-*
