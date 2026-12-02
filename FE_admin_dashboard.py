@@ -16,7 +16,9 @@ from FE_registrar_dashboard import (
     build_enrollment_control_page,
     build_subject_status_page,
 )
-from Curriculum_Checklist_PDF import (\n    export_curriculum_checklist_pdf, open_curriculum_checklist_preview\n)
+from Curriculum_Checklist_PDF import (
+    export_curriculum_checklist_pdf, open_curriculum_checklist_preview
+)
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
 from BE_EnrollmentRequests import (
     get_registrar_enrollment_requests,
