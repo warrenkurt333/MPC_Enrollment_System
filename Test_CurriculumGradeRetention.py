@@ -522,6 +522,12 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
                 academic_period_id INTEGER NOT NULL,
                 status TEXT NOT NULL
             );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL DEFAULT 0
+            );
             INSERT INTO users VALUES (7, 'Program Chair');
             INSERT INTO users VALUES (8, 'Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
