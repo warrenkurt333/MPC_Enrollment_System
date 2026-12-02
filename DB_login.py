@@ -384,7 +384,7 @@ def _install_relational_integrity_controls(connection):
             END
         """)
         cursor.execute("""
-            CREATE TRIGGER validate_subject_approval_item_scope_insert
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_scope_insert
             BEFORE INSERT ON enrollment_subject_approval_items
             WHEN EXISTS (
                 SELECT 1
@@ -403,7 +403,7 @@ def _install_relational_integrity_controls(connection):
             END
         """)
         cursor.execute("""
-            CREATE TRIGGER validate_subject_approval_item_scope_update
+            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_scope_update
             BEFORE UPDATE OF approval_id,student_subject_id,curriculum_subject_id
             ON enrollment_subject_approval_items
             WHEN EXISTS (
