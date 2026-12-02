@@ -9,6 +9,7 @@ sys.path.append(
 
 from UI_Styles import create_styled_button
 from BE_Login import validate_password_strength
+from FE_ChangePassword import open_change_password_window
 from FE_registrar_dashboard import (
     build_previous_grade_queue_page,
     build_eaf_processing_page,
@@ -2300,6 +2301,21 @@ if IS_ADMIN:
     EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
 
 
+
+ChangePasswordButton = create_styled_button(
+    master=Sidebar,
+    text="Change Password",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=lambda: open_change_password_window(
+        mainDashboard, MANAGEMENT_USER_ID
+    )
+)
+ChangePasswordButton.pack(side="bottom", padx=15, pady=(8, 0), fill="x")
 
 LogoutButton = create_styled_button(
     master=Sidebar,
