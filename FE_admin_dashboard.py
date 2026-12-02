@@ -609,8 +609,8 @@ def show_students_page():
                 return
 
             success, message = add_student(
-                student_id, full_name, email, ProgramMenu.get(),
-                YearLevelMenu.get(), password
+                MANAGEMENT_USER_ID, student_id, full_name, email,
+                ProgramMenu.get(), YearLevelMenu.get(), password
             )
             if success:
                 messagebox.showinfo("Success", message, parent=CreateWindow)

@@ -23,7 +23,7 @@ def hash_password(password):
     return salt.hex() + "$" + hashed.hex()
 
 
-def add_student(student_id, full_name, email, program, year_level, password):
+def add_student(admin_user_id, student_id, full_name, email, program, year_level, password):
 
     program_aliases = {"CPE": "BSCpE", "ECE": "BSECE", "BSCPE": "BSCpE", "BSECE": "BSECE"}
     normalized_program = program_aliases.get(program.strip().upper())
@@ -54,6 +54,14 @@ def add_student(student_id, full_name, email, program, year_level, password):
     cursor = connection.cursor()
 
     try:
+        cursor.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (admin_user_id,)
+        )
+        admin = cursor.fetchone()
+        if admin is None or admin[0] != "Admin":
+            return False, "Admin authorization required."
+
         hashed_password = hash_password(password)
 
         cursor.execute("""

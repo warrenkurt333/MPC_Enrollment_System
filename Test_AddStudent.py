@@ -35,6 +35,8 @@ class AddStudentTests(unittest.TestCase):
                 role TEXT NOT NULL,
                 must_change_password INTEGER NOT NULL DEFAULT 0
             );
+            INSERT INTO users (full_name, email, password, role)
+            VALUES ('Test Admin', 'admin@mpc.edu.ph', 'not-used', 'Admin');
         """)
         if include_students:
             self.anchor.executescript("""
@@ -58,8 +60,22 @@ class AddStudentTests(unittest.TestCase):
              email="demo@mpc.edu.ph", program="BSCpE",
              year_level="1st Year", password="StrongPass2026"):
         return add_student(
-            student_id, full_name, email, program, year_level, password
+            1, student_id, full_name, email, program, year_level, password
         )
+
+    def test_rejects_non_admin_account_without_creating_student(self):
+        self.anchor.execute("INSERT INTO users (full_name, email, password, role) VALUES ('Student', 'student@mpc.edu.ph', 'x', 'Student')")
+        self.anchor.commit()
+        success, message = add_student(2, 'DEMO-002', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
+        self.assertFalse(success)
+        self.assertEqual(message, 'Admin authorization required.')
+        self.assertEqual(self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0], 0)
+
+    def test_rejects_missing_admin_without_creating_student(self):
+        success, message = add_student(999, 'DEMO-003', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
+        self.assertFalse(success)
+        self.assertEqual(message, 'Admin authorization required.')
+        self.assertEqual(self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0], 0)
 
     def test_hash_password_creates_verifiable_salted_hash(self):
         stored_hash = hash_password("StrongPass2026")
@@ -132,7 +148,7 @@ class AddStudentTests(unittest.TestCase):
             values[field] = "   " if field != "password" else ""
             with self.subTest(field=field):
                 with patch("BE_AddStudent.connect_db") as connect:
-                    success, message = add_student(**values)
+                    success, message = add_student(1, **values)
                 self.assertFalse(success)
                 self.assertEqual(message, "Please complete all fields.")
                 connect.assert_not_called()
