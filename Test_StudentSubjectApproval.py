@@ -151,6 +151,27 @@ class StudentSubjectApprovalTests(unittest.TestCase):
         self.assertFalse(saved)
         self.assertIn("at least one subject", message.lower())
 
+    def test_student_cannot_submit_incomplete_decision_list(self):
+        send_enrollment_for_student_approval(7, 301)
+        ok, data = get_student_subject_approval(8)
+        decisions = {data["items"][0][0]: "Accepted"}
+        saved, message = submit_student_subject_approval(8, decisions)
+        self.assertFalse(saved)
+        self.assertIn("do not match", message.lower())
+        ok, still_pending = get_student_subject_approval(8)
+        self.assertEqual(still_pending["status"], "Pending")
+
+    def test_student_cannot_submit_decisions_more_than_once(self):
+        send_enrollment_for_student_approval(7, 301)
+        ok, data = get_student_subject_approval(8)
+        decisions = {row[0]: "Accepted" for row in data["items"]}
+        saved, result = submit_student_subject_approval(8, decisions)
+        self.assertTrue(saved, result)
+
+        saved_again, message = submit_student_subject_approval(8, decisions)
+        self.assertFalse(saved_again)
+        self.assertIn("no pending subject approval", message.lower())
+
     def test_other_program_chair_cannot_send_enrollment(self):
         ok, message = send_enrollment_for_student_approval(7, 302)
         self.assertFalse(ok)
