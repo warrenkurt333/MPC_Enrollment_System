@@ -28,6 +28,11 @@ class StudentProfileValidationTests(unittest.TestCase):
             ("Second Student", "profile.second@example.test", "hash", "Student")
         )
         self.second_user_id = self.cursor.lastrowid
+        self.cursor.execute(
+            "INSERT INTO users(full_name,email,password,role) VALUES(?,?,?,?)",
+            ("Registrar User", "profile.registrar@example.test", "hash", "Registrar")
+        )
+        self.registrar_user_id = self.cursor.lastrowid
         self.connection.commit()
 
     def tearDown(self):
@@ -124,6 +129,17 @@ class StudentProfileValidationTests(unittest.TestCase):
         self.assertFalse(saved)
         self.assertIn("valid date", message)
 
+
+    def test_non_student_role_cannot_read_or_write_student_profile(self):
+        loaded, message = get_student_profile_details(self.registrar_user_id)
+        self.assertFalse(loaded)
+        self.assertIn("Student account", message)
+
+        saved, message = save_student_profile_details(
+            self.registrar_user_id, self.valid_details()
+        )
+        self.assertFalse(saved)
+        self.assertIn("Student account", message)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
