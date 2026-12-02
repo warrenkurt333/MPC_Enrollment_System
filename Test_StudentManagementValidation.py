@@ -145,7 +145,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_rejects_blank_name_and_invalid_email(self):
         success, _ = update_student(
-            4, 1, "   ", "one@mpc.edu.ph", "BSCpE", "1st Year"
+            99, 1, "   ", "one@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         success, message = update_student(
@@ -156,7 +156,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_duplicate_email_rolls_back_both_updates(self):
         success, message = update_student(
-            1, "Changed Name", "two@mpc.edu.ph", "BSECE", "4th Year"
+            99, 1, "Changed Name", "two@mpc.edu.ph", "BSECE", "4th Year"
         )
         self.assertFalse(success)
         self.assertIn("Email already exists", message)
