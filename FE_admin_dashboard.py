@@ -15,6 +15,7 @@ from FE_registrar_dashboard import (
     build_eaf_processing_page,
     build_enrollment_control_page,
     build_subject_status_page,
+    build_document_review_page,
 )
 from Curriculum_Checklist_PDF import (
     export_curriculum_checklist_pdf, open_curriculum_checklist_preview
@@ -2047,6 +2048,10 @@ def show_eaf_processing_page():
     """Display EAF assessment and release in the shared dashboard."""
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
+def show_document_review_page():
+    """Display the document verification queue for Admin and Registrar."""
+    build_document_review_page(MainContent, MANAGEMENT_USER_ID)
+
 def show_enrollment_control_page():
     """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
@@ -2235,6 +2240,19 @@ EAFProcessingButton = create_styled_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
+
+DocumentReviewButton = create_styled_button(
+    master=Sidebar,
+    text="Document Verification",
+    font=("Arial", 13),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#503B65",
+    text_color="white",
+    command=show_document_review_page
+)
+DocumentReviewButton.pack(padx=15, pady=8, fill="x")
 
 if IS_ADMIN:
     EnrollmentControlButton = create_styled_button(
