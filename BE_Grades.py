@@ -5,12 +5,20 @@ from BE_RegistrarAssignments import registrar_can_access_student, normalize_prog
 from BE_Curriculum import normalize_curriculum_year_level
 
 
-def get_student_subjects(student_record_id, academic_period_id=None):
+def get_student_subjects(student_record_id, academic_period_id, registrar_user_id):
 
     connection = connect_db()
     cursor = connection.cursor()
 
     try:
+        if academic_period_id is None:
+            return []
+        permitted, _reason = registrar_can_access_student(
+            cursor, registrar_user_id, student_record_id,
+            academic_period_id=academic_period_id
+        )
+        if not permitted:
+            return []
         query = """
             SELECT
                 ss.student_subject_id,
