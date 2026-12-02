@@ -193,6 +193,31 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(retained, (501, "Program Chair Verified", 7))
 
+    def test_repeated_verification_is_idempotent_and_preserves_audit(self):
+        ok, message = verify_enrollment_request_by_program_chair(
+            7, 501, "Initial verification"
+        )
+        self.assertTrue(ok, message)
+        before = self.connection.execute("""
+            SELECT status, program_chair_verified_by, program_chair_verified_at,
+                   program_chair_decision, program_chair_reason
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+
+        ok, message = verify_enrollment_request_by_program_chair(
+            7, 501, "Replacement note must not overwrite the audit"
+        )
+        self.assertTrue(ok, message)
+        self.assertIn("already been verified", message.lower())
+
+        after = self.connection.execute("""
+            SELECT status, program_chair_verified_by, program_chair_verified_at,
+                   program_chair_decision, program_chair_reason
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(after, before)
+        self.assertEqual(after[4], "Initial verification")
+
     def test_request_not_ready_for_verification_is_rejected(self):
         ok, message = verify_enrollment_request_by_program_chair(7, 503)
         self.assertFalse(ok)

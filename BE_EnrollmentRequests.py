@@ -1788,6 +1788,11 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
             return False, "This request is not ready for Program Chair verification."
         if normalize_program_code(request[1]) != normalize_program_code(assignment[0]):
             return False, "This student is outside your assigned program."
+        if request[0] == "Program Chair Verified":
+            return True, (
+                "Previous academic history has already been verified. "
+                "Subject assignment is available."
+            )
         _touch_enrollment_request_activity(cursor, request_id)
         cursor.execute("""
             UPDATE enrollment_requests
