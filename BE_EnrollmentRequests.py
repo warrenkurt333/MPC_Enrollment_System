@@ -1614,7 +1614,6 @@ def get_program_chair_verification_queue(program_chair_user_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        _mark_abandoned_enrollment_requests(cursor)
         cursor.execute("""
             SELECT p.program_code
             FROM program_chairs pc
@@ -1625,6 +1624,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
         assignment = cursor.fetchone()
         if not assignment:
             return False, "Access denied. Program Chair account not found."
+        _mark_abandoned_enrollment_requests(cursor)
         cursor.execute("""
             SELECT er.request_id, st.student_record_id, st.student_id,
                    u.full_name, st.program, st.year_level, er.student_type,
@@ -1683,6 +1683,7 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Program Chair Verified',
+                last_activity_at = CURRENT_TIMESTAMP,
                 verification_notes = COALESCE(verification_notes, '')
                     || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
             WHERE request_id = ?
