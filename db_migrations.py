@@ -590,6 +590,16 @@ def _migration_202612_documents_and_account_lifecycle(connection):
         CREATE INDEX IF NOT EXISTS idx_student_document_history_document
         ON student_document_history(document_id, history_id)
     """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_student_document_history_update
+        BEFORE UPDATE ON student_document_history
+        BEGIN SELECT RAISE(ABORT, 'Document review history is immutable'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_student_document_history_delete
+        BEFORE DELETE ON student_document_history
+        BEGIN SELECT RAISE(ABORT, 'Document review history is immutable'); END
+    """)
 
 
 MIGRATIONS = (
