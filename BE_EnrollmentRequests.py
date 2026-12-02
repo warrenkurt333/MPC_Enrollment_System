@@ -48,6 +48,10 @@ def _ensure_request_tables(cursor):
             verified_by INTEGER,
             verified_at TEXT,
             verification_notes TEXT,
+            program_chair_verified_by INTEGER,
+            program_chair_verified_at TEXT,
+            program_chair_decision TEXT,
+            program_chair_reason TEXT,
             FOREIGN KEY (student_record_id)
                 REFERENCES students(student_record_id) ON DELETE CASCADE,
             FOREIGN KEY (academic_period_id)
@@ -94,6 +98,17 @@ def _ensure_request_tables(cursor):
             SET last_activity_at = COALESCE(submitted_at, CURRENT_TIMESTAMP)
             WHERE last_activity_at IS NULL
         """)
+    for column_name, column_sql in (
+        ("program_chair_verified_by", "INTEGER REFERENCES users(user_id)"),
+        ("program_chair_verified_at", "TEXT"),
+        ("program_chair_decision", "TEXT"),
+        ("program_chair_reason", "TEXT"),
+    ):
+        if column_name not in request_columns:
+            cursor.execute(
+                f"ALTER TABLE enrollment_requests ADD COLUMN {column_name} {column_sql}"
+            )
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS enrollment_request_status_history (
             status_history_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -154,6 +169,10 @@ def _ensure_request_tables(cursor):
             verified_by INTEGER,
             verified_at TEXT,
             verification_notes TEXT,
+            program_chair_verified_by INTEGER,
+            program_chair_verified_at TEXT,
+            program_chair_decision TEXT,
+            program_chair_reason TEXT,
             archived_at TEXT DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(request_id, revision_number),
             FOREIGN KEY (request_id)
@@ -189,6 +208,18 @@ def _ensure_request_tables(cursor):
             "ALTER TABLE enrollment_request_revision_history "
             "ADD COLUMN student_classification TEXT"
         )
+
+    for column_name, column_sql in (
+        ("program_chair_verified_by", "INTEGER"),
+        ("program_chair_verified_at", "TEXT"),
+        ("program_chair_decision", "TEXT"),
+        ("program_chair_reason", "TEXT"),
+    ):
+        if column_name not in revision_columns:
+            cursor.execute(
+                f"ALTER TABLE enrollment_request_revision_history "
+                f"ADD COLUMN {column_name} {column_sql}"
+            )
 
     cursor.execute("PRAGMA table_info(enrollment_request_revision_subjects)")
     revision_columns = {row[1] for row in cursor.fetchall()}
@@ -796,7 +827,9 @@ def _archive_enrollment_request_revision(cursor, request_id):
     """Snapshot the current request and its subjects before a resubmission."""
     cursor.execute("""
         SELECT student_type, student_classification, status, submitted_at,
-               verified_by, verified_at, verification_notes
+               verified_by, verified_at, verification_notes,
+               program_chair_verified_by, program_chair_verified_at,
+               program_chair_decision, program_chair_reason
         FROM enrollment_requests
         WHERE request_id = ?
     """, (request_id,))
@@ -813,8 +846,10 @@ def _archive_enrollment_request_revision(cursor, request_id):
     cursor.execute("""
         INSERT INTO enrollment_request_revision_history
             (request_id, revision_number, student_type, student_classification,
-             status, submitted_at, verified_by, verified_at, verification_notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             status, submitted_at, verified_by, verified_at, verification_notes,
+             program_chair_verified_by, program_chair_verified_at,
+             program_chair_decision, program_chair_reason)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (request_id, revision_number, *request))
     history_id = cursor.lastrowid
 
@@ -1702,7 +1737,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
             LEFT JOIN enrollment_request_subjects ers
                 ON ers.request_id = er.request_id
             WHERE UPPER(REPLACE(TRIM(st.program), ' ', '')) = UPPER(REPLACE(TRIM(?), ' ', ''))
-              AND er.status IN ('Previous Grades Encoded', 'Program Chair Verified')
+              AND er.status = 'Previous Grades Encoded'
             GROUP BY er.request_id
             ORDER BY er.submitted_at, er.request_id
         """, (assignment[0],))
@@ -1748,11 +1783,13 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Program Chair Verified',
-                verification_notes = COALESCE(verification_notes, '')
-                    || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
+                program_chair_verified_by = ?,
+                program_chair_verified_at = CURRENT_TIMESTAMP,
+                program_chair_decision = 'Verified',
+                program_chair_reason = ?
             WHERE request_id = ?
-              AND status IN ('Previous Grades Encoded', 'Program Chair Verified')
-        """, (str(notes or "").strip(), str(notes or "").strip(), request_id))
+              AND status = 'Previous Grades Encoded'
+        """, (program_chair_user_id, str(notes or "").strip() or None, request_id))
         if cursor.rowcount != 1:
             connection.rollback()
             return False, (
