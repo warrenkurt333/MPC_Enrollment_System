@@ -123,6 +123,36 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
                 "UPDATE enrollments SET status = 'Enrolled' WHERE enrollment_id = 1"
             )
 
+    def test_new_enrollment_cannot_start_as_enrolled(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Enrollments must start at Pending or For Assessment"
+        ):
+            self.connection.execute(
+                "INSERT INTO enrollments (enrollment_id, status) VALUES (2, 'Enrolled')"
+            )
+
+    def test_new_enrollment_can_start_in_an_initial_status(self):
+        self.connection.execute(
+            "INSERT INTO enrollments (enrollment_id, status) VALUES (2, 'For Assessment')"
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollments WHERE enrollment_id = 2"
+            ).fetchone()[0],
+            "For Assessment",
+        )
+
+    def test_new_request_cannot_start_after_student_submission(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError,
+            "Enrollment requests must start at Pending Verification",
+        ):
+            self.connection.execute("""
+                INSERT INTO enrollment_requests
+                    (student_record_id, academic_period_id, student_type, status)
+                VALUES (1, 1, 'Regular', 'Program Chair Verified')
+            """)
+
     def test_existing_triggers_are_recreated_with_current_rules(self):
         self.connection.execute("DROP TRIGGER validate_enrollment_request_status_transition")
         self.connection.executescript("""

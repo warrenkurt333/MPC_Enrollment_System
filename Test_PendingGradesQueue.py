@@ -65,7 +65,12 @@ class PendingGradesTests(unittest.TestCase):
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, academic_period_id,
                  student_type, status)
-            VALUES (100, 10, 20, 'Regular', 'Pending Grades')
+            VALUES (100, 10, 20, 'Regular', 'Pending Verification')
+        """)
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Pending Grades'
+            WHERE request_id = 100
         """)
         cursor.executemany("""
             INSERT INTO enrollment_request_subjects

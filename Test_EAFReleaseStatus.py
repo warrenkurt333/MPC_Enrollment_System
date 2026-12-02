@@ -84,8 +84,19 @@ class EAFReleaseStatusTests(unittest.TestCase):
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, academic_period_id,
                  student_type, status)
-            VALUES (80, 10, 20, 'Regular', 'Grades Encoded')
+            VALUES (80, 10, 20, 'Regular', 'Pending Verification')
         """)
+        for status in (
+            'Pending Grades',
+            'Previous Grades Encoded',
+            'Program Chair Verified',
+            'Subjects Assigned',
+            'Grades Encoded',
+        ):
+            cursor.execute(
+                "UPDATE enrollment_requests SET status = ? WHERE request_id = 80",
+                (status,),
+            )
         cursor.execute("""
             INSERT INTO enrollment_request_subjects
                 (request_id, subject_code, subject_title, previous_grade)

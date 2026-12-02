@@ -272,11 +272,32 @@ def _ensure_request_tables(cursor):
         END
     """)
 
+    # New enrollment requests must always enter through the student submission
+    # stage. Update-transition guards alone do not protect direct SQL INSERTs.
+    cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_initial_status")
+    cursor.execute("""
+        CREATE TRIGGER validate_enrollment_request_initial_status
+        BEFORE INSERT ON enrollment_requests
+        WHEN COALESCE(NEW.status, '') <> 'Pending Verification'
+        BEGIN
+            SELECT RAISE(ABORT, 'Enrollment requests must start at Pending Verification');
+        END
+    """)
+
     # Enrollment itself is created for assessment and becomes active only
     # after the Registrar releases the EAF. Enrolled is a terminal state here.
     cursor.execute("PRAGMA table_info(enrollments)")
     enrollment_columns = {row[1] for row in cursor.fetchall()}
     if "status" in enrollment_columns:
+        cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_initial_status")
+        cursor.execute("""
+            CREATE TRIGGER validate_enrollment_initial_status
+            BEFORE INSERT ON enrollments
+            WHEN COALESCE(NEW.status, '') NOT IN ('Pending', 'For Assessment')
+            BEGIN
+                SELECT RAISE(ABORT, 'Enrollments must start at Pending or For Assessment');
+            END
+        """)
         cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_status_transition")
         cursor.execute("""
             CREATE TRIGGER validate_enrollment_status_transition
