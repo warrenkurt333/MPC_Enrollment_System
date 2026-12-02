@@ -327,6 +327,31 @@ class RegistrarRequestReviewScenarioTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(status, "Pending Verification")
 
+    def test_registrar_review_does_not_overwrite_a_concurrent_status_change(self):
+        def change_status_before_update(_cursor, _user_id, _student_id, request_id=None):
+            self.connection.execute("""
+                UPDATE enrollment_requests
+                SET status = 'Rejected'
+                WHERE request_id = ?
+            """, (request_id,))
+            self.connection.commit()
+            return True, ""
+
+        with patch(
+            "BE_EnrollmentRequests.registrar_can_access_student",
+            side_effect=change_status_before_update,
+        ):
+            ok, message = workflow.review_enrollment_request(
+                2, 501, "Pending Grades"
+            )
+
+        self.assertFalse(ok)
+        self.assertIn("changed while it was being reviewed", message)
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 501"
+        ).fetchone()[0]
+        self.assertEqual(status, "Rejected")
+
     def test_non_registrar_cannot_review_request(self):
         ok, message = workflow.review_enrollment_request(
             3, 501, "Pending Grades"

@@ -1466,8 +1466,16 @@ def review_enrollment_request(
             UPDATE enrollment_requests
             SET status = ?, verified_by = ?, verified_at = CURRENT_TIMESTAMP,
                 verification_notes = ?
-            WHERE request_id = ?
-        """, (decision, registrar_user_id, notes or None, request_id))
+            WHERE request_id = ? AND status = ?
+        """, (
+            decision, registrar_user_id, notes or None, request_id, current[1]
+        ))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "This enrollment request changed while it was being reviewed. "
+                "Refresh the Registrar queue and review its current status."
+            )
         connection.commit()
         return True, f"Request marked as {decision}."
     except sqlite3.Error as error:
