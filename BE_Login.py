@@ -319,6 +319,60 @@ def reset_account_password(email, answer, new_password):
         connection.close()
 
 
+def change_account_password(user_id, current_password, new_password):
+    """Change the authenticated account password after verifying the current one."""
+    if not user_id or not current_password or not new_password:
+        return False, "Please complete all password fields."
+
+    password_ok, password_message = validate_password_strength(new_password)
+    if not password_ok:
+        return False, password_message
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT password, role
+            FROM users
+            WHERE user_id = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+        """, (user_id,))
+        account = cursor.fetchone()
+
+        if account is None:
+            return False, "Account not found or not authorized."
+
+        stored_hash, _role = account
+        if not verify_password(current_password, stored_hash):
+            return False, "Current password is incorrect."
+
+        if verify_password(new_password, stored_hash):
+            return False, "Your new password must be different from your current password."
+
+        new_hash = hash_password(new_password)
+        cursor.execute("""
+            UPDATE users
+            SET password = ?, must_change_password = 0
+            WHERE user_id = ?
+              AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+        """, (new_hash, user_id))
+
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Unable to change password. Please try again."
+
+        connection.commit()
+        return True, "Password changed successfully."
+
+    except Exception:
+        connection.rollback()
+        return False, "Unable to change password. Please try again."
+
+    finally:
+        connection.close()
+
+
 # Backward-compatible aliases for older imports.
 complete_student_first_login = complete_first_login
 get_student_security_question = get_account_security_question
