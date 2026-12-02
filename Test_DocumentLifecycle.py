@@ -8,6 +8,11 @@ from BE_AccountLifecycle import (
     set_account_status,
     set_student_academic_status,
 )
+from BE_Login import login_user
+from BE_EnrollmentRequests import (
+    set_enrollment_control,
+    submit_student_enrollment_request,
+)
 from BE_StudentDocuments import (
     create_document_requirement,
     submit_student_document,
@@ -135,6 +140,18 @@ class DocumentLifecycleTests(unittest.TestCase):
         ok, message = get_document_storage_path(other_user_id, document_id)
         self.assertFalse(ok)
 
+    def test_required_documents_block_enrollment_until_verified(self):
+        ok, message = set_enrollment_control(
+            self.admin_id, True, self.period_id, ["1st Year"]
+        )
+        self.assertTrue(ok, message)
+
+        ok, message = submit_student_enrollment_request(
+            self.student_user_id, "1st Year", []
+        )
+        self.assertFalse(ok)
+        self.assertIn("required documents", str(message).lower())
+
     def test_account_and_academic_status_are_separate(self):
         ok, message = set_student_academic_status(
             self.admin_id, self.student_user_id, "Graduated"
@@ -153,6 +170,10 @@ class DocumentLifecycleTests(unittest.TestCase):
         """, (self.student_user_id,)).fetchone()
         connection.close()
         self.assertEqual(row, ("Inactive", "Graduated"))
+
+        ok, message = login_user("student@mpc.edu.ph", "any-password")
+        self.assertFalse(ok)
+        self.assertIn("inactive", str(message).lower())
 
 
 if __name__ == "__main__":
