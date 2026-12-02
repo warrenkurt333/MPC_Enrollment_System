@@ -19,3 +19,6 @@ venv/
 build/
 dist/
 *.spec
+
+# Student document uploads (never commit private records)
+student_documents/
