@@ -116,7 +116,7 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             FROM enrollment_requests WHERE request_id = 501
         """).fetchone()
         self.assertEqual(row[0], "Program Chair Verified")
-        self.assertIn("Academic history reviewed", row[1])
+        self.assertEqual(row[1], "")  # Registrar verification notes stay separate.
         audit = self.connection.execute("""
             SELECT program_chair_verified_by, program_chair_verified_at,
                    program_chair_decision, program_chair_reason,
