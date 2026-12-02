@@ -804,7 +804,7 @@ def show_students_page():
 
             if confirm:
 
-                success, message = delete_student(student[0])
+                success, message = delete_student(MANAGEMENT_USER_ID, student[0])
 
                 if success:
                     messagebox.showinfo("Success", message)
@@ -940,6 +940,7 @@ def show_students_page():
             user_id = student[0]
 
             success, message = update_student(
+                MANAGEMENT_USER_ID,
                 user_id,
                 EditName.get(),
                 EditEmail.get(),
@@ -990,9 +991,9 @@ def show_students_page():
         keyword = SearchEntry.get().strip()
 
         if keyword:
-            students = search_students(keyword)
+            students = search_students(MANAGEMENT_USER_ID, keyword)
         else:
-            students = get_all_students()
+            students = get_all_students(MANAGEMENT_USER_ID)
 
         headers = [
             "Student ID",
