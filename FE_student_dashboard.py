@@ -4,7 +4,7 @@ import subprocess
 import customtkinter
 import tkinter
 from datetime import datetime
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -25,6 +25,11 @@ from Curriculum_Checklist_PDF import (
 from BE_StudentSubjectApproval import (
     get_student_subject_approval,
     submit_student_subject_approval,
+)
+from BE_StudentDocuments import (
+    get_student_document_requirements,
+    submit_student_document,
+    get_student_document_history,
 )
 
 
@@ -159,6 +164,17 @@ EnrollmentButton.pack(
     padx=15,
     pady=8
 )
+
+DocumentsButton = create_styled_button(
+    master=Sidebar,
+    text="My Documents",
+    height=40,
+    fg_color="transparent",
+    hover_color="#49365F",
+    text_color="#FFFFFF",
+    anchor="w"
+)
+DocumentsButton.pack(fill="x", padx=15, pady=8)
 
 EAFButton = create_styled_button(
     master=Sidebar,
@@ -1252,15 +1268,134 @@ EnrollmentStatusFrame = customtkinter.CTkFrame(
 EAFFrame = customtkinter.CTkFrame(
     master=MainContent, fg_color="transparent"
 )
+DocumentsFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
 
 
 def _hide_student_pages():
-    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame, EAFFrame):
+    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame, EAFFrame, DocumentsFrame):
         frame.pack_forget()
     WelcomeLabel.pack_forget()
     SubtitleLabel.pack_forget()
     CardsFrame.pack_forget()
     InstructionsCard.pack_forget()
+
+
+
+def show_student_documents_page():
+    _hide_student_pages()
+    for widget in DocumentsFrame.winfo_children():
+        widget.destroy()
+    DocumentsFrame.pack(fill="both", expand=True)
+
+    customtkinter.CTkLabel(
+        DocumentsFrame, text="MY DOCUMENTS",
+        font=("Arial", 26, "bold"), text_color="#3B2854"
+    ).pack(anchor="w", pady=(10, 5))
+    customtkinter.CTkLabel(
+        DocumentsFrame,
+        text="Upload the required enrollment documents and monitor each Registrar decision.",
+        font=("Arial", 13), text_color="#777080"
+    ).pack(anchor="w", pady=(0, 16))
+
+    ok, context = get_student_enrollment_context(user_id)
+    if not ok:
+        customtkinter.CTkLabel(
+            DocumentsFrame, text=str(context),
+            font=("Arial", 13), text_color="#B00020"
+        ).pack(anchor="w", pady=10)
+        return
+    period_id = context["current_period"][0]
+
+    def refresh_documents():
+        for child in document_list.winfo_children():
+            child.destroy()
+        loaded, rows = get_student_document_requirements(user_id, period_id)
+        if not loaded:
+            customtkinter.CTkLabel(
+                document_list, text=str(rows), text_color="#B00020"
+            ).pack(anchor="w", padx=12, pady=12)
+            return
+        if not rows:
+            customtkinter.CTkLabel(
+                document_list,
+                text="No document requirements have been configured for your program and year level.",
+                font=("Arial", 13), text_color="#777080",
+                wraplength=760, justify="left"
+            ).pack(anchor="w", padx=12, pady=16)
+            return
+
+        for row in rows:
+            (requirement_id, code, name, description, required,
+             document_id, version, status, uploaded_at) = row
+            card = customtkinter.CTkFrame(
+                document_list, fg_color="#FFFFFF",
+                corner_radius=10, border_width=1, border_color="#E4DFE9"
+            )
+            card.pack(fill="x", padx=6, pady=6)
+            heading = f"{name} ({code})" + (" • REQUIRED" if required else " • OPTIONAL")
+            customtkinter.CTkLabel(
+                card, text=heading, font=("Arial", 15, "bold"),
+                text_color="#3B2854"
+            ).pack(anchor="w", padx=14, pady=(12, 3))
+            customtkinter.CTkLabel(
+                card,
+                text=(description or "No additional instructions.")
+                     + f"\nStatus: {status or 'Not submitted'}"
+                     + (f"  |  Version: {version}" if version else ""),
+                font=("Arial", 12), text_color="#5E5368",
+                justify="left", anchor="w"
+            ).pack(anchor="w", padx=14, pady=(0, 9))
+
+            actions = customtkinter.CTkFrame(card, fg_color="transparent")
+            actions.pack(fill="x", padx=10, pady=(0, 10))
+
+            def upload(req_id=requirement_id):
+                path = filedialog.askopenfilename(
+                    parent=studentDashboard,
+                    title="Select enrollment document",
+                    filetypes=[("PDF or scanned image", "*.pdf *.png *.jpg *.jpeg")]
+                )
+                if not path:
+                    return
+                saved, result = submit_student_document(
+                    user_id, req_id, period_id, path
+                )
+                if not saved:
+                    messagebox.showerror("Upload Failed", str(result), parent=studentDashboard)
+                    return
+                messagebox.showinfo("Document Uploaded", "Your document was submitted for Registrar review.", parent=studentDashboard)
+                refresh_documents()
+
+            create_styled_button(
+                actions, text="UPLOAD / RESUBMIT", width=170, height=34,
+                fg_color="#E7BD35", hover_color="#D4A91E",
+                text_color="#252525", command=upload
+            ).pack(side="left", padx=4)
+
+            if document_id:
+                def show_history(doc_id=document_id):
+                    history_ok, history = get_student_document_history(user_id, doc_id)
+                    if not history_ok:
+                        messagebox.showerror("History", str(history), parent=studentDashboard)
+                        return
+                    details = "\n\n".join(
+                        f"{item[0]} — {item[2]}\n{item[1] or 'No remarks'}\nBy: {item[3]}"
+                        for item in history
+                    )
+                    messagebox.showinfo("Document Review History", details, parent=studentDashboard)
+                create_styled_button(
+                    actions, text="VIEW HISTORY", width=130, height=34,
+                    fg_color="#402D5A", hover_color="#59436F",
+                    text_color="#FFFFFF", command=show_history
+                ).pack(side="left", padx=4)
+
+    document_list = customtkinter.CTkScrollableFrame(
+        DocumentsFrame, fg_color="transparent"
+    )
+    document_list.pack(fill="both", expand=True)
+    refresh_documents()
 
 
 def show_enrollment_page():
@@ -2073,6 +2208,7 @@ EAFButton.configure(command=show_released_eaf_page)
 DashboardButton.configure(command=show_dashboard_page)
 ProfileButton.configure(command=show_profile_page)
 CurriculumButton.configure(command=show_curriculum_page)
+DocumentsButton.configure(command=show_student_documents_page)
 
 
 studentDashboard.mainloop()
