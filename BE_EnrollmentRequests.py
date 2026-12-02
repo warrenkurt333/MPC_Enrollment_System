@@ -263,11 +263,18 @@ def _ensure_request_tables(cursor):
 
 def _mark_abandoned_enrollment_requests(cursor):
     """Mark inactive pre-assignment requests abandoned after 30 days."""
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    columns = {row[1] for row in cursor.fetchall()}
+    activity_expression = (
+        "COALESCE(last_activity_at, submitted_at, CURRENT_TIMESTAMP)"
+        if "last_activity_at" in columns
+        else "COALESCE(submitted_at, CURRENT_TIMESTAMP)"
+    )
     placeholders = ", ".join("?" for _ in ABANDONABLE_REQUEST_STATUSES)
     cursor.execute(f"""
         UPDATE enrollment_requests SET status = 'Abandoned'
         WHERE status IN ({placeholders})
-          AND datetime(COALESCE(last_activity_at, submitted_at, CURRENT_TIMESTAMP))
+          AND datetime({activity_expression})
               <= datetime('now', '-{ABANDONED_AFTER_DAYS} days')
     """, ABANDONABLE_REQUEST_STATUSES)
     return cursor.rowcount
