@@ -19,7 +19,7 @@ class MPCEmailPolicyTests(unittest.TestCase):
                 self.assertIsNone(normalize_mpc_email(email))
 
     def test_student_creation_rejects_non_mpc_email_before_database_access(self):
-        ok, message = add_student("TEST-001", "Test Student", "student@example.com",
+        ok, message = add_student(1, "TEST-001", "Test Student", "student@example.com",
                                   "BSCpE", "1st Year", "StrongPass2026")
         self.assertFalse(ok)
         self.assertIn("@mpc.edu.ph", message)

@@ -98,11 +98,12 @@ class AddStudentTests(unittest.TestCase):
         self.assertTrue(success, message)
         user = self.anchor.execute("""
             SELECT full_name, email, role, must_change_password, password
-            FROM users
-        """).fetchone()
+            FROM users WHERE email = ?
+        """, ("demo@mpc.edu.ph",)).fetchone()
         student = self.anchor.execute("""
             SELECT student_id, program, year_level FROM students
-        """).fetchone()
+            WHERE student_id = ?
+        """, ("DEMO-001",)).fetchone()
 
         self.assertEqual(user[:4], (
             "Demo Student", "demo@mpc.edu.ph", "Student", 1
@@ -204,7 +205,7 @@ class AddStudentTests(unittest.TestCase):
         self.assertFalse(success)
         self.assertEqual(message, "Email or Student ID already exists.")
         self.assertEqual(
-            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 2
         )
         self.assertEqual(
             self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0],
