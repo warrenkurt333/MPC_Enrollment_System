@@ -311,7 +311,19 @@ def save_student_enrollment(
             return False, "Student already has an enrollment for this academic period!"
 
         selected_subjects = result["selected_subjects"]
-        from BE_ProgramChairRules import _subject_rule_violations
+        from BE_ProgramChairRules import (
+            _previously_passed_subject_violations,
+            _subject_rule_violations,
+        )
+        completed_subject_violations = _previously_passed_subject_violations(
+            cursor, student_record_id, selected_subjects
+        )
+        if completed_subject_violations:
+            return False, (
+                "Subject assignment blocked. " +
+                "; ".join(completed_subject_violations)
+            )
+
         curriculum_ok, curriculum = get_curriculum_with_prerequisites(
             user_id, student_record_id
         )
