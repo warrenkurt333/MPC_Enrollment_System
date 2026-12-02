@@ -19,7 +19,9 @@ from BE_StudentProfile import (
 )
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
-from Curriculum_Checklist_PDF import (\n    export_curriculum_checklist_pdf, open_curriculum_checklist_preview\n)
+from Curriculum_Checklist_PDF import (
+    export_curriculum_checklist_pdf, open_curriculum_checklist_preview
+)
 from BE_StudentSubjectApproval import (
     get_student_subject_approval,
     submit_student_subject_approval,
