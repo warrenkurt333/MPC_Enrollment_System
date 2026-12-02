@@ -405,3 +405,51 @@ def get_document_storage_path(actor_user_id, document_id):
         return False, f"Unable to access document: {error}"
     finally:
         connection.close()
+
+
+
+def get_document_requirements_admin(admin_user_id):
+    """List configured requirements for the Admin configuration screen."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        if not _is_admin(cursor, admin_user_id):
+            return False, "Admin authorization required."
+        rows = cursor.execute("""
+            SELECT r.requirement_id, r.document_code, r.document_name,
+                   COALESCE(p.program_code, 'All Programs'),
+                   COALESCE(r.year_level, 'All Years'),
+                   r.academic_period_id, r.is_required, r.is_active
+            FROM document_requirements r
+            LEFT JOIN programs p ON p.program_id=r.program_id
+            ORDER BY r.is_active DESC, r.document_name
+        """).fetchall()
+        return True, rows
+    except Exception as error:
+        return False, f"Unable to load document requirements: {error}"
+    finally:
+        connection.close()
+
+
+def set_document_requirement_active(admin_user_id, requirement_id, is_active):
+    """Admin-only soft disable/enable; historical submissions are retained."""
+    connection = connect_db()
+    set_audit_actor(connection, admin_user_id)
+    cursor = connection.cursor()
+    try:
+        if not _is_admin(cursor, admin_user_id):
+            return False, "Admin authorization required."
+        cursor.execute("""
+            UPDATE document_requirements SET is_active=?
+            WHERE requirement_id=?
+        """, (int(bool(is_active)), requirement_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, "Document requirement not found."
+        connection.commit()
+        return True, "Document requirement updated."
+    except Exception as error:
+        connection.rollback()
+        return False, f"Unable to update requirement: {error}"
+    finally:
+        connection.close()
