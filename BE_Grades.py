@@ -643,7 +643,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
               ON e.student_record_id = er.student_record_id
              AND e.academic_period_id = er.academic_period_id
             WHERE er.student_record_id = ? AND er.academic_period_id = ?
-              AND er.status IN ('Grades Encoded', 'Grades Released')
+              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
         """, (student_record_id, academic_period_id))
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
