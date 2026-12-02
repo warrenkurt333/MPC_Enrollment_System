@@ -13,12 +13,14 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
             CREATE TABLE academic_periods (academic_period_id INTEGER PRIMARY KEY);
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER,
+                academic_period_id INTEGER,
                 status TEXT NOT NULL
             );
             INSERT INTO users VALUES (1);
             INSERT INTO students VALUES (1);
             INSERT INTO academic_periods VALUES (1);
-            INSERT INTO enrollments VALUES (1, 'Pending');
+            INSERT INTO enrollments VALUES (1, 1, 1, 'Pending');
         """)
         _ensure_request_tables(self.connection.cursor())
         self.connection.execute("""
@@ -131,10 +133,31 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
                 "INSERT INTO enrollments (enrollment_id, status) VALUES (2, 'Enrolled')"
             )
 
-    def test_new_enrollment_can_start_in_an_initial_status(self):
-        self.connection.execute(
-            "INSERT INTO enrollments (enrollment_id, status) VALUES (2, 'For Assessment')"
-        )
+    def test_new_enrollment_requires_program_chair_verified_request(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError,
+            "Enrollment requires a Program Chair verified request",
+        ):
+            self.connection.execute("""
+                INSERT INTO enrollments
+                    (enrollment_id, student_record_id, academic_period_id, status)
+                VALUES (2, 1, 1, 'For Assessment')
+            """)
+
+        for status in (
+            "Pending Grades",
+            "Previous Grades Encoded",
+            "Program Chair Verified",
+        ):
+            self.connection.execute(
+                "UPDATE enrollment_requests SET status = ? WHERE request_id = 1",
+                (status,),
+            )
+        self.connection.execute("""
+            INSERT INTO enrollments
+                (enrollment_id, student_record_id, academic_period_id, status)
+            VALUES (2, 1, 1, 'For Assessment')
+        """)
         self.assertEqual(
             self.connection.execute(
                 "SELECT status FROM enrollments WHERE enrollment_id = 2"

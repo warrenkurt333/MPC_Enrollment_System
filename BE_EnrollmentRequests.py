@@ -288,6 +288,27 @@ def _ensure_request_tables(cursor):
     # after the Registrar releases the EAF. Enrolled is a terminal state here.
     cursor.execute("PRAGMA table_info(enrollments)")
     enrollment_columns = {row[1] for row in cursor.fetchall()}
+    if {
+        "status", "student_record_id", "academic_period_id"
+    }.issubset(enrollment_columns):
+        cursor.execute("DROP TRIGGER IF EXISTS require_verified_request_for_enrollment")
+        cursor.execute("""
+            CREATE TRIGGER require_verified_request_for_enrollment
+            BEFORE INSERT ON enrollments
+            WHEN NOT EXISTS (
+                SELECT 1
+                FROM enrollment_requests er
+                WHERE er.student_record_id = NEW.student_record_id
+                  AND er.academic_period_id = NEW.academic_period_id
+                  AND er.status = 'Program Chair Verified'
+            )
+            BEGIN
+                SELECT RAISE(
+                    ABORT,
+                    'Enrollment requires a Program Chair verified request'
+                );
+            END
+        """)
     if "status" in enrollment_columns:
         cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_initial_status")
         cursor.execute("""
