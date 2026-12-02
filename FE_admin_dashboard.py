@@ -507,7 +507,7 @@ def show_document_requirements_page():
         form, width=145, placeholder_text="Period ID (optional)"
     )
     period_entry.grid(row=0, column=4, padx=8, pady=12)
-    required_var = customtkinter.BooleanVar(value=True)
+    required_var = tkinter.BooleanVar(value=True)
     customtkinter.CTkCheckBox(
         form, text="Required", variable=required_var
     ).grid(row=0, column=5, padx=8, pady=12)
