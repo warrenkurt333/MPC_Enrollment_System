@@ -59,12 +59,24 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
                 new_status
             )
 
-    def test_correction_and_rejection_can_be_resubmitted(self):
-        for terminal_review_status in ("For Correction", "Rejected"):
+    def test_only_correction_can_be_resubmitted(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'For Correction' WHERE request_id = 1"
+        )
+        self.transition_request("Pending Verification")
+        self.assertEqual(
             self.connection.execute(
-                "UPDATE enrollment_requests SET status = ? WHERE request_id = 1",
-                (terminal_review_status,)
-            )
+                "SELECT status FROM enrollment_requests WHERE request_id = 1"
+            ).fetchone()[0],
+            "Pending Verification",
+        )
+
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Rejected' WHERE request_id = 1"
+        )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "Invalid enrollment request status transition"
+        ):
             self.transition_request("Pending Verification")
 
     def test_invalid_request_transition_is_rejected(self):
