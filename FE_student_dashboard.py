@@ -1627,6 +1627,12 @@ def show_enrollment_status_page():
         font=("Arial", 14), text_color="#555555",
         justify="left", anchor="w"
     ).pack(anchor="w", padx=20, pady=(0, 18))
+    if status and status[2] == "For Correction":
+        create_styled_button(
+            status_card, text="CORRECT ENROLLMENT REQUEST",
+            height=38, fg_color="#E7BD35", hover_color="#D4A91E",
+            text_color="#111111", command=show_enrollment_page
+        ).pack(anchor="e", padx=18, pady=(0, 14))
 
     approval_ok, approval_data = get_student_subject_approval(user_id)
     if not approval_ok:
