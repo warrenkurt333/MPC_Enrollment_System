@@ -340,37 +340,89 @@ def _install_relational_integrity_controls(connection):
         """)
 
     if _table_exists(cursor, "enrollment_subject_approval_items"):
+        # Recreate these triggers so older databases receive the more precise
+        # missing-reference checks as well as the cross-record consistency checks.
+        cursor.execute("DROP TRIGGER IF EXISTS validate_subject_approval_item_refs_insert")
+        cursor.execute("DROP TRIGGER IF EXISTS validate_subject_approval_item_refs_update")
         cursor.execute("""
-            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_refs_insert
+            CREATE TRIGGER validate_subject_approval_item_refs_insert
             BEFORE INSERT ON enrollment_subject_approval_items
             WHEN NOT EXISTS (
-                SELECT 1 FROM enrollment_subject_approvals a
-                JOIN enrollments e ON e.enrollment_id=a.enrollment_id
-                JOIN student_subjects ss ON ss.student_subject_id=NEW.student_subject_id
-                JOIN curriculum_subjects cs ON cs.curriculum_subject_id=NEW.curriculum_subject_id
-                WHERE a.approval_id=NEW.approval_id
-                  AND ss.curriculum_subject_id=NEW.curriculum_subject_id
-                  AND e.student_record_id=ss.student_record_id
-                  AND e.academic_period_id=ss.academic_period_id
+                SELECT 1 FROM enrollment_subject_approvals
+                WHERE approval_id = NEW.approval_id
             )
-            BEGIN SELECT RAISE(ABORT, 'Subject approval item must match the enrollment student, period, and assigned curriculum subject'); END
+              OR NOT EXISTS (
+                SELECT 1 FROM student_subjects
+                WHERE student_subject_id = NEW.student_subject_id
+            )
+              OR NOT EXISTS (
+                SELECT 1 FROM curriculum_subjects
+                WHERE curriculum_subject_id = NEW.curriculum_subject_id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'Subject approval item references an unknown approval or subject');
+            END
         """)
         cursor.execute("""
-            CREATE TRIGGER IF NOT EXISTS validate_subject_approval_item_refs_update
+            CREATE TRIGGER validate_subject_approval_item_refs_update
             BEFORE UPDATE OF approval_id,student_subject_id,curriculum_subject_id
             ON enrollment_subject_approval_items
             WHEN NOT EXISTS (
-                SELECT 1 FROM enrollment_subject_approvals a
-                JOIN enrollments e ON e.enrollment_id=a.enrollment_id
-                JOIN student_subjects ss ON ss.student_subject_id=NEW.student_subject_id
-                JOIN curriculum_subjects cs ON cs.curriculum_subject_id=NEW.curriculum_subject_id
-                WHERE a.approval_id=NEW.approval_id
-                  AND ss.curriculum_subject_id=NEW.curriculum_subject_id
-                  AND e.student_record_id=ss.student_record_id
-                  AND e.academic_period_id=ss.academic_period_id
+                SELECT 1 FROM enrollment_subject_approvals
+                WHERE approval_id = NEW.approval_id
             )
-            BEGIN SELECT RAISE(ABORT, 'Subject approval item must match the enrollment student, period, and assigned curriculum subject'); END
+              OR NOT EXISTS (
+                SELECT 1 FROM student_subjects
+                WHERE student_subject_id = NEW.student_subject_id
+            )
+              OR NOT EXISTS (
+                SELECT 1 FROM curriculum_subjects
+                WHERE curriculum_subject_id = NEW.curriculum_subject_id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'Subject approval item references an unknown approval or subject');
+            END
         """)
+        cursor.execute("""
+            CREATE TRIGGER validate_subject_approval_item_scope_insert
+            BEFORE INSERT ON enrollment_subject_approval_items
+            WHEN EXISTS (
+                SELECT 1
+                FROM enrollment_subject_approvals a
+                JOIN enrollments e ON e.enrollment_id = a.enrollment_id
+                JOIN student_subjects ss ON ss.student_subject_id = NEW.student_subject_id
+                WHERE a.approval_id = NEW.approval_id
+                  AND (
+                      ss.curriculum_subject_id <> NEW.curriculum_subject_id
+                      OR e.student_record_id <> ss.student_record_id
+                      OR e.academic_period_id <> ss.academic_period_id
+                  )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'Subject approval item must match the enrollment student, period, and assigned curriculum subject');
+            END
+        """)
+        cursor.execute("""
+            CREATE TRIGGER validate_subject_approval_item_scope_update
+            BEFORE UPDATE OF approval_id,student_subject_id,curriculum_subject_id
+            ON enrollment_subject_approval_items
+            WHEN EXISTS (
+                SELECT 1
+                FROM enrollment_subject_approvals a
+                JOIN enrollments e ON e.enrollment_id = a.enrollment_id
+                JOIN student_subjects ss ON ss.student_subject_id = NEW.student_subject_id
+                WHERE a.approval_id = NEW.approval_id
+                  AND (
+                      ss.curriculum_subject_id <> NEW.curriculum_subject_id
+                      OR e.student_record_id <> ss.student_record_id
+                      OR e.academic_period_id <> ss.academic_period_id
+                  )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'Subject approval item must match the enrollment student, period, and assigned curriculum subject');
+            END
+        """)
+
 
 
 class AuditedConnection(sqlite3.Connection):
