@@ -14,6 +14,7 @@ from BE_Curriculum import normalize_curriculum_year_level
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
 from UI_Styles import create_styled_button
+from FE_ChangePassword import open_change_password_window
 
 
 
@@ -2583,6 +2584,20 @@ for button_text in navigation_buttons:
         padx=15,
         pady=5
     )
+
+
+changePasswordButton = create_styled_button(
+    sidebar,
+    text="Change Password",
+    font=("Arial", 13, "bold"),
+    height=40,
+    corner_radius=8,
+    fg_color="transparent",
+    hover_color="#59436F",
+    text_color="#FFFFFF",
+    command=lambda: open_change_password_window(app, user_id)
+)
+changePasswordButton.pack(side="bottom", fill="x", padx=15, pady=(8, 0))
 
 
 def logout_user():
