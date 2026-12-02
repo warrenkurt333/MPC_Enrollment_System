@@ -342,6 +342,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
     cursor = connection.cursor()
     try:
         _ensure_eaf_tables(cursor)
+        _ensure_request_tables(cursor)
         if not _authorized_registrar(cursor, user_id):
             return False, "Access denied."
         cursor.execute("""
