@@ -280,6 +280,17 @@ def _mark_abandoned_enrollment_requests(cursor):
     return cursor.rowcount
 
 
+def _touch_enrollment_request_activity(cursor, request_id):
+    """Refresh activity time when the migrated column is available."""
+    cursor.execute("PRAGMA table_info(enrollment_requests)")
+    if "last_activity_at" in {row[1] for row in cursor.fetchall()}:
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET last_activity_at = CURRENT_TIMESTAMP
+            WHERE request_id = ?
+        """, (request_id,))
+
+
 def _get_latest_student_enrolled_period(cursor, student_record_id, current_period):
     """Find the student's most recent enrolled term before the active term.
 
@@ -976,12 +987,12 @@ def submit_student_enrollment_request(
             # Keep the previous decision, Registrar feedback, and submitted
             # subject/grade details before replacing the active revision.
             _archive_enrollment_request_revision(cursor, request_id)
+            _touch_enrollment_request_activity(cursor, request_id)
             cursor.execute("""
                 UPDATE enrollment_requests
                 SET student_type = ?, student_classification = ?,
                     status = 'Pending Verification',
                     submitted_at = CURRENT_TIMESTAMP,
-                    last_activity_at = CURRENT_TIMESTAMP,
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
@@ -1591,9 +1602,10 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             if request[1] == "Previous Grades Encoded" or not pending_count
             else "Pending Grades"
         )
+        _touch_enrollment_request_activity(cursor, request_id)
         cursor.execute("""
             UPDATE enrollment_requests
-            SET status = ?, last_activity_at = CURRENT_TIMESTAMP
+            SET status = ?
             WHERE request_id = ?
         """, (next_status, request_id))
         connection.commit()
@@ -1687,10 +1699,10 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
             return False, "This request is not ready for Program Chair verification."
         if normalize_program_code(request[1]) != normalize_program_code(assignment[0]):
             return False, "This student is outside your assigned program."
+        _touch_enrollment_request_activity(cursor, request_id)
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Program Chair Verified',
-                last_activity_at = CURRENT_TIMESTAMP,
                 verification_notes = COALESCE(verification_notes, '')
                     || CASE WHEN ? = '' THEN '' ELSE char(10) || ? END
             WHERE request_id = ?
