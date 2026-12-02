@@ -426,10 +426,56 @@ def _migration_202612_student_data_management(connection):
 
 
 
+def _migration_202612_fix_profile_lrn_upsert(connection):
+    """Allow a profile UPSERT to retain its own LRN while rejecting other users' duplicates."""
+    cursor = connection.cursor()
+    if not _table_exists(cursor, "student_profile_details"):
+        return
+
+    # Recreate the INSERT trigger because the earlier version incorrectly
+    # treated the same user's existing row as a duplicate during UPSERT.
+    cursor.executescript("""
+        DROP TRIGGER IF EXISTS validate_profile_lrn_insert;
+        CREATE TRIGGER validate_profile_lrn_insert
+        BEFORE INSERT ON student_profile_details
+        WHEN TRIM(COALESCE(NEW.lrn,'')) <> ''
+         AND (
+            length(TRIM(NEW.lrn)) <> 12
+            OR TRIM(NEW.lrn) GLOB '*[^0-9]*'
+            OR EXISTS (
+                SELECT 1 FROM student_profile_details p
+                WHERE TRIM(p.lrn)=TRIM(NEW.lrn)
+                  AND p.user_id<>NEW.user_id
+            )
+         )
+        BEGIN
+            SELECT RAISE(ABORT, 'LRN must be 12 digits and unique');
+        END;
+
+        DROP TRIGGER IF EXISTS validate_profile_lrn_update;
+        CREATE TRIGGER validate_profile_lrn_update
+        BEFORE UPDATE OF lrn ON student_profile_details
+        WHEN TRIM(COALESCE(NEW.lrn,'')) <> ''
+         AND (
+            length(TRIM(NEW.lrn)) <> 12
+            OR TRIM(NEW.lrn) GLOB '*[^0-9]*'
+            OR EXISTS (
+                SELECT 1 FROM student_profile_details p
+                WHERE TRIM(p.lrn)=TRIM(NEW.lrn)
+                  AND p.user_id<>NEW.user_id
+            )
+         )
+        BEGIN
+            SELECT RAISE(ABORT, 'LRN must be 12 digits and unique');
+        END;
+    """)
+
+
 MIGRATIONS = (
     ("2026_11_central_security_setup", _migration_202611_security_setup),
     ("2026_12_relational_architecture", _migration_202612_relational_architecture),
     ("2026_12_student_data_management", _migration_202612_student_data_management),
+    ("2026_12_fix_profile_lrn_upsert", _migration_202612_fix_profile_lrn_upsert),
 )
 
 
