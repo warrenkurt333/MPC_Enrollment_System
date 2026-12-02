@@ -551,20 +551,78 @@ add_profile_field(
     profile_details.get("civil_status") or "Select",
     options=["Select", "Single", "Married"]
 )
-def format_profile_birthdate(value):
+def parse_profile_birthdate(value):
     value = str(value or "").strip()
-    for old_format in ("%m/%d/%Y", "%d-%m-%Y"):
+    for old_format in ("%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y"):
         try:
-            return datetime.strptime(value, old_format).strftime("%d-%m-%Y")
+            return datetime.strptime(value, old_format).strftime("%m-%d-%Y")
         except ValueError:
             pass
-    return value
+    return ""
 
 
-add_profile_field(
-    student_fields_grid, "BIRTHDATE (DD-MM-YYYY)", "birthdate", 3, 1,
-    format_profile_birthdate(profile_details.get("birthdate", ""))
+class BirthdateInput:
+    """Three-part MM-DD-YYYY input that returns the backend's DD-MM-YYYY format."""
+    def __init__(self, parent, initial=""):
+        self.frame = customtkinter.CTkFrame(parent, fg_color="transparent")
+        parsed = parse_profile_birthdate(initial)
+        parts = parsed.split("-") if parsed else ["", "", ""]
+        self.month = customtkinter.CTkEntry(
+            self.frame, height=40, width=72, placeholder_text="MM",
+            justify="center", border_color="#D8D1E0"
+        )
+        self.day = customtkinter.CTkEntry(
+            self.frame, height=40, width=72, placeholder_text="DD",
+            justify="center", border_color="#D8D1E0"
+        )
+        self.year = customtkinter.CTkEntry(
+            self.frame, height=40, width=104, placeholder_text="YYYY",
+            justify="center", border_color="#D8D1E0"
+        )
+        for widget, value in zip((self.month, self.day, self.year), parts):
+            if value:
+                widget.insert(0, value)
+        self.month.pack(side="left", fill="x", expand=True)
+        customtkinter.CTkLabel(
+            self.frame, text="-", text_color="#777080"
+        ).pack(side="left", padx=5)
+        self.day.pack(side="left", fill="x", expand=True)
+        customtkinter.CTkLabel(
+            self.frame, text="-", text_color="#777080"
+        ).pack(side="left", padx=5)
+        self.year.pack(side="left", fill="x", expand=True)
+
+    def get(self):
+        month, day, year = self.month.get().strip(), self.day.get().strip(), self.year.get().strip()
+        if not (month or day or year):
+            return ""
+        if not (month and day and year):
+            return f"{day}-{month}-{year}"
+        return f"{day.zfill(2)}-{month.zfill(2)}-{year}"
+
+    def configure(self, **kwargs):
+        state = kwargs.get("state")
+        if state:
+            for widget in (self.month, self.day, self.year):
+                widget.configure(state=state)
+
+    def delete(self, *_args):
+        for widget in (self.month, self.day, self.year):
+            widget.delete(0, "end")
+
+
+birthdate_field_frame = customtkinter.CTkFrame(
+    student_fields_grid, fg_color="transparent"
 )
+birthdate_field_frame.grid(row=3, column=1, sticky="ew", padx=14, pady=9)
+customtkinter.CTkLabel(
+    birthdate_field_frame, text="BIRTHDATE (MM - DD - YYYY)",
+    font=("Arial", 11, "bold"), text_color="#5E5368"
+).pack(anchor="w", pady=(0, 6))
+profile_fields["birthdate"] = BirthdateInput(
+    birthdate_field_frame, profile_details.get("birthdate", "")
+)
+profile_fields["birthdate"].frame.pack(fill="x")
 add_profile_field(
     student_fields_grid, "BIRTH PLACE", "birth_place", 4, 0,
     profile_details.get("birth_place", "")
@@ -729,7 +787,13 @@ def show_profile_summary(details):
 
         for index, (label, key) in enumerate(fields):
             row, column = divmod(index, 2)
-            value = str(details.get(key) or "").strip() or "—"
+            value = str(details.get(key) or "").strip()
+            if key == "birthdate" and value:
+                try:
+                    value = datetime.strptime(value, "%d-%m-%Y").strftime("%m-%d-%Y")
+                except ValueError:
+                    pass
+            value = value or "—"
             value_card = customtkinter.CTkFrame(
                 values_grid, fg_color="#F8F6FA", corner_radius=9
             )
