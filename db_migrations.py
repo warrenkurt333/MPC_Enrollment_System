@@ -500,6 +500,30 @@ def _migration_202612_documents_and_account_lifecycle(connection):
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_account_status ON users(account_status, role)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_academic_status ON students(academic_status)")
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_user_account_status_insert
+        BEFORE INSERT ON users
+        WHEN NEW.account_status NOT IN ('Active','Inactive','Suspended')
+        BEGIN SELECT RAISE(ABORT, 'Invalid account status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_user_account_status_update
+        BEFORE UPDATE OF account_status ON users
+        WHEN NEW.account_status NOT IN ('Active','Inactive','Suspended')
+        BEGIN SELECT RAISE(ABORT, 'Invalid account status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_student_academic_status_insert
+        BEFORE INSERT ON students
+        WHEN NEW.academic_status NOT IN ('Continuing','Graduated','Transferred','Leave of Absence','Withdrawn')
+        BEGIN SELECT RAISE(ABORT, 'Invalid student academic status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_student_academic_status_update
+        BEFORE UPDATE OF academic_status ON students
+        WHEN NEW.academic_status NOT IN ('Continuing','Graduated','Transferred','Leave of Absence','Withdrawn')
+        BEGIN SELECT RAISE(ABORT, 'Invalid student academic status'); END
+    """)
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS document_requirements (
