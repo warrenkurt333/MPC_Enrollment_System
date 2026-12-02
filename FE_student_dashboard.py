@@ -2183,6 +2183,7 @@ def show_profile_page():
     EnrollmentFrame.pack_forget()
     EnrollmentStatusFrame.pack_forget()
     EAFFrame.pack_forget()
+    DocumentsFrame.pack_forget()
 
     ProfileFrame.pack(fill="both", expand=True)
 
