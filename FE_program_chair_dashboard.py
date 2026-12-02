@@ -2545,6 +2545,42 @@ enrolled_value.pack()
 
 
 
+
+
+# Student List shortcut on the main Dashboard
+student_list_shortcut = ctk.CTkFrame(
+    main_content,
+    fg_color="#FFFFFF",
+    corner_radius=12,
+    border_width=1,
+    border_color="#E5BD20"
+)
+student_list_shortcut.pack(fill="x", padx=30, pady=(18, 10))
+
+ctk.CTkLabel(
+    student_list_shortcut,
+    text="STUDENT LIST",
+    font=("Arial", 16, "bold"),
+    text_color="#352447"
+).pack(anchor="w", padx=18, pady=(14, 3))
+
+ctk.CTkLabel(
+    student_list_shortcut,
+    text="View and search students under your assigned program.",
+    font=("Arial", 12),
+    text_color="#6B587D"
+).pack(anchor="w", padx=18, pady=(0, 10))
+
+create_styled_button(
+    student_list_shortcut,
+    text="OPEN STUDENT LIST",
+    height=38,
+    fg_color="#352447",
+    hover_color="#59436F",
+    command=open_student_list_window
+).pack(anchor="e", padx=18, pady=(0, 14))
+
+
 # Sidebar Title
 sidebarTitle = ctk.CTkLabel(
     sidebar,
