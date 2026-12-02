@@ -27,8 +27,8 @@ def set_account_status(admin_user_id, target_user_id, status):
         target = cursor.execute(
             "SELECT role FROM users WHERE user_id=?", (target_user_id,)
         ).fetchone()
-        if not target or target[0] not in ("Student", "Registrar", "Program Chair"):
-            return False, "Student or staff account not found."
+        if not target or target[0] != "Student":
+            return False, "Student account not found. Use Staff Account Management for Registrar/Program Chair deactivation."
         cursor.execute(
             "UPDATE users SET account_status=? WHERE user_id=?",
             (status, target_user_id)
