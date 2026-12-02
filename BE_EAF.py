@@ -360,6 +360,19 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             return False, "Only enrollments marked For Assessment can be edited."
 
         cursor.execute("""
+            SELECT status FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (enrollment[1], enrollment[2]))
+        linked_statuses = [row[0] for row in cursor.fetchall()]
+        if linked_statuses and any(
+            status not in ("Grades Encoded", "Verified") for status in linked_statuses
+        ):
+            return False, (
+                "EAF processing is blocked until the linked enrollment request "
+                "completes the required workflow steps."
+            )
+
+        cursor.execute("""
             SELECT esa.approval_id
             FROM enrollment_subject_approvals esa
             WHERE esa.enrollment_id = ? AND esa.status = 'Submitted'
