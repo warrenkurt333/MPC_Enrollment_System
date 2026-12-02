@@ -10,7 +10,6 @@ sys.path.append(os.path.abspath(
 from UI_Styles import create_styled_button
 from BE_Login import (
     login_user, complete_first_login,
-    get_account_security_question, reset_account_password,
     validate_password_strength, initialize_login_database
 )
 
@@ -282,156 +281,16 @@ def open_first_login_setup(user_data):
 
 
 def open_forgot_password():
-    recovery = customtkinter.CTkToplevel(login)
-    recovery.title("Account Password Recovery")
-    recovery.geometry("540x570")
-    recovery.resizable(False, False)
-    recovery.configure(fg_color="#402D5A")
-    recovery.transient(login)
-    recovery.grab_set()
-
-    card = customtkinter.CTkFrame(
-        recovery, fg_color="#FFFFFF", corner_radius=18,
-        border_width=2, border_color="#E5C12E"
+    """Direct account recovery through an authorized administrator."""
+    messagebox.showinfo(
+        "Account Password Recovery",
+        "For account security, self-service security-question recovery is "
+        "unavailable. Please contact your school system administrator or "
+        "authorized IT personnel to request a password reset. After an "
+        "administrator resets your password, you will be asked to set a new "
+        "password when you sign in.",
+        parent=login
     )
-    card.pack(fill="both", expand=True, padx=24, pady=22)
-
-    customtkinter.CTkLabel(
-        card, text="FORGOT PASSWORD",
-        font=("Arial", 22, "bold"), text_color="#352447"
-    ).pack(pady=(20, 8))
-
-    customtkinter.CTkLabel(
-        card, text="Enter your school email to retrieve your security question.",
-        font=("Arial", 12), text_color="#666666", wraplength=430
-    ).pack(padx=24, pady=(0, 14))
-
-    email_entry = customtkinter.CTkEntry(
-        card, placeholder_text="School email", height=40
-    )
-    email_entry.pack(fill="x", padx=32)
-    email_entry.insert(0, schoolMail.get().strip())
-
-    question_label = customtkinter.CTkLabel(
-        card, text="Security question will appear here.",
-        font=("Arial", 13, "bold"), text_color="#352447",
-        wraplength=430, justify="left"
-    )
-    question_label.pack(anchor="w", padx=32, pady=(18, 8))
-
-    answer_entry = customtkinter.CTkEntry(
-        card, placeholder_text="Your security answer", height=40
-    )
-    answer_entry.pack(fill="x", padx=32)
-
-    new_entry = customtkinter.CTkEntry(
-        card, placeholder_text="New password (at least 8 characters)",
-        show="*", height=40
-    )
-    new_entry.pack(fill="x", padx=32, pady=(12, 0))
-
-    confirm_entry = customtkinter.CTkEntry(
-        card, placeholder_text="Confirm new password", show="*", height=40
-    )
-    confirm_entry.pack(fill="x", padx=32, pady=(10, 0))
-
-    status_label = customtkinter.CTkLabel(
-        card, text="", font=("Arial", 11), text_color="#C0392B",
-        wraplength=430
-    )
-    status_label.pack(padx=28, pady=(8, 0))
-
-    recovery_state = {"question_loaded": False}
-
-    def load_question():
-        email = email_entry.get().strip()
-        success, result = get_account_security_question(email)
-        if not success:
-            recovery_state["question_loaded"] = False
-            question_label.configure(text="Security question unavailable.")
-            status_label.configure(text=str(result), text_color="#C0392B")
-            return
-
-        recovery_state["question_loaded"] = True
-        question_label.configure(text=f"Security Question: {result}")
-        status_label.configure(
-            text="Enter your answer and choose a new password.",
-            text_color="#287A3D"
-        )
-        answer_entry.focus_set()
-
-    def save_new_password():
-        if not recovery_state["question_loaded"]:
-            status_label.configure(
-                text="Please load your security question first.",
-                text_color="#C0392B"
-            )
-            return
-
-        password = new_entry.get()
-        confirmation = confirm_entry.get()
-
-        if not all([
-            email_entry.get().strip(), answer_entry.get().strip(),
-            password, confirmation
-        ]):
-            status_label.configure(
-                text="Please complete all recovery fields.",
-                text_color="#C0392B"
-            )
-            return
-
-        password_ok, password_message = validate_password_strength(password)
-        if not password_ok:
-            status_label.configure(
-                text=password_message, text_color="#C0392B"
-            )
-            new_entry.focus_set()
-            return
-
-        if password != confirmation:
-            status_label.configure(
-                text="Passwords do not match.",
-                text_color="#C0392B"
-            )
-            confirm_entry.focus_set()
-            return
-
-        success, result = reset_account_password(
-            email_entry.get().strip(),
-            answer_entry.get(),
-            password
-        )
-
-        if not success:
-            status_label.configure(text=str(result), text_color="#C0392B")
-            answer_entry.focus_set()
-            return
-
-        messagebox.showinfo(
-            "Password Reset",
-            str(result),
-            parent=recovery
-        )
-        recovery.grab_release()
-        recovery.destroy()
-        passwordInput.delete(0, "end")
-        passwordInput.focus_set()
-
-    create_styled_button(
-        card, text="LOAD SECURITY QUESTION", height=40,
-        fg_color="#352447", hover_color="#49365F",
-        text_color="#FFFFFF", command=load_question
-    ).pack(fill="x", padx=32, pady=(14, 8))
-
-    create_styled_button(
-        card, text="RESET PASSWORD", height=42,
-        fg_color="#E5BD20", hover_color="#CDA719",
-        text_color="#252525", command=save_new_password
-    ).pack(fill="x", padx=32, pady=(4, 14))
-
-    email_entry.focus_set()
-
 
 
 def show_login_error(message, color="#C0392B"):
