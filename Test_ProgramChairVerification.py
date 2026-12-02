@@ -52,7 +52,8 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             );
             CREATE TABLE enrollment_request_subjects (
                 request_subject_id INTEGER PRIMARY KEY,
-                request_id INTEGER NOT NULL
+                request_id INTEGER NOT NULL,
+                previous_grade TEXT
             );
 
             INSERT INTO users VALUES (7, 'Program Chair', 'Chair A');
@@ -145,6 +146,39 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             ok, rows = get_program_chair_verification_queue(7)
         self.assertTrue(ok)
         self.assertEqual(rows, [])
+        retained = self.connection.execute("""
+            SELECT request_id, status, program_chair_verified_by
+            FROM enrollment_requests WHERE request_id = 501
+        """).fetchone()
+        self.assertEqual(retained, (501, "Program Chair Verified", 7))
+
+    def test_completed_registrar_work_moves_request_to_chair_queue(self):
+        from BE_EnrollmentRequests import (
+            get_registrar_previous_grade_queue,
+            get_program_chair_verification_queue,
+        )
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"), \
+             patch(
+                 "BE_EnrollmentRequests.registrar_can_access_student",
+                 side_effect=lambda cursor, user_id, student_id, request_id=None:
+                     (request_id == 501, "")
+             ):
+            ok, registrar_rows = get_registrar_previous_grade_queue(9)
+        self.assertTrue(ok)
+        self.assertEqual(registrar_rows, [])
+
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
+            ok, chair_rows = get_program_chair_verification_queue(7)
+        self.assertTrue(ok)
+        self.assertEqual([row[0] for row in chair_rows], [501])
+
+        ok, message = verify_enrollment_request_by_program_chair(7, 501)
+        self.assertTrue(ok, message)
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
+            ok, chair_rows = get_program_chair_verification_queue(7)
+        self.assertTrue(ok)
+        self.assertEqual(chair_rows, [])
+
         retained = self.connection.execute("""
             SELECT request_id, status, program_chair_verified_by
             FROM enrollment_requests WHERE request_id = 501
