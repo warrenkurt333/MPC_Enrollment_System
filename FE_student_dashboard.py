@@ -19,7 +19,7 @@ from BE_StudentProfile import (
 )
 from BE_EAF import get_student_released_eaf, get_student_recent_released_eafs
 from EAF_Print import open_eaf_print_preview, export_eaf_pdf
-from Curriculum_Checklist_PDF import export_curriculum_checklist_pdf
+from Curriculum_Checklist_PDF import (\n    export_curriculum_checklist_pdf, open_curriculum_checklist_preview\n)
 from BE_StudentSubjectApproval import (
     get_student_subject_approval,
     submit_student_subject_approval,
@@ -905,6 +905,23 @@ PrintCurriculumButton.pack(
     anchor="e",
     pady=(0, 8)
 )
+
+ViewCurriculumButton = create_styled_button(
+    master=CurriculumFrame,
+    text="VIEW CURRICULUM CHECKLIST",
+    height=36,
+    fg_color="#6B587D",
+    hover_color="#59436F",
+    command=lambda: open_curriculum_checklist_preview(
+        get_student_curriculum_grades(user_id, program),
+        full_name,
+        student_id,
+        program,
+        get_student_enrolled_date(user_id)
+    )
+)
+ViewCurriculumButton.pack(anchor="e", pady=(0, 8))
+
 
 
 # Curriculum Subjects Container
