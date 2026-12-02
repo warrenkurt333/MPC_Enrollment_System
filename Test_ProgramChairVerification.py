@@ -27,11 +27,14 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
                 student_record_id INTEGER PRIMARY KEY,
                 student_id TEXT,
                 user_id INTEGER,
-                program TEXT NOT NULL
+                program TEXT NOT NULL,
+                year_level TEXT
             );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER,
+                student_type TEXT DEFAULT 'Regular',
                 status TEXT NOT NULL,
                 verification_notes TEXT,
                 program_chair_verified_by INTEGER,
@@ -56,8 +59,8 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             INSERT INTO programs VALUES (2, 'BSECE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO program_chairs VALUES (8, 1);
-            INSERT INTO students VALUES (101, 'S101', 8, 'BSCpE');
-            INSERT INTO students VALUES (102, 'S102', 8, 'BSECE');
+            INSERT INTO students VALUES (101, 'S101', 8, 'BSCpE', '1st Year');
+            INSERT INTO students VALUES (102, 'S102', 8, 'BSECE', '1st Year');
             INSERT INTO enrollment_requests VALUES
                 (501, 101, 'Previous Grades Encoded', ''),
                 (502, 102, 'Previous Grades Encoded', ''),
