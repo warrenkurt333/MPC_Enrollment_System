@@ -134,6 +134,20 @@ class RegistrarAssignmentTests(unittest.TestCase):
         )
         self.assertTrue(allowed)
 
+
+    def test_wrong_academic_period_and_wrong_role_are_denied(self):
+        allowed, reason = registrar_can_access_student(
+            self.cursor, 2, 10, academic_period_id=999
+        )
+        self.assertFalse(allowed)
+        self.assertIn("Access denied", reason)
+
+        allowed, reason = registrar_can_access_student(
+            self.cursor, 5, 10, request_id=100
+        )
+        self.assertFalse(allowed)
+        self.assertIn("Registrar authorization", reason)
+
     def test_classification_slot_mapping(self):
         self.assertEqual(
             normalize_student_slot("Regular", "1st year"), "1st Year"
