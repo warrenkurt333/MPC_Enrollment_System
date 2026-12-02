@@ -105,7 +105,7 @@ def get_enrollment_status_count(program_code, status, chair_user_id=None):
 
 
 def get_program_students(program_code, chair_user_id=None):
-    """Return all program students only while the caller retains that assignment."""
+    """Return the 10 most recently enrolled students in the chair's assigned program."""
     if chair_user_id is None:
         return []
     connection = connect_db()
@@ -131,16 +131,25 @@ def get_program_students(program_code, chair_user_id=None):
             SELECT
                 s.student_id,
                 u.full_name,
-                u.email,
-                s.program,
                 s.year_level,
-                COALESCE({}, 'Not Submitted') AS classification
+                COALESCE({}, 'Not Submitted') AS classification,
+                e.status
             FROM students s
             JOIN users u ON s.user_id = u.user_id
+            JOIN enrollments e
+              ON e.student_record_id = s.student_record_id
+             AND LOWER(TRIM(e.status)) = 'enrolled'
+             AND e.enrollment_id = (
+                 SELECT MAX(e2.enrollment_id)
+                 FROM enrollments e2
+                 WHERE e2.student_record_id = s.student_record_id
+                   AND LOWER(TRIM(e2.status)) = 'enrolled'
+             )
             WHERE u.role = 'Student'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
-            ORDER BY u.full_name COLLATE NOCASE
+            ORDER BY e.enrollment_id DESC
+            LIMIT 10
         """.format(classification_expression), (assigned_program,))
         return cursor.fetchall()
     finally:
@@ -2547,38 +2556,83 @@ enrolled_value.pack()
 
 
 
-# Student List shortcut on the main Dashboard
-student_list_shortcut = ctk.CTkFrame(
+# Latest enrolled students shown directly on the Dashboard
+recent_students_panel = ctk.CTkFrame(
     main_content,
     fg_color="#FFFFFF",
     corner_radius=12,
     border_width=1,
     border_color="#E5BD20"
 )
-student_list_shortcut.pack(fill="x", padx=30, pady=(18, 10))
+recent_students_panel.pack(
+    fill="both", expand=True, padx=30, pady=(18, 20)
+)
 
 ctk.CTkLabel(
-    student_list_shortcut,
-    text="STUDENT LIST",
+    recent_students_panel,
+    text="10 MOST RECENTLY ENROLLED STUDENTS",
     font=("Arial", 16, "bold"),
     text_color="#352447"
-).pack(anchor="w", padx=18, pady=(14, 3))
+).pack(anchor="w", padx=16, pady=(14, 8))
 
-ctk.CTkLabel(
-    student_list_shortcut,
-    text="View and search students under your assigned program.",
-    font=("Arial", 12),
-    text_color="#6B587D"
-).pack(anchor="w", padx=18, pady=(0, 10))
+recent_students_table = ctk.CTkScrollableFrame(
+    recent_students_panel, fg_color="#FFFFFF", corner_radius=8
+)
+recent_students_table.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
-create_styled_button(
-    student_list_shortcut,
-    text="OPEN STUDENT LIST",
-    height=38,
-    fg_color="#352447",
-    hover_color="#59436F",
-    command=open_student_list_window
-).pack(anchor="e", padx=18, pady=(0, 14))
+recent_student_columns = [
+    ("Student ID", 130),
+    ("Full Name", 300),
+    ("Year Level", 150),
+    ("Classification", 170),
+    ("Enrollment Status", 150),
+]
+for column_index, (heading, width) in enumerate(recent_student_columns):
+    recent_students_table.grid_columnconfigure(column_index, weight=1, minsize=width)
+    ctk.CTkLabel(
+        recent_students_table,
+        text=heading,
+        width=width,
+        font=("Arial", 11, "bold"),
+        text_color="#FFFFFF",
+        fg_color="#352447",
+        corner_radius=5
+    ).grid(row=0, column=column_index, padx=3, pady=4, sticky="ew")
+
+try:
+    recent_students = get_program_students(program_code, user_id)
+except Exception as error:
+    recent_students = []
+    ctk.CTkLabel(
+        recent_students_table,
+        text=f"Unable to load enrolled students: {error}",
+        font=("Arial", 12),
+        text_color="#A33A3A",
+        wraplength=760
+    ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=14)
+
+if not recent_students:
+    ctk.CTkLabel(
+        recent_students_table,
+        text="No enrolled students found for your assigned program.",
+        font=("Arial", 12),
+        text_color="#6B587D"
+    ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=18)
+else:
+    for row_index, student in enumerate(recent_students, start=1):
+        for column_index, value in enumerate(student):
+            ctk.CTkLabel(
+                recent_students_table,
+                text=str(value if value is not None else ""),
+                width=recent_student_columns[column_index][1],
+                font=("Arial", 11),
+                text_color="#352447",
+                fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
+                anchor="w"
+            ).grid(
+                row=row_index, column=column_index,
+                padx=3, pady=3, sticky="ew"
+            )
 
 
 # Sidebar Title
@@ -2607,7 +2661,6 @@ chairInfo.pack(pady=(0, 30))
 # Navigation Buttons
 navigation_buttons = [
     "Dashboard",
-    "Student List",
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
