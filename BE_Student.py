@@ -21,6 +21,12 @@ ALLOWED_YEAR_LEVELS = {
 }
 
 
+def _is_admin(cursor, admin_user_id):
+    cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+    row = cursor.fetchone()
+    return bool(row and row[0] == "Admin")
+
+
 def _validate_student_details(full_name, email, program, year_level):
     full_name = full_name.strip() if isinstance(full_name, str) else ""
     email = email.strip().lower() if isinstance(email, str) else ""
@@ -45,11 +51,13 @@ def _validate_student_details(full_name, email, program, year_level):
     return True, "", (full_name, email, normalized_program, normalized_year)
 
 
-def get_all_students():
+def get_all_students(admin_user_id):
     connection = connect_db()
     cursor = connection.cursor()
 
     try:
+        if not _is_admin(cursor, admin_user_id):
+            return []
         cursor.execute("""
             SELECT
                 users.user_id,
@@ -74,11 +82,13 @@ def get_all_students():
         connection.close()
 
 
-def search_students(keyword):
+def search_students(admin_user_id, keyword):
     connection = connect_db()
     cursor = connection.cursor()
 
     try:
+        if not _is_admin(cursor, admin_user_id):
+            return []
         cursor.execute("""
             SELECT
                 users.user_id,
@@ -107,7 +117,7 @@ def search_students(keyword):
         connection.close()
 
 
-def update_student(user_id, full_name, email, program, year_level):
+def update_student(admin_user_id, user_id, full_name, email, program, year_level):
     valid, message, normalized = _validate_student_details(
         full_name, email, program, year_level
     )
@@ -119,6 +129,8 @@ def update_student(user_id, full_name, email, program, year_level):
     cursor = connection.cursor()
 
     try:
+        if not _is_admin(cursor, admin_user_id):
+            return False, "Admin authorization required."
         cursor.execute("""
             UPDATE users
             SET full_name = ?, email = ?
@@ -154,11 +166,13 @@ def update_student(user_id, full_name, email, program, year_level):
         connection.close()
 
 
-def delete_student(user_id):
+def delete_student(admin_user_id, user_id):
     connection = connect_db()
     cursor = connection.cursor()
 
     try:
+        if not _is_admin(cursor, admin_user_id):
+            return False, "Admin authorization required."
         cursor.execute("""
             SELECT student_record_id
             FROM students
