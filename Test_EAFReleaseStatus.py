@@ -24,6 +24,12 @@ class EAFReleaseStatusTests(unittest.TestCase):
             CREATE TABLE academic_periods (
                 academic_period_id INTEGER PRIMARY KEY
             );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY
+            );
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
@@ -37,6 +43,8 @@ class EAFReleaseStatusTests(unittest.TestCase):
             INSERT INTO users VALUES (1, 'Admin');
             INSERT INTO students VALUES (10, 1);
             INSERT INTO academic_periods VALUES (20);
+            INSERT INTO programs VALUES (1);
+            INSERT INTO curriculum_subjects VALUES (70);
             INSERT INTO enrollments VALUES (30, 10, 20, 'For Assessment');
             INSERT INTO student_subjects VALUES (40, 'For Assessment');
         """)
