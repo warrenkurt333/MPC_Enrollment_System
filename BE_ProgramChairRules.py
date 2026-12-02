@@ -79,6 +79,34 @@ def _subject_rule_violations(
     return sorted(set(violations))
 
 
+def _previously_passed_subject_violations(
+    cursor, student_record_id, subjects
+):
+    """Block re-enrollment in subjects with a prior released passing grade.
+
+    Failed, incomplete, unreleased, and dropped attempts remain eligible for
+    review as retakes; only a released passing grade completes the subject.
+    """
+    violations = []
+    for subject in subjects:
+        curriculum_subject_id = subject.get("curriculum_subject_id")
+        cursor.execute("""
+            SELECT g.final_grade
+            FROM student_subjects ss
+            JOIN grades g ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ?
+              AND ss.curriculum_subject_id = ?
+              AND g.is_released = 1
+              AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+        """, (student_record_id, curriculum_subject_id))
+        if any(_is_passing_grade(row[0]) for row in cursor.fetchall()):
+            violations.append(
+                f"{subject.get('subject_code', 'Subject')} was already completed "
+                "with a released passing grade and cannot be assigned again."
+            )
+    return sorted(set(violations))
+
+
 def _ensure_assignment_audit_table(cursor):
     """Create the audit table used by individual Program Chair enrollment edits."""
     cursor.execute("""
