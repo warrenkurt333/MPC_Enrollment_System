@@ -12,6 +12,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades, get_student_enrolled_date
 from UI_Styles import create_styled_button, COLORS
+from FE_ChangePassword import open_change_password_window
 from BE_StudentProfile import (
     get_student_profile_details,
     save_student_profile_details,
@@ -208,6 +209,18 @@ def logout_user():
     studentDashboard.destroy()
     subprocess.Popen([sys.executable, login_path])
 
+
+ChangePasswordButton = create_styled_button(
+    master=Sidebar,
+    text="Change Password",
+    height=40,
+    fg_color="transparent",
+    hover_color="#49365F",
+    text_color="#FFFFFF",
+    anchor="w",
+    command=lambda: open_change_password_window(studentDashboard, user_id)
+)
+ChangePasswordButton.pack(side="bottom", fill="x", padx=15, pady=(8, 0))
 
 LogoutButton = create_styled_button(
     master=Sidebar,
