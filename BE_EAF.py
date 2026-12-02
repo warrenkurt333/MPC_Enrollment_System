@@ -337,6 +337,14 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             amount = _money(item.get("amount", 0), "Fee amount")
             prepared.append((category, description, float(amount), index))
         upon = _money(upon_enrollment, "Upon Enrollment")
+        total = sum(
+            (Decimal(str(row[2])) for row in prepared),
+            Decimal("0")
+        )
+        if upon > total:
+            raise ValueError(
+                "Upon Enrollment cannot exceed the total assessment amount."
+            )
     except (ValueError, AttributeError) as error:
         return False, str(error)
 
@@ -408,7 +416,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
                 SET upon_enrollment = ?, balance_payable = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE assessment_id = ? AND status = 'Draft'
-            """, (float(upon), float(max(Decimal("0"), sum((Decimal(str(row[2])) for row in prepared), Decimal("0")) - upon)), assessment_id))
+            """, (float(upon), float(max(Decimal("0"), total - upon)), assessment_id))
             cursor.execute("""
                 DELETE FROM enrollment_assessment_items
                 WHERE assessment_id = ?
@@ -420,7 +428,7 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
                 VALUES (?, ?, ?, ?)
             """, (
                 enrollment_id, float(upon),
-                float(max(Decimal("0"), sum((Decimal(str(row[2])) for row in prepared), Decimal("0")) - upon)),
+                float(max(Decimal("0"), total - upon)),
                 user_id
             ))
             assessment_id = cursor.lastrowid
@@ -434,7 +442,6 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             for category, description, amount, order in prepared
         ])
         connection.commit()
-        total = sum((Decimal(str(row[2])) for row in prepared), Decimal("0"))
         return True, {
             "assessment_id": assessment_id,
             "eaf_number": f"MPC-EAF-{assessment_id:06d}",

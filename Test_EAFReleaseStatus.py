@@ -98,6 +98,36 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.connect_patch.stop()
         self.anchor.close()
 
+    def test_eaf_draft_rejects_upon_enrollment_above_total_assessment(self):
+        with patch.object(
+            eaf, "registrar_can_access_student", return_value=(True, "")
+        ):
+            saved, message = eaf.save_eaf_draft(
+                1,
+                30,
+                [{
+                    "category": "Tuition Fee",
+                    "description": "Tuition",
+                    "amount": "100.00",
+                }],
+                upon_enrollment="100.01",
+            )
+
+        self.assertFalse(saved)
+        self.assertIn("cannot exceed the total assessment", message)
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        assessment = connection.execute(
+            "SELECT upon_enrollment, balance_payable "
+            "FROM enrollment_assessments WHERE assessment_id = 50"
+        ).fetchone()
+        item_count = connection.execute(
+            "SELECT COUNT(*) FROM enrollment_assessment_items "
+            "WHERE assessment_id = 50"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(assessment, (0.0, 0.0))
+        self.assertEqual(item_count, 0)
+
     def test_invalid_enrollment_and_request_status_transitions_are_rejected(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
         with self.assertRaises(sqlite3.IntegrityError):
