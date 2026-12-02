@@ -720,6 +720,18 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
         if not permitted:
             return False, reason
         cursor.execute("""
+            SELECT status
+            FROM enrollments
+            WHERE student_record_id = ? AND academic_period_id = ?
+            ORDER BY enrollment_id DESC
+            LIMIT 1
+        """, (student_record_id, academic_period_id))
+        enrollment = cursor.fetchone()
+        if not enrollment:
+            return False, "No enrollment record found for the selected academic period."
+        if str(enrollment[0] or "").strip().casefold() != "enrolled":
+            return False, "Release the student's EAF before releasing final grades."
+        cursor.execute("""
             SELECT 1 FROM enrollment_requests er
             JOIN enrollments e
               ON e.student_record_id = er.student_record_id

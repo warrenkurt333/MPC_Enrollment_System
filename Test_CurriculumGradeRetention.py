@@ -285,7 +285,8 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
-                academic_period_id INTEGER NOT NULL
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
             );
             INSERT INTO users VALUES (7, 'Admin');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
@@ -294,7 +295,7 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
                 (101, 10, 102, 3, 'Enrolled');
             INSERT INTO enrollment_requests VALUES
                 (300, 10, 3, 'Subjects Assigned');
-            INSERT INTO enrollments VALUES (400, 10, 3);
+            INSERT INTO enrollments VALUES (400, 10, 3, 'Enrolled');
         """)
 
         def open_test_connection(*args, **kwargs):
@@ -344,6 +345,36 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
         self.assertIn("DROP", message)
         self.assertEqual(
             self.connection.execute("SELECT COUNT(*) FROM grades").fetchone()[0], 0
+        )
+
+    def test_batch_release_is_blocked_until_eaf_is_released(self):
+        self.connection.execute("""
+            INSERT INTO grades (student_subject_id, final_grade, is_released)
+            VALUES (101, '2.50', 0)
+        """)
+        self.connection.execute(
+            "UPDATE enrollments SET status = 'For Assessment' WHERE enrollment_id = 400"
+        )
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Grades Encoded' WHERE request_id = 300"
+        )
+        self.connection.commit()
+
+        ok, message = release_all_student_period_grades(10, 3, 7)
+
+        self.assertFalse(ok)
+        self.assertIn("Release the student's EAF", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT is_released FROM grades WHERE student_subject_id = 101"
+            ).fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Grades Encoded",
         )
 
     def test_batch_release_releases_only_non_drop_subjects(self):
