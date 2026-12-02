@@ -97,7 +97,7 @@ def login_user(email, password):
         user = cursor.fetchone()
 
         if user is None:
-            return False, "Account not found!"
+            return False, "Invalid email or password. Please check your details and try again."
 
         (
             user_id, full_name, stored_hash, role, user_email,
@@ -106,7 +106,7 @@ def login_user(email, password):
         ) = user
 
         if not verify_password(password, stored_hash):
-            return False, "Incorrect password!"
+            return False, "Invalid email or password. Please check your details and try again."
 
         user_data = {
             "user_id": user_id,
@@ -250,12 +250,12 @@ def get_account_security_question(email):
         row = cursor.fetchone()
 
         if row is None:
-            return False, "Account not found."
+            return False, "Unable to verify this account. Check your details or contact the system administrator."
 
         if not row[0]:
             return False, (
-                "Security question is not configured for this account. "
-                "Please contact your system administrator for assistance."
+                "Unable to verify this account. Check your details or contact "
+                "the system administrator."
             )
 
         return True, row[0]
@@ -295,7 +295,7 @@ def reset_account_password(email, answer, new_password):
         if not stored_answer_hash or not verify_security_answer(
             answer, stored_answer_hash
         ):
-            return False, "Incorrect security answer."
+            return False, "Unable to verify this account. Check your details or contact the system administrator."
 
         password_hash = hash_password(new_password)
         cursor.execute("""

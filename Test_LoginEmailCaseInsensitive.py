@@ -56,6 +56,58 @@ class CaseInsensitiveLoginEmailTests(unittest.TestCase):
         self.connect_patcher.stop()
         self.temp_dir.cleanup()
 
+
+    def test_login_uses_same_error_for_unknown_email_and_wrong_password(self):
+        unknown_success, unknown_message = BE_Login.login_user(
+            "unknown@mpc.edu.ph", "WrongPass2026"
+        )
+        wrong_success, wrong_message = BE_Login.login_user(
+            "warren@mpc.edu.ph", "WrongPass2026"
+        )
+
+        self.assertFalse(unknown_success)
+        self.assertFalse(wrong_success)
+        self.assertEqual(unknown_message, wrong_message)
+        self.assertNotIn("not found", unknown_message.lower())
+        self.assertNotIn("incorrect password", unknown_message.lower())
+
+    def test_recovery_lookup_uses_same_error_for_unknown_and_unconfigured_accounts(self):
+        with contextlib.closing(sqlite3.connect(self.database_path)) as db:
+            db.execute("""
+                INSERT INTO users (
+                    user_id, full_name, email, password, role,
+                    must_change_password, security_question,
+                    security_answer_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                2, "No Recovery Setup", "no-recovery@mpc.edu.ph",
+                BE_Login.hash_password(self.password), "Student", 0, None, None
+            ))
+            db.commit()
+
+        unknown_success, unknown_message = BE_Login.get_account_security_question(
+            "unknown@mpc.edu.ph"
+        )
+        unconfigured_success, unconfigured_message = BE_Login.get_account_security_question(
+            "no-recovery@mpc.edu.ph"
+        )
+
+        self.assertFalse(unknown_success)
+        self.assertFalse(unconfigured_success)
+        self.assertEqual(unknown_message, unconfigured_message)
+
+    def test_password_reset_uses_same_error_for_unknown_email_and_wrong_answer(self):
+        unknown_success, unknown_message = BE_Login.reset_account_password(
+            "unknown@mpc.edu.ph", "WrongAnswer", "NewValidPass2026"
+        )
+        wrong_success, wrong_message = BE_Login.reset_account_password(
+            "warren@mpc.edu.ph", "WrongAnswer", "NewValidPass2026"
+        )
+
+        self.assertFalse(unknown_success)
+        self.assertFalse(wrong_success)
+        self.assertEqual(unknown_message, wrong_message)
+
     def test_login_accepts_different_email_case(self):
         success, result = BE_Login.login_user(
             "  warren@MPC.EDU.PH  ", self.password
