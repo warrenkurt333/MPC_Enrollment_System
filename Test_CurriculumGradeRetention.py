@@ -214,6 +214,17 @@ class SubjectDropBackendTests(unittest.TestCase):
                 final_grade TEXT,
                 is_released INTEGER NOT NULL
             );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_assessments (
+                assessment_id INTEGER PRIMARY KEY,
+                enrollment_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
             INSERT INTO users VALUES (7, 'Admin');
             INSERT INTO users VALUES (8, 'Registrar');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
