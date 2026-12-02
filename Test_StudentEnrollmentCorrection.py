@@ -22,6 +22,10 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
                 verified_by INTEGER,
                 verified_at TEXT,
                 verification_notes TEXT,
+                program_chair_verified_by INTEGER,
+                program_chair_verified_at TEXT,
+                program_chair_decision TEXT,
+                program_chair_reason TEXT,
                 last_activity_at TEXT
             );
             CREATE TABLE enrollment_request_subjects (
@@ -49,6 +53,10 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
                 verified_by INTEGER,
                 verified_at TEXT,
                 verification_notes TEXT,
+                program_chair_verified_by INTEGER,
+                program_chair_verified_at TEXT,
+                program_chair_decision TEXT,
+                program_chair_reason TEXT,
                 archived_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(request_id, revision_number)
             );
