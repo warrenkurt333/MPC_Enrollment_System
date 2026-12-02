@@ -147,14 +147,6 @@ def build_admin_curriculum_page(parent, admin_user_id):
     toolbar = customtkinter.CTkFrame(parent, fg_color="transparent")
     toolbar.pack(fill="x", padx=30, pady=(0, 12))
 
-    subject_list = customtkinter.CTkScrollableFrame(
-        parent,
-        fg_color="white",
-        corner_radius=12,
-        height=650
-    )
-    subject_list.pack(fill="both", expand=True, padx=20, pady=(0, 18))
-
     search_entry = customtkinter.CTkEntry(
         toolbar,
         placeholder_text="Search subject code or title",
@@ -163,10 +155,56 @@ def build_admin_curriculum_page(parent, admin_user_id):
     )
     search_entry.pack(side="left", padx=(0, 10))
 
+    pagination = customtkinter.CTkFrame(parent, fg_color="transparent")
+    pagination.pack(fill="x", padx=28, pady=(0, 8))
+    page_info = customtkinter.CTkLabel(
+        pagination,
+        text="Showing 0 subjects",
+        font=("Arial", 12),
+        text_color="#666666"
+    )
+    page_info.pack(side="left")
+
+    previous_page_button = create_styled_button(
+        pagination,
+        text="PREVIOUS",
+        width=105,
+        height=32,
+        fg_color="#59436F",
+        hover_color="#402D5A",
+        command=lambda: change_subject_page(-1)
+    )
+    previous_page_button.pack(side="right", padx=(6, 0))
+
+    next_page_button = create_styled_button(
+        pagination,
+        text="NEXT",
+        width=105,
+        height=32,
+        fg_color="#59436F",
+        hover_color="#402D5A",
+        command=lambda: change_subject_page(1)
+    )
+    next_page_button.pack(side="right")
+
+    subject_list = customtkinter.CTkScrollableFrame(
+        parent,
+        fg_color="white",
+        corner_radius=12,
+        height=650
+    )
+    subject_list.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+
     current_rows = []
+    page_state = {"value": 1}
+    page_size = 20
 
     def selected_program_code():
         return program_lookup.get(program_menu.get())
+
+    def change_subject_page(direction):
+        page_state["value"] = max(1, page_state["value"] + direction)
+        refresh_subjects()
 
     def refresh_subjects(*_args):
         nonlocal current_rows
@@ -189,6 +227,30 @@ def build_admin_curriculum_page(parent, admin_user_id):
             or keyword in str(row[1]).casefold()
             or keyword in str(row[2]).casefold()
         ]
+
+        total = len(visible_rows)
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page_state["value"] > total_pages:
+            page_state["value"] = total_pages
+            return refresh_subjects()
+
+        start_index = (page_state["value"] - 1) * page_size
+        page_rows = visible_rows[start_index:start_index + page_size]
+        if total:
+            page_info.configure(
+                text=(
+                    f"Showing {start_index + 1}-{start_index + len(page_rows)} "
+                    f"of {total} subjects | Page {page_state['value']} of {total_pages}"
+                )
+            )
+        else:
+            page_info.configure(text="Showing 0 subjects | Page 1 of 1")
+        previous_page_button.configure(
+            state="normal" if page_state["value"] > 1 else "disabled"
+        )
+        next_page_button.configure(
+            state="normal" if page_state["value"] < total_pages else "disabled"
+        )
 
         header = customtkinter.CTkFrame(
             subject_list,
@@ -217,7 +279,7 @@ def build_admin_curriculum_page(parent, admin_user_id):
             ).pack(pady=25)
             return
 
-        for subject in visible_rows:
+        for subject in page_rows:
             row_frame = customtkinter.CTkFrame(
                 subject_list,
                 fg_color="#F8F6FA",
@@ -443,6 +505,14 @@ def build_admin_curriculum_page(parent, admin_user_id):
         command=lambda: open_subject_form()
     ).pack(side="right")
 
-    search_entry.bind("<KeyRelease>", refresh_subjects)
-    program_menu.configure(command=refresh_subjects)
+    def handle_subject_search(_event=None):
+        page_state["value"] = 1
+        refresh_subjects()
+
+    def handle_program_change(_value=None):
+        page_state["value"] = 1
+        refresh_subjects()
+
+    search_entry.bind("<KeyRelease>", handle_subject_search)
+    program_menu.configure(command=handle_program_change)
     refresh_subjects()
