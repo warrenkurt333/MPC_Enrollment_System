@@ -316,3 +316,111 @@ def export_curriculum_checklist_pdf(
         parent=parent,
     )
     return output_path
+
+
+
+def open_curriculum_checklist_preview(
+    subjects, student_name, student_id, program, enrolled_date="Not yet enrolled"
+):
+    """Open the shared, print-ready HTML curriculum checklist in the browser."""
+    import os
+    import tempfile
+    import webbrowser
+
+    if not subjects:
+        from tkinter import messagebox
+        messagebox.showinfo("Curriculum Checklist", "No curriculum subjects found.")
+        return None
+
+    def esc(value):
+        return html.escape(str(value if value not in (None, "") else "—"))
+
+    grouped = OrderedDict()
+    for subject in subjects:
+        key = (
+            str(subject[4] or "Year Not Specified"),
+            str(subject[5] or "Semester Not Specified"),
+        )
+        grouped.setdefault(key, []).append(subject)
+
+    sections = []
+    overall_units = 0.0
+    summary_rows = []
+    for (year, semester), rows in grouped.items():
+        rows_html = []
+        semester_units = 0.0
+        for subject in rows:
+            try:
+                units = float(subject[3] or 0)
+            except (TypeError, ValueError):
+                units = 0.0
+            semester_units += units
+            grade = subject[9] if len(subject) > 9 else None
+            rows_html.append(
+                "<tr>"
+                f"<td>{esc(grade)}</td><td>{esc(subject[2])}</td>"
+                f"<td>{esc(subject[1])}</td><td class='center'>{esc(subject[3])}</td>"
+                f"<td>{esc(subject[6] if len(subject) > 6 else None)}</td>"
+                f"<td>{esc(subject[7] if len(subject) > 7 else None)}</td>"
+                f"<td>{esc(subject[8] if len(subject) > 8 else None)}</td>"
+                "</tr>"
+            )
+        overall_units += semester_units
+        summary_rows.append(
+            f"<tr><td>{esc(year)} / {esc(semester)}</td>"
+            f"<td class='center'>{semester_units:g}</td></tr>"
+        )
+        sections.append(
+            f"<h3>{esc(year)} — {esc(semester)}</h3>"
+            "<table><thead><tr><th>Grade</th><th>Subject Title</th>"
+            "<th>Code</th><th>Unit</th><th>Pre-requisite(s)</th>"
+            "<th>Corequisite(s)</th><th>Instructor</th></tr></thead>"
+            f"<tbody>{''.join(rows_html)}"
+            f"<tr class='total'><td colspan='3'>Semester Total</td>"
+            f"<td class='center'>{semester_units:g}</td><td colspan='3'></td></tr>"
+            "</tbody></table>"
+            "<div class='cert'>Certified True: __________________________________________"
+            "<br/>Student's Printed Name with Signature"
+            "<br/><br/>Remarks: _________________________________________________"
+            "<br/><br/>Signature of Program Adviser: ____________________________</div>"
+        )
+
+    html_doc = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Curriculum Checklist - {esc(student_id)}</title>
+<style>
+@page {{ size:A4 portrait; margin:13mm; }}
+* {{ box-sizing:border-box; }}
+body {{ font:10px Arial,sans-serif; color:#222; max-width:190mm; margin:18px auto; }}
+header {{ display:grid; grid-template-columns:20mm 1fr 27mm; border:1px solid #777; text-align:center; }}
+header div {{ padding:7px 4px; border-right:1px solid #777; }}
+header div:last-child {{ border:0; font-size:8px; }}
+h1 {{ text-align:center; font-size:16px; color:#352447; margin:14px 0; }}
+.meta {{ display:grid; grid-template-columns:1.2fr 1fr; background:#F3F0F6; border:1px solid #777; }}
+.meta div {{ padding:7px; border:1px solid #ddd; }}
+h3 {{ color:#352447; font-size:11px; margin:14px 0 5px; }}
+table {{ width:100%; border-collapse:collapse; table-layout:fixed; margin-bottom:7px; }}
+th,td {{ border:1px solid #777; padding:5px 3px; font-size:8px; overflow-wrap:anywhere; }}
+th {{ background:#D8D4DC; }}
+.center {{ text-align:center; }}
+.total {{ background:#F3F0F6; font-weight:bold; }}
+.cert {{ border:1px solid #777; padding:8px; font-size:8px; margin-bottom:12px; }}
+.summary {{ width:65%; margin-left:auto; }}
+button {{ padding:8px 14px; background:#352447; color:white; border:0; cursor:pointer; }}
+@media print {{ body {{ margin:0; max-width:none; }} .no-print {{ display:none; }} }}
+</style></head><body>
+<div class="no-print" style="text-align:right;margin-bottom:10px">
+<button onclick="window.print()">Print Curriculum Checklist</button></div>
+<header><div><b>MPC</b></div><div>Republic of the Philippines<br/><b>MARIKINA POLYTECHNIC COLLEGE</b><br/>Shoe Ave. cor. Chanyungco St., Sta. Elena, Marikina City<br/>www.mpc.edu.ph</div><div><b>Document Code:</b><br/>MPC.VPAA.CC.001<br/><b>Revision:</b> 0<br/><b>Effectivity Date:</b> ______</div></header>
+<h1>CURRICULUM CHECKLIST</h1>
+<div class="meta"><div><b>Student Name:</b> {esc(student_name)}</div><div><b>Student ID:</b> {esc(student_id)}</div><div><b>Program:</b> {esc(program)}</div><div><b>Date Enrolled:</b> {esc(enrolled_date)}</div></div>
+{''.join(sections)}
+<h3>UNITS SUMMARY</h3>
+<table class="summary"><thead><tr><th>Academic Term</th><th>Units</th></tr></thead>
+<tbody>{''.join(summary_rows)}<tr class="total"><td>Overall Total</td><td class="center">{overall_units:g}</td></tr></tbody></table>
+<p style="font-size:8px">Check the Master Document Register. Verify that this is the current version before use.</p>
+</body></html>"""
+    handle, path = tempfile.mkstemp(prefix="MPC_Curriculum_", suffix=".html")
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        file.write(html_doc)
+    webbrowser.open("file://" + os.path.abspath(path))
+    return path
