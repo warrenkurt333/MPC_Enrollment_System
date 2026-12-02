@@ -288,7 +288,10 @@ def reset_account_password(email, answer, new_password):
         row = cursor.fetchone()
 
         if row is None:
-            return False, "Account not found."
+            return False, (
+                "Unable to verify this account. Check your details or contact "
+                "the system administrator."
+            )
 
         user_id, stored_answer_hash = row
 
