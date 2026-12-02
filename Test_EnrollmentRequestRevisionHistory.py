@@ -39,8 +39,13 @@ class EnrollmentRequestRevisionHistoryTests(unittest.TestCase):
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, academic_period_id,
                  student_type, status, verified_by, verification_notes)
-            VALUES (100, 10, 20, 'Regular', 'For Correction', 7,
+            VALUES (100, 10, 20, 'Regular', 'Pending Verification', 7,
                     'Please correct the instructor details.')
+        """)
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'For Correction'
+            WHERE request_id = 100
         """)
         cursor.execute("""
             INSERT INTO enrollment_request_subjects
