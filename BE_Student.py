@@ -185,6 +185,7 @@ def delete_student(admin_user_id, user_id):
                 "enrollment_requests",
                 "enrollments",
                 "student_subjects",
+                "student_documents",
             ):
                 cursor.execute(
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -201,8 +202,8 @@ def delete_student(admin_user_id, user_id):
                     connection.rollback()
                     return (
                         False,
-                        "This student has enrollment history or transactions. "
-                        "Deletion is blocked to protect academic records."
+                        "This student has document submissions, enrollment history, or transactions. "
+                        "Deletion is blocked to preserve student records. Deactivate the account instead."
                     )
 
         cursor.execute("""
