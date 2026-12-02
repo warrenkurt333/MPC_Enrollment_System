@@ -167,6 +167,9 @@ def save_student_profile_details(user_id, details):
         return True, "Student profile saved successfully."
     except Exception as error:
         connection.rollback()
-        return False, str(error)
+        error_message = str(error)
+        if "LRN must be 12 digits and unique" in error_message:
+            return False, "This LRN is invalid or is already registered to another student."
+        return False, error_message
     finally:
         connection.close()
