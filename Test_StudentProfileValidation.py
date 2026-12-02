@@ -1,0 +1,129 @@
+"""Tests for student profile validation and persistence."""
+
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import DB_login
+from BE_StudentProfile import save_student_profile_details, get_student_profile_details
+
+
+class StudentProfileValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = os.path.join(self.temp_dir.name, "Enrollment.db")
+        self.patch = patch.object(DB_login, "DATABASE_PATH", self.db_path)
+        self.patch.start()
+        DB_login.create_tables()
+        self.connection = DB_login.connect_db()
+        self.cursor = self.connection.cursor()
+        self.cursor.execute(
+            "INSERT INTO users(full_name,email,password,role) VALUES(?,?,?,?)",
+            ("Profile Student", "profile.student@example.test", "hash", "Student")
+        )
+        self.user_id = self.cursor.lastrowid
+        self.cursor.execute(
+            "INSERT INTO users(full_name,email,password,role) VALUES(?,?,?,?)",
+            ("Second Student", "profile.second@example.test", "hash", "Student")
+        )
+        self.second_user_id = self.cursor.lastrowid
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        self.patch.stop()
+        self.temp_dir.cleanup()
+
+    def valid_details(self, **overrides):
+        details = {
+            "student_name": "PROFILE STUDENT",
+            "gender": "Male",
+            "lrn": "123456789012",
+            "email_address": "profile.student@example.test",
+            "home_address": "Pasig City",
+            "contact_number": "09171234567",
+            "civil_status": "Single",
+            "birthdate": "15-05-2005",
+            "birth_place": "Pasig City",
+            "year_major": "1st Year - BSCpE",
+            "guardian_name": "Parent Name",
+            "guardian_relationship": "Parent",
+            "guardian_contact_number": "09181234567",
+            "guardian_occupation": "Employee",
+        }
+        details.update(overrides)
+        return details
+
+    def test_saves_valid_profile_and_reads_it_back(self):
+        saved, message = save_student_profile_details(
+            self.user_id, self.valid_details()
+        )
+        self.assertTrue(saved, message)
+        loaded, details = get_student_profile_details(self.user_id)
+        self.assertTrue(loaded)
+        self.assertEqual(details["lrn"], "123456789012")
+
+    def test_rejects_missing_required_personal_information(self):
+        details = self.valid_details(home_address="")
+        saved, message = save_student_profile_details(self.user_id, details)
+        self.assertFalse(saved)
+        self.assertIn("Home address is required", message)
+
+    def test_rejects_invalid_lrn_format(self):
+        saved, message = save_student_profile_details(
+            self.user_id, self.valid_details(lrn="12345ABC")
+        )
+        self.assertFalse(saved)
+        self.assertIn("LRN must contain exactly 12 digits", message)
+
+    def test_rejects_duplicate_lrn(self):
+        first_saved, first_message = save_student_profile_details(
+            self.user_id, self.valid_details()
+        )
+        self.assertTrue(first_saved, first_message)
+        second_details = self.valid_details(
+            student_name="SECOND STUDENT",
+            email_address="profile.second@example.test",
+        )
+        saved, message = save_student_profile_details(
+            self.second_user_id, second_details
+        )
+        self.assertFalse(saved)
+        self.assertIn("already registered", message)
+
+    def test_rejects_invalid_email(self):
+        saved, message = save_student_profile_details(
+            self.user_id,
+            self.valid_details(email_address="not-an-email")
+        )
+        self.assertFalse(saved)
+        self.assertIn("valid email address", message)
+
+    def test_rejects_invalid_contact_number(self):
+        saved, message = save_student_profile_details(
+            self.user_id,
+            self.valid_details(contact_number="call-me")
+        )
+        self.assertFalse(saved)
+        self.assertIn("Contact number", message)
+
+    def test_rejects_future_birthdate(self):
+        saved, message = save_student_profile_details(
+            self.user_id,
+            self.valid_details(birthdate="01-01-2999")
+        )
+        self.assertFalse(saved)
+        self.assertIn("cannot be in the future", message)
+
+    def test_rejects_invalid_calendar_date(self):
+        saved, message = save_student_profile_details(
+            self.user_id,
+            self.valid_details(birthdate="31-02-2005")
+        )
+        self.assertFalse(saved)
+        self.assertIn("valid date", message)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
