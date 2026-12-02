@@ -971,9 +971,14 @@ def submit_student_enrollment_request(
         cursor.execute("""
             SELECT r.requirement_id
             FROM document_requirements r
-            JOIN programs p ON p.program_id = r.program_id OR r.program_id IS NULL
             WHERE r.is_active=1 AND r.is_required=1
-              AND (r.program_id IS NULL OR UPPER(p.program_code)=UPPER(?))
+              AND (
+                  r.program_id IS NULL
+                  OR r.program_id = (
+                      SELECT p.program_id FROM programs p
+                      WHERE UPPER(p.program_code)=UPPER(?)
+                  )
+              )
               AND (r.year_level IS NULL OR r.year_level=?)
               AND (r.academic_period_id IS NULL OR r.academic_period_id=?)
         """, (student[1], student[2], current_period[0]))
