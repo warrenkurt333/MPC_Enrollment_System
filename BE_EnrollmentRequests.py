@@ -24,6 +24,13 @@ REQUEST_STATUSES = (
     "Subjects Assigned",
     "Grades Encoded",
     "Grades Released",
+    "Abandoned",
+)
+
+ABANDONED_AFTER_DAYS = 30
+ABANDONABLE_REQUEST_STATUSES = (
+    "Pending Verification", "For Correction", "Pending Grades",
+    "Previous Grades Encoded", "Program Chair Verified",
 )
 
 
@@ -80,6 +87,35 @@ def _ensure_request_tables(cursor):
         cursor.execute(
             "ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT"
         )
+    if "last_activity_at" not in request_columns:
+        cursor.execute("ALTER TABLE enrollment_requests ADD COLUMN last_activity_at TEXT")
+        cursor.execute("""
+            UPDATE enrollment_requests
+            SET last_activity_at = COALESCE(submitted_at, CURRENT_TIMESTAMP)
+            WHERE last_activity_at IS NULL
+        """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS enrollment_request_status_history (
+            status_history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            previous_status TEXT NOT NULL,
+            new_status TEXT NOT NULL,
+            changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (request_id) REFERENCES enrollment_requests(request_id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS track_enrollment_request_status_activity
+        AFTER UPDATE OF status ON enrollment_requests
+        WHEN OLD.status IS NOT NEW.status
+        BEGIN
+            UPDATE enrollment_requests SET last_activity_at = CURRENT_TIMESTAMP
+            WHERE request_id = NEW.request_id;
+            INSERT INTO enrollment_request_status_history
+                (request_id, previous_status, new_status)
+            VALUES (NEW.request_id, OLD.status, NEW.status);
+        END
+    """)
 
     # Add grade fields safely to databases created before this workflow update.
     cursor.execute("PRAGMA table_info(enrollment_request_subjects)")
@@ -196,6 +232,9 @@ def _ensure_request_tables(cursor):
                 AND NEW.status = 'Grades Released')
             OR (OLD.status = 'For Subject Assignment'
                 AND NEW.status = 'Subjects Assigned')
+            OR (OLD.status IN ('Pending Verification', 'For Correction',
+                'Pending Grades', 'Previous Grades Encoded',
+                'Program Chair Verified') AND NEW.status = 'Abandoned')
         )
         BEGIN
             SELECT RAISE(ABORT, 'Invalid enrollment request status transition');
@@ -220,6 +259,18 @@ def _ensure_request_tables(cursor):
                 SELECT RAISE(ABORT, 'Invalid enrollment status transition');
             END
         """)
+
+
+def _mark_abandoned_enrollment_requests(cursor):
+    """Mark inactive pre-assignment requests abandoned after 30 days."""
+    placeholders = ", ".join("?" for _ in ABANDONABLE_REQUEST_STATUSES)
+    cursor.execute(f"""
+        UPDATE enrollment_requests SET status = 'Abandoned'
+        WHERE status IN ({placeholders})
+          AND datetime(COALESCE(last_activity_at, submitted_at, CURRENT_TIMESTAMP))
+              <= datetime('now', '-{ABANDONED_AFTER_DAYS} days')
+    """, ABANDONABLE_REQUEST_STATUSES)
+    return cursor.rowcount
 
 
 def _get_latest_student_enrolled_period(cursor, student_record_id, current_period):
@@ -923,6 +974,7 @@ def submit_student_enrollment_request(
                 SET student_type = ?, student_classification = ?,
                     status = 'Pending Verification',
                     submitted_at = CURRENT_TIMESTAMP,
+                    last_activity_at = CURRENT_TIMESTAMP,
                     verified_by = NULL, verified_at = NULL,
                     verification_notes = NULL
                 WHERE request_id = ?
@@ -995,6 +1047,7 @@ def get_registrar_enrollment_requests(
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
 
+        _mark_abandoned_enrollment_requests(cursor)
         where_parts = []
         params = []
         if status and status != "All":
@@ -1335,6 +1388,7 @@ def get_registrar_previous_grade_queue(registrar_user_id):
         role = cursor.fetchone()
         if not role or role[0] not in ("Admin", "Registrar"):
             return False, "Access denied."
+        _mark_abandoned_enrollment_requests(cursor)
         cursor.execute("""
             SELECT er.request_id, st.student_record_id, st.student_id,
                    u.full_name, st.program, st.year_level, er.student_type,
@@ -1532,7 +1586,7 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         )
         cursor.execute("""
             UPDATE enrollment_requests
-            SET status = ?
+            SET status = ?, last_activity_at = CURRENT_TIMESTAMP
             WHERE request_id = ?
         """, (next_status, request_id))
         connection.commit()
@@ -1560,6 +1614,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
+        _mark_abandoned_enrollment_requests(cursor)
         cursor.execute("""
             SELECT p.program_code
             FROM program_chairs pc
