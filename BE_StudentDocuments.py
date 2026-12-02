@@ -299,11 +299,19 @@ def review_student_document(registrar_user_id, document_id, decision, remarks=""
     cursor = connection.cursor()
     try:
         document = cursor.execute("""
-            SELECT student_record_id, status FROM student_documents
-            WHERE document_id=?
+            SELECT d.student_record_id, d.status, d.version_number,
+                   (SELECT MAX(newer.version_number)
+                    FROM student_documents newer
+                    WHERE newer.requirement_id=d.requirement_id
+                      AND newer.student_record_id=d.student_record_id
+                      AND newer.academic_period_id=d.academic_period_id)
+            FROM student_documents d
+            WHERE d.document_id=?
         """, (document_id,)).fetchone()
         if not document:
             return False, "Document submission not found."
+        if document[2] != document[3]:
+            return False, "This submission is an older version and cannot be reviewed."
         if not _registrar_can_access(cursor, registrar_user_id, document[0]):
             return False, "Access denied. This student is outside your assigned program/year."
         if document[1] not in ("Pending", "For Correction"):
@@ -379,6 +387,9 @@ def get_document_storage_path(actor_user_id, document_id):
         if not actor:
             return False, "Account not found."
         if actor[0] == "Student":
+            student_account = _student_for_user(cursor, actor_user_id)
+            if not student_account or student_account[4] != "Active":
+                return False, "Account is inactive or suspended."
             owner = cursor.execute(
                 "SELECT student_record_id FROM students WHERE user_id=?",
                 (actor_user_id,)
