@@ -5,7 +5,11 @@ import shutil
 import uuid
 
 from DB_login import connect_db, set_audit_actor
-from BE_RegistrarAssignments import normalize_program_code, normalize_year_level
+from BE_RegistrarAssignments import (
+    normalize_program_code,
+    normalize_year_level,
+    get_student_routing_details,
+)
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
@@ -29,7 +33,8 @@ def _student_for_user(cursor, user_id):
     """, (user_id,)).fetchone()
 
 
-def _registrar_can_access(cursor, registrar_user_id, student_record_id):
+def _registrar_can_access(cursor, registrar_user_id, student_record_id,
+                          academic_period_id=None):
     actor = cursor.execute(
         "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id=?",
         (registrar_user_id,)
@@ -52,14 +57,30 @@ def _registrar_can_access(cursor, registrar_user_id, student_record_id):
     """, (student_record_id,)).fetchone()
     if not assignment or not student:
         return False
+
+    student_program = student[0]
     raw_level = str(student[1] or "").strip().casefold()
     student_slot = (
         "Transferee" if raw_level == "transferee"
         else "Irregular" if raw_level == "irregular"
         else normalize_year_level(student[1])
     )
+
+    # Prefer the submitted enrollment classification when available. This
+    # matters for transferees/irregulars whose profile year differs from routing.
+    has_requests = cursor.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='enrollment_requests'"
+    ).fetchone()
+    if has_requests and academic_period_id is not None:
+        routing = get_student_routing_details(
+            cursor, student_record_id, academic_period_id=academic_period_id
+        )
+        if routing and routing.get("slot"):
+            student_program = routing["program"]
+            student_slot = routing["slot"]
+
     return (
-        normalize_program_code(assignment[0]) == normalize_program_code(student[0])
+        normalize_program_code(assignment[0]) == normalize_program_code(student_program)
         and student_slot == assignment[1]
     )
 
@@ -276,7 +297,7 @@ def get_documents_for_registrar(registrar_user_id, academic_period_id=None):
         query += " ORDER BY d.uploaded_at DESC, d.document_id DESC"
         rows = []
         for row in cursor.execute(query, params).fetchall():
-            if _registrar_can_access(cursor, registrar_user_id, row[1]):
+            if _registrar_can_access(cursor, registrar_user_id, row[1], row[11]):
                 rows.append(row)
         connection.commit()
         return True, rows
@@ -304,7 +325,8 @@ def review_student_document(registrar_user_id, document_id, decision, remarks=""
                     FROM student_documents newer
                     WHERE newer.requirement_id=d.requirement_id
                       AND newer.student_record_id=d.student_record_id
-                      AND newer.academic_period_id=d.academic_period_id)
+                      AND newer.academic_period_id=d.academic_period_id),
+                   d.academic_period_id
             FROM student_documents d
             WHERE d.document_id=?
         """, (document_id,)).fetchone()
@@ -312,7 +334,9 @@ def review_student_document(registrar_user_id, document_id, decision, remarks=""
             return False, "Document submission not found."
         if document[2] != document[3]:
             return False, "This submission is an older version and cannot be reviewed."
-        if not _registrar_can_access(cursor, registrar_user_id, document[0]):
+        if not _registrar_can_access(
+            cursor, registrar_user_id, document[0], document[4]
+        ):
             return False, "Access denied. This student is outside your assigned program/year."
         if document[1] not in ("Pending", "For Correction"):
             return False, "Only pending documents can be reviewed."
@@ -376,7 +400,7 @@ def get_document_storage_path(actor_user_id, document_id):
     cursor = connection.cursor()
     try:
         row = cursor.execute("""
-            SELECT d.student_record_id, d.stored_filename
+            SELECT d.student_record_id, d.stored_filename, d.academic_period_id
             FROM student_documents d WHERE d.document_id=?
         """, (document_id,)).fetchone()
         if not row:
@@ -397,7 +421,7 @@ def get_document_storage_path(actor_user_id, document_id):
             if not owner or owner[0] != row[0]:
                 return False, "Document not found."
         elif actor[0] in ("Registrar", "Admin"):
-            if not _registrar_can_access(cursor, actor_user_id, row[0]):
+            if not _registrar_can_access(cursor, actor_user_id, row[0], row[2]):
                 return False, "Access denied."
         else:
             return False, "Access denied."
