@@ -218,7 +218,7 @@ def _ensure_request_tables(cursor):
          AND NOT (
             (OLD.status = 'Pending Verification'
              AND NEW.status IN ('Pending Grades', 'For Correction', 'Rejected'))
-            OR (OLD.status IN ('For Correction', 'Rejected')
+            OR (OLD.status = 'For Correction'
                 AND NEW.status = 'Pending Verification')
             OR (OLD.status = 'Pending Grades'
                 AND NEW.status IN ('Previous Grades Encoded', 'For Correction', 'Rejected'))
@@ -719,7 +719,7 @@ def get_student_enrollment_context(user_id):
         """, (student[0], current_period[0]))
         existing_request = cursor.fetchone()
         is_correction_resubmission = bool(
-            existing_request and existing_request[2] in ("For Correction", "Rejected")
+            existing_request and existing_request[2] == "For Correction"
         )
         enrollment_open = is_correction_resubmission or get_enrollment_control_status(
             required_student_type if required_student_type != "Irregular"
@@ -739,6 +739,51 @@ def get_student_enrollment_context(user_id):
             "allowed_student_types": allowed_student_types,
             "requires_manual_subject_history": not bool(previous_subjects),
             "existing_request": existing_request,
+        }
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
+def get_student_enrollment_request_for_correction(user_id):
+    """Load the student's saved request entries only while it is For Correction."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+        student, current_period, _previous_period = _get_student_and_period(
+            cursor, user_id
+        )
+        if not student or not current_period:
+            return False, "Student record or current academic period not found."
+
+        cursor.execute("""
+            SELECT request_id, status
+            FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+        """, (student[0], current_period[0]))
+        request = cursor.fetchone()
+        if not request:
+            return False, "No enrollment request was found for correction."
+        if request[1] != "For Correction":
+            return False, "This enrollment request is not open for student correction."
+
+        cursor.execute("""
+            SELECT previous_student_subject_id, subject_code, subject_title,
+                   student_reported_instructor, previous_school_year,
+                   previous_semester
+            FROM enrollment_request_subjects
+            WHERE request_id = ?
+            ORDER BY request_subject_id
+        """, (request[0],))
+        subjects = cursor.fetchall()
+        connection.commit()
+        return True, {
+            "request_id": request[0],
+            "status": request[1],
+            "subjects": subjects,
         }
     except sqlite3.Error as error:
         connection.rollback()
@@ -822,7 +867,7 @@ def submit_student_enrollment_request(
         """, (student[0], current_period[0]))
         existing = cursor.fetchone()
         is_correction_resubmission = bool(
-            existing and existing[1] in ("For Correction", "Rejected")
+            existing and existing[1] == "For Correction"
         )
 
         _ensure_enrollment_control_table(cursor)
@@ -977,7 +1022,7 @@ def submit_student_enrollment_request(
                 "Duplicate enrollment is not allowed."
             )
 
-        if existing and existing[1] not in ("For Correction", "Rejected"):
+        if existing and existing[1] != "For Correction":
             return False, (
                 "An enrollment request already exists for this academic period."
             )
