@@ -28,7 +28,7 @@ class StudentEditValidationTests(unittest.TestCase):
                 (1, 'Student One', 'one@mpc.edu.ph', 'Student'),
                 (2, 'Student Two', 'two@mpc.edu.ph', 'Student'),
                 (3, 'Staff Member', 'staff@mpc.edu.ph', 'Registrar'),
-                (4, 'System Admin', 'admin@mpc.edu.ph', 'Admin');
+                (99, 'System Admin', 'admin@mpc.edu.ph', 'Admin');
             INSERT INTO students(student_record_id, user_id, program, year_level)
             VALUES
                 (10, 1, 'BSCpE', '1st Year'),
@@ -59,7 +59,7 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         self.connection.commit()
 
-        rows = get_all_students(4)
+        rows = get_all_students(99)
         self.assertEqual(len(rows), 20)
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 11)
@@ -89,7 +89,7 @@ class StudentEditValidationTests(unittest.TestCase):
             )
         self.connection.commit()
 
-        rows = search_students(4, "DEMO")
+        rows = search_students(99, "DEMO")
         self.assertEqual(len(rows), 27)
         self.assertEqual(rows[0][0], 30)
         self.assertEqual(rows[-1][0], 4)
@@ -100,7 +100,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_updates_and_normalizes_valid_student_details(self):
         success, message = update_student(
-            4, 1, "  Updated Student  ", "UPDATED@mpc.edu.ph",
+            99, 1, "  Updated Student  ", "UPDATED@mpc.edu.ph",
             "CPE", "Irregular"
         )
         self.assertTrue(success, message)
@@ -120,7 +120,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "Irregular"
         ):
             success, message = update_student(
-                4, 1, "Student One", "one@mpc.edu.ph", "ECE", year_level
+                99, 1, "Student One", "one@mpc.edu.ph", "ECE", year_level
             )
             self.assertTrue(success, message)
         row = self.connection.execute(
@@ -169,7 +169,7 @@ class StudentEditValidationTests(unittest.TestCase):
 
     def test_cannot_update_non_student_account(self):
         success, message = update_student(
-            4, 3, "Changed Staff", "staff@mpc.edu.ph", "BSCpE", "1st Year"
+            99, 3, "Changed Staff", "staff@mpc.edu.ph", "BSCpE", "1st Year"
         )
         self.assertFalse(success)
         self.assertEqual(message, "Student account not found.")
@@ -185,7 +185,7 @@ class StudentEditValidationTests(unittest.TestCase):
             "INSERT INTO enrollment_requests(request_id, student_record_id) VALUES (10, 10)"
         )
         self.connection.commit()
-        success, message = delete_student(4, 1)
+        success, message = delete_student(99, 1)
         self.assertFalse(success)
         self.assertIn("Deletion is blocked", message)
         self.assertIsNotNone(
