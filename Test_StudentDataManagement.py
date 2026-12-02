@@ -93,6 +93,32 @@ class StudentDataMigrationTests(unittest.TestCase):
             )
         self.connection.rollback()
 
+    def test_profile_upsert_can_retain_own_lrn(self):
+        self.cursor.execute(
+            "INSERT INTO student_profile_details(user_id,student_name,lrn,home_address) VALUES(?,?,?,?)",
+            (self.user_id, "Original Student", "123456789012", "Old address")
+        )
+        self.connection.commit()
+
+        # Match the production save path: INSERT ... ON CONFLICT DO UPDATE.
+        self.cursor.execute("""
+            INSERT INTO student_profile_details(user_id,student_name,lrn,home_address)
+            VALUES(?,?,?,?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                student_name=excluded.student_name,
+                lrn=excluded.lrn,
+                home_address=excluded.home_address
+        """, (
+            self.user_id, "UPDATED STUDENT", "123456789012", "New address"
+        ))
+        self.connection.commit()
+
+        saved = self.cursor.execute(
+            "SELECT lrn,home_address FROM student_profile_details WHERE user_id=?",
+            (self.user_id,)
+        ).fetchone()
+        self.assertEqual(saved, ("123456789012", "New address"))
+
     def test_profile_name_is_synchronized_with_account_name(self):
         self.cursor.execute(
             "INSERT INTO student_profile_details(user_id,student_name) VALUES(?,?)",
