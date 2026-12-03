@@ -179,6 +179,44 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
             1,
         )
 
+    def test_rejected_request_cannot_be_resubmitted(self):
+        self._open_enrollment()
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id,
+                 student_type, student_classification, status,
+                 verification_notes)
+            VALUES (502, 10, 20, 'Regular', '1st Year', 'Rejected',
+                    'Registrar rejected this request.')
+        """)
+        self.connection.execute("""
+            INSERT INTO enrollment_request_subjects
+                (request_id, subject_code, subject_title,
+                 student_reported_instructor)
+            VALUES (502, 'OLD101', 'Existing Subject', 'Original Instructor')
+        """)
+        self.connection.commit()
+
+        ok, message = workflow.submit_student_enrollment_request(
+            100, "1st Year", self._subject_entry()
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 502"
+            ).fetchone()[0],
+            "Rejected",
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT subject_code, student_reported_instructor "
+                "FROM enrollment_request_subjects WHERE request_id = 502"
+            ).fetchall(),
+            [("OLD101", "Original Instructor")],
+        )
+
     def test_correction_resubmission_does_not_overwrite_changed_status(self):
         self.connection.execute("""
             INSERT INTO enrollment_requests
