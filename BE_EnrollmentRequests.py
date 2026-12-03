@@ -966,33 +966,6 @@ def submit_student_enrollment_request(
         ):
             return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
 
-        # Required documents are configurable by the Admin. If requirements
-        # exist for this student/period, the latest version of each must be Verified.
-        cursor.execute("""
-            SELECT r.requirement_id
-            FROM document_requirements r
-            WHERE r.is_active=1 AND r.is_required=1
-              AND (
-                  r.program_id IS NULL
-                  OR r.program_id = (
-                      SELECT p.program_id FROM programs p
-                      WHERE UPPER(REPLACE(REPLACE(TRIM(p.program_code), ' ', ''), char(9), '')) = ?
-                  )
-              )
-              AND (r.year_level IS NULL OR r.year_level=?)
-              AND (r.academic_period_id IS NULL OR r.academic_period_id=?)
-        """, (normalize_program_code(student[1]), student[2], current_period[0]))
-        required_document_ids = [row[0] for row in cursor.fetchall()]
-        for requirement_id in required_document_ids:
-            cursor.execute("""
-                SELECT status FROM student_documents
-                WHERE requirement_id=? AND student_record_id=? AND academic_period_id=?
-                ORDER BY version_number DESC LIMIT 1
-            """, (requirement_id, student[0], current_period[0]))
-            latest_document = cursor.fetchone()
-            if not latest_document or latest_document[0] != "Verified":
-                return False, "Please submit all required documents and wait for Registrar verification before enrolling."
-
         # Recompute classification during submission; do not trust the form.
         required_student_type, has_previous_enrolled = (
             _determine_previous_term_classification(
