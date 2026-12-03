@@ -235,6 +235,8 @@ def create_sidebar_button(
     ):
         kwargs.pop(legacy_key, None)
 
+    anchor = kwargs.pop("anchor", "w")
+
     button = customtkinter.CTkButton(
         master=master,
         height=42,
@@ -243,7 +245,7 @@ def create_sidebar_button(
         hover_color=COLORS["gold_hover"] if active else COLORS["sidebar_hover"],
         text_color=COLORS["text"] if active else COLORS["white"],
         font=FONTS["button"],
-        anchor="w",
+        anchor=anchor,
         **kwargs,
     )
 
