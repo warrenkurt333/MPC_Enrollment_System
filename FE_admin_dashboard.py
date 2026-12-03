@@ -127,7 +127,7 @@ CURRENT_USER_NAME = get_current_user_name(MANAGEMENT_USER_ID)
 
 mainDashboard.title(f"MPC Enrollment System - {CURRENT_ROLE}")
 mainDashboard.geometry("1366x820")
-mainDashboard.minsize(1100, 700)
+mainDashboard.minsize(1000, 640)
 mainDashboard.configure(fg_color=COLORS["background"])
 
 # Sidebar Frame
@@ -2405,8 +2405,13 @@ if IS_ADMIN:
 
 
 
+SidebarFooter = customtkinter.CTkFrame(
+    master=Sidebar, fg_color="transparent"
+)
+SidebarFooter.pack(side="bottom", fill="x", padx=10, pady=12)
+
 ChangePasswordButton = create_styled_button(
-    master=Sidebar,
+    master=SidebarFooter,
     text="Change Password",
     font=("Segoe UI", 13),
     height=40,
@@ -2418,10 +2423,10 @@ ChangePasswordButton = create_styled_button(
         mainDashboard, MANAGEMENT_USER_ID
     )
 )
-ChangePasswordButton.pack(side="bottom", padx=15, pady=(8, 0), fill="x")
+ChangePasswordButton.pack(fill="x", padx=5, pady=(0, 6))
 
 LogoutButton = create_styled_button(
-    master=Sidebar,
+    master=SidebarFooter,
     text="Logout",
     fg_color="transparent",
     hover_color=COLORS["sidebar_hover"],
@@ -2450,12 +2455,7 @@ def logout_user():
 
 
 LogoutButton.configure(command=logout_user)
-LogoutButton.pack(
-    side="bottom",
-    padx=15,
-    pady=20,
-    fill="x"
-)
+LogoutButton.pack(fill="x", padx=5, pady=(0, 2))
 
 # Rebuild the visible navigation in a deliberate role-specific order.
 # This only changes presentation order; the existing permissions and callbacks

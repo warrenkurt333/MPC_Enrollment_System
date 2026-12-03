@@ -15,10 +15,16 @@ def open_change_password_window(parent, user_id):
     """Open a modal dialog requiring the current password before changing it."""
     dialog = ctk.CTkToplevel(parent)
     dialog.title("Change Password")
-    dialog.geometry("460x470")
+    dialog.geometry("480x540")
     dialog.resizable(False, False)
     dialog.configure(fg_color="#F6F3F8")
     dialog.transient(parent)
+    dialog.update_idletasks()
+    parent.update_idletasks()
+    dialog_width, dialog_height = 480, 540
+    x = parent.winfo_rootx() + max(0, (parent.winfo_width() - dialog_width) // 2)
+    y = parent.winfo_rooty() + max(0, (parent.winfo_height() - dialog_height) // 2)
+    dialog.geometry(f"{dialog_width}x{dialog_height}+{x}+{y}")
     dialog.grab_set()
 
     card = ctk.CTkFrame(

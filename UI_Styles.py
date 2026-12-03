@@ -52,15 +52,21 @@ def apply_app_theme():
 
 
 def maximize_window(window):
-    """Set the full-screen window size before the Tk event loop starts.
+    """Open dashboards at a comfortable, centered size instead of full screen.
 
-    The window is never withdrawn or remapped. Its first visible frame uses
-    the screen-sized geometry, without the Windows-specific "zoomed" state.
+    The configured cap avoids stretching across large monitors, while the
+    screen-relative size helps the dashboard fit common laptop displays.
     """
     try:
         screen_width = window.winfo_screenwidth()
         screen_height = window.winfo_screenheight()
-        window.geometry(f"{screen_width}x{screen_height}+0+0")
+        width = min(1366, max(1000, int(screen_width * 0.92)))
+        height = min(820, max(640, int(screen_height * 0.90)))
+        width = min(width, max(800, screen_width - 40))
+        height = min(height, max(560, screen_height - 60))
+        x = max(0, (screen_width - width) // 2)
+        y = max(0, (screen_height - height) // 2)
+        window.geometry(f"{width}x{height}+{x}+{y}")
     except (customtkinter.TclError, AttributeError):
         # Keep the original configured geometry if screen sizing is unavailable.
         pass

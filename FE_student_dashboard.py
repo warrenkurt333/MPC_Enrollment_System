@@ -81,7 +81,7 @@ studentDashboard = customtkinter.CTk()
 
 studentDashboard.title("MPC Enrollment System - Student Portal")
 studentDashboard.geometry("1366x820")
-studentDashboard.minsize(1100, 700)
+studentDashboard.minsize(1000, 640)
 studentDashboard.configure(fg_color=COLORS["background"])
 
 
@@ -227,8 +227,13 @@ def logout_user():
     subprocess.Popen([sys.executable, login_path])
 
 
+SidebarFooter = customtkinter.CTkFrame(
+    master=Sidebar, fg_color="transparent"
+)
+SidebarFooter.pack(side="bottom", fill="x", padx=10, pady=12)
+
 ChangePasswordButton = create_styled_button(
-    master=Sidebar,
+    master=SidebarFooter,
     text="Change Password",
     height=40,
     fg_color="transparent",
@@ -237,10 +242,10 @@ ChangePasswordButton = create_styled_button(
     anchor="w",
     command=lambda: open_change_password_window(studentDashboard, user_id)
 )
-ChangePasswordButton.pack(side="bottom", fill="x", padx=15, pady=(8, 0))
+ChangePasswordButton.pack(fill="x", padx=5, pady=(0, 6))
 
 LogoutButton = create_styled_button(
-    master=Sidebar,
+    master=SidebarFooter,
     text="Logout",
     height=40,
     fg_color="transparent",
@@ -249,7 +254,7 @@ LogoutButton = create_styled_button(
     anchor="w",
     command=logout_user
 )
-LogoutButton.pack(side="bottom", fill="x", padx=15, pady=20)
+LogoutButton.pack(fill="x", padx=5, pady=(0, 2))
 
 
 # Main Content

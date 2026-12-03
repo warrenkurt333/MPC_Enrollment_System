@@ -2366,7 +2366,7 @@ app = ctk.CTk()
 
 app.title("MPC Enrollment System - Program Chair")
 app.geometry("1366x820")
-app.minsize(1100, 700)
+app.minsize(1000, 640)
 app.configure(fg_color=COLORS["background"])
 
 
@@ -2706,8 +2706,11 @@ for button_text in navigation_buttons:
     )
 
 
+sidebarFooter = ctk.CTkFrame(sidebar, fg_color="transparent")
+sidebarFooter.pack(side="bottom", fill="x", padx=10, pady=12)
+
 changePasswordButton = create_styled_button(
-    sidebar,
+    sidebarFooter,
     text="Change Password",
     font=("Segoe UI", 13, "bold"),
     height=40,
@@ -2717,7 +2720,7 @@ changePasswordButton = create_styled_button(
     text_color="#FFFFFF",
     command=lambda: open_change_password_window(app, user_id)
 )
-changePasswordButton.pack(side="bottom", fill="x", padx=15, pady=(8, 0))
+changePasswordButton.pack(fill="x", padx=5, pady=(0, 6))
 
 
 def logout_user():
@@ -2741,7 +2744,7 @@ def logout_user():
 
 
 logoutButton = create_styled_button(
-    sidebar,
+    sidebarFooter,
     text="Logout",
     font=("Segoe UI", 14, "bold"),
     height=40,
@@ -2751,7 +2754,7 @@ logoutButton = create_styled_button(
     text_color=COLORS["white"],
     command=logout_user
 )
-logoutButton.pack(side="bottom", fill="x", padx=15, pady=20)
+logoutButton.pack(fill="x", padx=5, pady=(0, 2))
 
 maximize_window(app)
 app.mainloop()
