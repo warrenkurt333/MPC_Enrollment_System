@@ -7,7 +7,10 @@ sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 )
 
-from UI_Styles import create_styled_button
+from UI_Styles import (
+    create_styled_button, create_sidebar_button,
+    apply_app_theme, COLORS, FONTS
+)
 from BE_Login import validate_password_strength
 from FE_ChangePassword import open_change_password_window
 from FE_registrar_dashboard import (
@@ -74,8 +77,7 @@ from DB_login import connect_db
 import customtkinter
 import tkinter
 
-customtkinter.set_appearance_mode("light")
-customtkinter.set_default_color_theme("blue")
+apply_app_theme()
 
 mainDashboard = customtkinter.CTk()
 
@@ -130,29 +132,31 @@ CURRENT_USER_NAME = get_current_user_name(MANAGEMENT_USER_ID)
 
 
 mainDashboard.title(f"MPC Enrollment System - {CURRENT_ROLE}")
-mainDashboard.geometry("1600x900")
-mainDashboard.minsize(1450, 780)
-mainDashboard.configure(fg_color="#402D5A")
+mainDashboard.geometry("1366x820")
+mainDashboard.minsize(1100, 700)
+mainDashboard.configure(fg_color=COLORS["background"])
 
 # Sidebar Frame
 Sidebar = customtkinter.CTkFrame(
     master=mainDashboard,
-    width=230,
+    width=250,
     corner_radius=0,
-    fg_color="#352447"
+    fg_color=COLORS["sidebar"]
 )
 
 Sidebar.pack(
     side="left",
     fill="y"
 )
+Sidebar.pack_propagate(False)
 
 # Sidebar Title
 SidebarTitle = customtkinter.CTkLabel(
     master=Sidebar,
-    text="MPC ENROLLMENT",
-    font=("Arial", 20, "bold"),
-    text_color="#E5BD20"
+    text="MPC ENROLLMENT\nSYSTEM",
+    font=FONTS["heading"],
+    text_color=COLORS["gold"],
+    justify="center"
 )
 
 SidebarTitle.pack(
@@ -163,9 +167,9 @@ SidebarTitle.pack(
 # Main Content Frame
 MainContent = customtkinter.CTkScrollableFrame(
     mainDashboard,
-    fg_color="#F6F3F8",
-    scrollbar_button_color="#402D5A",
-    scrollbar_button_hover_color="#E5BD20"
+    fg_color=COLORS["background"],
+    scrollbar_button_color=COLORS["purple_mid"],
+    scrollbar_button_hover_color=COLORS["gold"]
 )
 
 MainContent.pack(
@@ -183,8 +187,8 @@ def show_dashboard_page():
     PageTitle = customtkinter.CTkLabel(
         MainContent,
         text="Dashboard Overview",
-        font=("Arial", 28, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 28, "bold"),
+        text_color=COLORS["purple"]
     )
 
     PageTitle.pack(
@@ -196,7 +200,7 @@ def show_dashboard_page():
     Subtitle = customtkinter.CTkLabel(
         MainContent,
         text=f"Welcome, {CURRENT_USER_NAME}!",
-        font=("Arial", 14),
+        font=("Segoe UI", 14),
         text_color="gray"
     )
 
@@ -244,8 +248,8 @@ def show_dashboard_page():
     StudentsLabel = customtkinter.CTkLabel(
         StudentsCard,
         text="TOTAL STUDENTS",
-        font=("Arial", 14, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 14, "bold"),
+        text_color=COLORS["purple"]
     )
 
     StudentsLabel.pack(
@@ -257,8 +261,8 @@ def show_dashboard_page():
     StudentsCount = customtkinter.CTkLabel(
         StudentsCard,
         text=str(total_students),
-        font=("Arial", 32, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 32, "bold"),
+        text_color=COLORS["purple"]
     )
 
     StudentsCount.pack(
@@ -286,7 +290,7 @@ def show_dashboard_page():
     ProgramsLabel = customtkinter.CTkLabel(
         ProgramsCard,
         text="TOTAL PROGRAMS",
-        font=("Arial", 14, "bold"),
+        font=("Segoe UI", 14, "bold"),
         text_color="#755F18"
     )
 
@@ -299,7 +303,7 @@ def show_dashboard_page():
     ProgramsCount = customtkinter.CTkLabel(
         ProgramsCard,
         text=str(total_programs),
-        font=("Arial", 32, "bold"),
+        font=("Segoe UI", 32, "bold"),
         text_color="#755F18"
     )
 
@@ -324,8 +328,8 @@ def show_dashboard_page():
     YearLevelTitle = customtkinter.CTkLabel(
         YearLevelFrame,
         text="STUDENTS BY YEAR LEVEL",
-        font=("Arial", 18, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 18, "bold"),
+        text_color=COLORS["purple"]
     )
 
     YearLevelTitle.pack(
@@ -350,8 +354,8 @@ def show_dashboard_page():
         YearLabel = customtkinter.CTkLabel(
             YearLevelFrame,
             text=f"{year}: {count} Students",
-            font=("Arial", 14),
-            text_color="#402D5A"
+            font=("Segoe UI", 14),
+            text_color=COLORS["purple"]
         )
 
         YearLabel.pack(
@@ -378,8 +382,8 @@ def show_dashboard_page():
     RecentTitle = customtkinter.CTkLabel(
         RecentFrame,
         text="RECENT REGISTERED STUDENTS",
-        font=("Arial", 18, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 18, "bold"),
+        text_color=COLORS["purple"]
     )
 
     RecentTitle.pack(
@@ -391,7 +395,7 @@ def show_dashboard_page():
     # Table Headers
     HeaderFrame = customtkinter.CTkFrame(
         RecentFrame,
-        fg_color="#F6F3F8"
+        fg_color=COLORS["background"]
     )
 
     HeaderFrame.pack(
@@ -406,8 +410,8 @@ def show_dashboard_page():
         HeaderLabel = customtkinter.CTkLabel(
             HeaderFrame,
             text=header,
-            font=("Arial", 13, "bold"),
-            text_color="#402D5A",
+            font=("Segoe UI", 13, "bold"),
+            text_color=COLORS["purple"],
             width=150
         )
 
@@ -424,7 +428,7 @@ def show_dashboard_page():
         EmptyLabel = customtkinter.CTkLabel(
             RecentFrame,
             text="No registered students yet.",
-            font=("Arial", 13),
+            font=("Segoe UI", 13),
             text_color="gray"
         )
 
@@ -457,7 +461,7 @@ def show_dashboard_page():
                 StudentLabel = customtkinter.CTkLabel(
                     StudentRow,
                     text=str(data),
-                    text_color="#352447",
+                    text_color=COLORS["purple"],
                     width=150
                 )
 
@@ -480,12 +484,12 @@ def show_document_requirements_page():
 
     customtkinter.CTkLabel(
         MainContent, text="DOCUMENT REQUIREMENTS",
-        font=("Arial", 25, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 25, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=30, pady=(24, 5))
     customtkinter.CTkLabel(
         MainContent,
         text="Configure documents required for a program, year level, and academic period. Leave scope fields blank to apply to all.",
-        font=("Arial", 13), text_color="#777777", wraplength=950
+        font=("Segoe UI", 13), text_color=COLORS["muted"], wraplength=950
     ).pack(anchor="w", padx=30, pady=(0, 14))
 
     form = customtkinter.CTkFrame(MainContent, fg_color="#FFFFFF", corner_radius=10)
@@ -527,12 +531,12 @@ def show_document_requirements_page():
         if not rows:
             customtkinter.CTkLabel(
                 listing, text="No document requirements configured yet.",
-                text_color="#777777"
+                text_color=COLORS["muted"]
             ).pack(anchor="w", padx=12, pady=14)
         for row in rows:
             (rid, code, name, program_code, year_level,
              period_id, required, active) = row
-            line = customtkinter.CTkFrame(listing, fg_color="#F8F6FA", corner_radius=8)
+            line = customtkinter.CTkFrame(listing, fg_color=COLORS["surface_alt"], corner_radius=8)
             line.pack(fill="x", padx=7, pady=5)
             text_value = (
                 f"{name} ({code}) • {program_code} • {year_level} • "
@@ -541,8 +545,8 @@ def show_document_requirements_page():
                 f"{'Active' if active else 'Inactive'}"
             )
             customtkinter.CTkLabel(
-                line, text=text_value, text_color="#402D5A",
-                font=("Arial", 12), anchor="w", justify="left"
+                line, text=text_value, text_color=COLORS["purple"],
+                font=("Segoe UI", 12), anchor="w", justify="left"
             ).pack(side="left", fill="x", expand=True, padx=12, pady=10)
 
             def toggle(req_id=rid, current=bool(active)):
@@ -556,7 +560,7 @@ def show_document_requirements_page():
 
             create_styled_button(
                 line, text="DEACTIVATE" if active else "ACTIVATE",
-                width=110, height=32, fg_color="#402D5A",
+                width=110, height=32, fg_color=COLORS["purple"],
                 hover_color="#59436F", command=toggle
             ).pack(side="right", padx=10, pady=6)
 
@@ -586,7 +590,7 @@ def show_document_requirements_page():
 
     create_styled_button(
         form, text="ADD REQUIREMENT", width=150, height=36,
-        fg_color="#E5BD20", hover_color="#CDA719",
+        fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
         text_color="#252525", command=add_requirement
     ).grid(row=0, column=6, padx=8, pady=12)
     refresh()
@@ -602,12 +606,12 @@ def show_student_lifecycle_page():
 
     customtkinter.CTkLabel(
         MainContent, text="STUDENT ACCOUNT & ACADEMIC LIFECYCLE",
-        font=("Arial", 25, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 25, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=30, pady=(25, 5))
     customtkinter.CTkLabel(
         MainContent,
         text="Manage login access separately from academic standing. Graduated and transferred records remain in the database.",
-        font=("Arial", 13), text_color="#777777", wraplength=950
+        font=("Segoe UI", 13), text_color=COLORS["muted"], wraplength=950
     ).pack(anchor="w", padx=30, pady=(0, 14))
 
     search_row = customtkinter.CTkFrame(MainContent, fg_color="transparent")
@@ -636,20 +640,20 @@ def show_student_lifecycle_page():
         if not rows:
             customtkinter.CTkLabel(
                 results, text="No student records found.",
-                text_color="#777777"
+                text_color=COLORS["muted"]
             ).pack(anchor="w", padx=12, pady=16)
             return
         for row in rows:
             (target_user_id, target_student_id, name, email,
              account_status, academic_status, program_code, year) = row
             card = customtkinter.CTkFrame(
-                results, fg_color="#F8F6FA", corner_radius=10
+                results, fg_color=COLORS["surface_alt"], corner_radius=10
             )
             card.pack(fill="x", padx=8, pady=6)
             customtkinter.CTkLabel(
                 card,
                 text=f"{name} • {target_student_id} • {program_code} / {year}\n{email}",
-                font=("Arial", 13, "bold"), text_color="#402D5A",
+                font=("Segoe UI", 13, "bold"), text_color=COLORS["purple"],
                 justify="left", anchor="w"
             ).pack(anchor="w", padx=14, pady=(12, 8))
             controls = customtkinter.CTkFrame(card, fg_color="transparent")
@@ -689,23 +693,23 @@ def show_student_lifecycle_page():
 
             create_styled_button(
                 controls, text="SAVE ACCOUNT", width=130, height=34,
-                fg_color="#402D5A", hover_color="#59436F",
+                fg_color=COLORS["purple"], hover_color="#59436F",
                 command=save_account
             ).pack(side="left", padx=4)
             create_styled_button(
                 controls, text="SAVE ACADEMIC", width=140, height=34,
-                fg_color="#E5BD20", hover_color="#CDA719",
+                fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
                 text_color="#252525", command=save_academic
             ).pack(side="left", padx=4)
 
     create_styled_button(
         search_row, text="SEARCH", width=100, height=36,
-        fg_color="#402D5A", hover_color="#59436F",
+        fg_color=COLORS["purple"], hover_color="#59436F",
         command=refresh
     ).pack(side="left", padx=4)
     create_styled_button(
         search_row, text="REFRESH", width=100, height=36,
-        fg_color="#777777", hover_color="#626262",
+        fg_color=COLORS["muted"], hover_color="#626262",
         command=refresh
     ).pack(side="left", padx=4)
     refresh()
@@ -719,8 +723,8 @@ def show_students_page():
     PageTitle = customtkinter.CTkLabel(
         master=MainContent,
         text="Student Management",
-        font=("Arial", 26, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 26, "bold"),
+        text_color=COLORS["purple"]
     )
 
     PageTitle.pack(
@@ -732,7 +736,7 @@ def show_students_page():
     Subtitle = customtkinter.CTkLabel(
         master=MainContent,
         text="Create and manage student accounts",
-        font=("Arial", 14),
+        font=("Segoe UI", 14),
         text_color="gray"
     )
 
@@ -750,30 +754,30 @@ def show_students_page():
         CreateWindow.title("Create Student Account")
         CreateWindow.geometry("520x720")
         CreateWindow.minsize(500, 650)
-        CreateWindow.configure(fg_color="#F6F3F8")
+        CreateWindow.configure(fg_color=COLORS["background"])
         CreateWindow.transient(mainDashboard)
         CreateWindow.grab_set()
 
         CreateScrollFrame = customtkinter.CTkScrollableFrame(
-            CreateWindow, fg_color="#F6F3F8"
+            CreateWindow, fg_color=COLORS["background"]
         )
         CreateScrollFrame.pack(fill="both", expand=True, padx=12, pady=12)
 
         customtkinter.CTkLabel(
             CreateScrollFrame, text="Create Student Account",
-            font=("Arial", 23, "bold"), text_color="#402D5A"
+            font=("Segoe UI", 23, "bold"), text_color=COLORS["purple"]
         ).pack(pady=(18, 4))
         customtkinter.CTkLabel(
             CreateScrollFrame,
             text="Enter the student's information and temporary login credentials.",
-            font=("Arial", 12), text_color="#777777",
+            font=("Segoe UI", 12), text_color=COLORS["muted"],
             wraplength=430
         ).pack(pady=(0, 16))
 
         def add_field_label(text):
             customtkinter.CTkLabel(
                 CreateScrollFrame, text=text,
-                font=("Arial", 12, "bold"), text_color="#352447"
+                font=("Segoe UI", 12, "bold"), text_color=COLORS["purple"]
             ).pack(anchor="w", padx=45, pady=(8, 3))
 
         add_field_label("STUDENT ID")
@@ -833,12 +837,12 @@ def show_students_page():
         PasswordVisibilityButton = create_styled_button(
             CreateScrollFrame, text="SHOW PASSWORD", height=28,
             fg_color="transparent", hover_color="#EEEAF2",
-            text_color="#352447", command=toggle_student_create_password
+            text_color=COLORS["purple"], command=toggle_student_create_password
         )
         PasswordVisibilityButton.pack(anchor="e", padx=50, pady=(2, 4))
 
         error_label = customtkinter.CTkLabel(
-            CreateScrollFrame, text="", font=("Arial", 11),
+            CreateScrollFrame, text="", font=("Segoe UI", 11),
             text_color="#C0392B", wraplength=420
         )
         error_label.pack(pady=(8, 0))
@@ -875,9 +879,9 @@ def show_students_page():
 
         AddStudentButton = create_styled_button(
             CreateScrollFrame, text="CREATE STUDENT ACCOUNT",
-            width=410, height=44, fg_color="#402D5A",
-            hover_color="#352447", text_color="white",
-            font=("Arial", 14, "bold"), command=handle_add_student
+            width=410, height=44, fg_color=COLORS["purple"],
+            hover_color=COLORS["purple"], text_color="white",
+            font=("Segoe UI", 14, "bold"), command=handle_add_student
         )
         AddStudentButton.pack(pady=(14, 20))
         CreateWindow.after(120, StudentIDEntry.focus_set)
@@ -887,8 +891,8 @@ def show_students_page():
         text="+ Create Student Account",
         width=220,
         height=40,
-        fg_color="#402D5A",
-        hover_color="#352447",
+        fg_color=COLORS["purple"],
+        hover_color=COLORS["purple"],
         text_color="white",
         command=open_create_student_window
     )
@@ -923,8 +927,8 @@ def show_students_page():
     StudentListTitle = customtkinter.CTkLabel(
         StudentListFrame,
         text="Registered Students",
-        font=("Arial", 20, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 20, "bold"),
+        text_color=COLORS["purple"]
     )
 
     StudentListTitle.pack(
@@ -949,7 +953,7 @@ def show_students_page():
     customtkinter.CTkLabel(
         StudentListFrame,
         text="Showing the 20 most recently registered students. Use search to find other students.",
-        font=("Arial", 11),
+        font=("Segoe UI", 11),
         text_color="gray"
     ).pack(anchor="w", padx=20, pady=(0, 5))
     
@@ -980,12 +984,12 @@ def show_students_page():
 
         DetailsWindow.title("Student Details")
         DetailsWindow.geometry("450x400")
-        DetailsWindow.configure(fg_color="#F6F3F8")
+        DetailsWindow.configure(fg_color=COLORS["background"])
         DetailsWindow.transient(mainDashboard)
 
         DetailsScrollFrame = customtkinter.CTkScrollableFrame(
             DetailsWindow,
-            fg_color="#F6F3F8"
+            fg_color=COLORS["background"]
         )
 
         DetailsScrollFrame.pack(
@@ -998,8 +1002,8 @@ def show_students_page():
         Title = customtkinter.CTkLabel(
             DetailsScrollFrame,
             text="Student Information",
-            font=("Arial", 22, "bold"),
-            text_color="#402D5A"
+            font=("Segoe UI", 22, "bold"),
+            text_color=COLORS["purple"]
         )
 
         Title.pack(pady=20)
@@ -1026,8 +1030,8 @@ def show_students_page():
             label = customtkinter.CTkLabel(
                 row,
                 text=f"{label_text}: {value}",
-                font=("Arial", 13),
-                text_color="#352447"
+                font=("Segoe UI", 13),
+                text_color=COLORS["purple"]
             )
 
             label.pack(
@@ -1040,8 +1044,8 @@ def show_students_page():
         EditButton = create_styled_button(
             DetailsScrollFrame,
             text="Edit Student",
-            fg_color="#402D5A",
-            hover_color="#352447",
+            fg_color=COLORS["purple"],
+            hover_color=COLORS["purple"],
             text_color="white",
             command=lambda: open_edit_student(student)
         )
@@ -1090,11 +1094,11 @@ def show_students_page():
 
         EditWindow.title("Edit Student")
         EditWindow.geometry("450x500")
-        EditWindow.configure(fg_color="#F6F3F8")
+        EditWindow.configure(fg_color=COLORS["background"])
         
         EditScrollFrame = customtkinter.CTkScrollableFrame(
             EditWindow,
-            fg_color="#F6F3F8"
+            fg_color=COLORS["background"]
         )
 
         EditScrollFrame.pack(
@@ -1107,15 +1111,15 @@ def show_students_page():
         customtkinter.CTkLabel(
             EditScrollFrame,
             text="Edit Student Information",
-            font=("Arial", 22, "bold"),
-            text_color="#402D5A"
+            font=("Segoe UI", 22, "bold"),
+            text_color=COLORS["purple"]
         ).pack(pady=20)
 
         # Full Name
         customtkinter.CTkLabel(
             EditScrollFrame,
             text="Full Name",
-            text_color="#352447"
+            text_color=COLORS["purple"]
         ).pack()
 
         EditName = customtkinter.CTkEntry(
@@ -1129,7 +1133,7 @@ def show_students_page():
         customtkinter.CTkLabel(
             EditScrollFrame,
             text="Email",
-            text_color="#352447"
+            text_color=COLORS["purple"]
         ).pack()
 
         EditEmail = customtkinter.CTkEntry(
@@ -1143,7 +1147,7 @@ def show_students_page():
         customtkinter.CTkLabel(
             EditScrollFrame,
             text="Program",
-            text_color="#352447"
+            text_color=COLORS["purple"]
         ).pack()
 
         EditProgram = customtkinter.CTkOptionMenu(
@@ -1159,7 +1163,7 @@ def show_students_page():
         customtkinter.CTkLabel(
             EditScrollFrame,
             text="Year Level / Classification",
-            text_color="#352447"
+            text_color=COLORS["purple"]
         ).pack()
 
         EditYearLevel = customtkinter.CTkOptionMenu(
@@ -1214,10 +1218,10 @@ def show_students_page():
         SaveButton = create_styled_button(
             EditScrollFrame,
             text="Save Changes",
-            fg_color="#E5BD20",
+            fg_color=COLORS["gold"],
             hover_color="#C9A51A",
-            text_color="#352447",
-            font=("Arial", 13, "bold"),
+            text_color=COLORS["purple"],
+            font=("Segoe UI", 13, "bold"),
             command=save_changes
         )
 
@@ -1263,9 +1267,9 @@ def show_students_page():
             label = customtkinter.CTkLabel(
                 StudentTableFrame,
                 text=header,
-                font=("Arial", 12, "bold"),
+                font=("Segoe UI", 12, "bold"),
                 text_color="white",
-                fg_color="#402D5A",
+                fg_color=COLORS["purple"],
                 corner_radius=5
             )
 
@@ -1293,8 +1297,8 @@ def show_students_page():
                 label = customtkinter.CTkLabel(
                     StudentTableFrame,
                     text=str(value),
-                    text_color="#352447",
-                    font=("Arial", 11)
+                    text_color=COLORS["purple"],
+                    font=("Segoe UI", 11)
                 )
                 
                 label.bind(
@@ -1342,7 +1346,7 @@ def open_program_chair_password_reset():
     bring_admin_window_to_front(ResetWindow, mainDashboard)
     ResetWindow.title("Reset Program Chair Password")
     ResetWindow.geometry("480x430")
-    ResetWindow.configure(fg_color="#F6F3F8")
+    ResetWindow.configure(fg_color=COLORS["background"])
     ResetWindow.transient(mainDashboard)
     ResetWindow.grab_set()
 
@@ -1356,14 +1360,14 @@ def open_program_chair_password_reset():
     customtkinter.CTkLabel(
         ResetFrame,
         text="Reset Program Chair Password",
-        font=("Arial", 21, "bold"),
-        text_color="#402D5A"
+        font=("Segoe UI", 21, "bold"),
+        text_color=COLORS["purple"]
     ).pack(pady=(25, 10))
 
     customtkinter.CTkLabel(
         ResetFrame,
         text="Select the account",
-        text_color="#352447"
+        text_color=COLORS["purple"]
     ).pack(pady=(10, 5))
 
     chair_options = {
@@ -1375,15 +1379,15 @@ def open_program_chair_password_reset():
         ResetFrame,
         values=list(chair_options.keys()),
         width=350,
-        fg_color="#402D5A",
-        button_color="#352447"
+        fg_color=COLORS["purple"],
+        button_color=COLORS["purple"]
     )
     ChairMenu.pack(pady=8)
 
     customtkinter.CTkLabel(
         ResetFrame,
         text="New Password (at least 8 characters)",
-        text_color="#352447"
+        text_color=COLORS["purple"]
     ).pack(pady=(15, 5))
 
     NewPasswordEntry = customtkinter.CTkEntry(
@@ -1413,7 +1417,7 @@ def open_program_chair_password_reset():
     reset_visibility_button = create_styled_button(
         ResetFrame, text="SHOW PASSWORD", height=28,
         fg_color="transparent", hover_color="#EEEAF2",
-        text_color="#352447", command=toggle_chair_reset_visibility
+        text_color=COLORS["purple"], command=toggle_chair_reset_visibility
     )
     reset_visibility_button.pack(anchor="e", padx=65, pady=(2, 4))
 
@@ -1454,8 +1458,8 @@ def open_program_chair_password_reset():
         text="RESET PASSWORD",
         width=220,
         height=40,
-        fg_color="#E5BD20",
-        hover_color="#CDA719",
+        fg_color=COLORS["gold"],
+        hover_color=COLORS["gold_hover"],
         text_color="#252525",
         command=save_password_reset
     ).pack(pady=20)
@@ -1468,7 +1472,7 @@ def open_admin_password_reset(target_user_id, target_name, target_role, parent):
     bring_admin_window_to_front(reset_window, parent)
     reset_window.title(f"Reset {target_role} Password")
     reset_window.geometry("480x390")
-    reset_window.configure(fg_color="#F6F3F8")
+    reset_window.configure(fg_color=COLORS["background"])
     reset_window.transient(parent)
     reset_window.grab_set()
 
@@ -1479,11 +1483,11 @@ def open_admin_password_reset(target_user_id, target_name, target_role, parent):
 
     customtkinter.CTkLabel(
         frame, text=f"RESET {target_role.upper()} PASSWORD",
-        font=("Arial", 20, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 20, "bold"), text_color=COLORS["purple"]
     ).pack(pady=(20, 6))
     customtkinter.CTkLabel(
         frame, text=f"{target_name} | User ID: {target_user_id}",
-        font=("Arial", 12), text_color="#666666"
+        font=("Segoe UI", 12), text_color="#666666"
     ).pack(pady=(0, 12))
 
     password_entry = customtkinter.CTkEntry(
@@ -1508,12 +1512,12 @@ def open_admin_password_reset(target_user_id, target_name, target_role, parent):
     visibility_button = create_styled_button(
         frame, text="SHOW PASSWORD", height=30,
         fg_color="transparent", hover_color="#EEEAF2",
-        text_color="#352447", command=toggle_visibility
+        text_color=COLORS["purple"], command=toggle_visibility
     )
     visibility_button.pack(anchor="e", padx=55, pady=(2, 8))
 
     status = customtkinter.CTkLabel(
-        frame, text="", font=("Arial", 11),
+        frame, text="", font=("Segoe UI", 11),
         text_color="#C0392B", wraplength=360
     )
     status.pack(pady=4)
@@ -1547,7 +1551,7 @@ def open_admin_password_reset(target_user_id, target_name, target_role, parent):
 
     create_styled_button(
         frame, text="RESET PASSWORD", width=220, height=40,
-        fg_color="#E5BD20", hover_color="#CDA719",
+        fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
         text_color="#252525", command=save_reset
     ).pack(pady=(8, 18))
     password_entry.focus_set()
@@ -1567,20 +1571,20 @@ def show_staff_accounts_page(staff_role):
     role_title = f"{staff_role} Account Management"
     customtkinter.CTkLabel(
         MainContent, text=role_title,
-        font=("Arial", 27, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 27, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=30, pady=(28, 8))
 
     customtkinter.CTkLabel(
         MainContent,
         text=f"Create, view, update, and delete {staff_role.lower()} accounts.",
-        font=("Arial", 14), text_color="gray"
+        font=("Segoe UI", 14), text_color="gray"
     ).pack(anchor="w", padx=30, pady=(0, 18))
 
     create_button = create_styled_button(
         MainContent, text=f"+ Create {staff_role} Account",
-        width=250, height=42, fg_color="#402D5A",
-        hover_color="#352447", text_color="white",
-        font=("Arial", 13, "bold"),
+        width=250, height=42, fg_color=COLORS["purple"],
+        hover_color=COLORS["purple"], text_color="white",
+        font=("Segoe UI", 13, "bold"),
         command=lambda: open_account_form()
     )
     create_button.pack(anchor="e", padx=30, pady=(0, 12))
@@ -1592,7 +1596,7 @@ def show_staff_accounts_page(staff_role):
 
     customtkinter.CTkLabel(
         list_frame, text=f"REGISTERED {staff_role.upper()} ACCOUNTS",
-        font=("Arial", 18, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 18, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=20, pady=(18, 10))
 
     account_rows = customtkinter.CTkFrame(list_frame, fg_color="transparent")
@@ -1604,7 +1608,7 @@ def show_staff_accounts_page(staff_role):
         bring_admin_window_to_front(details_window, mainDashboard)
         details_window.title(f"{staff_role} Details")
         details_window.geometry("470x390")
-        details_window.configure(fg_color="#F6F3F8")
+        details_window.configure(fg_color=COLORS["background"])
         details_window.transient(mainDashboard)
 
         details_frame = customtkinter.CTkFrame(
@@ -1614,7 +1618,7 @@ def show_staff_accounts_page(staff_role):
 
         customtkinter.CTkLabel(
             details_frame, text=f"{staff_role.upper()} ACCOUNT DETAILS",
-            font=("Arial", 20, "bold"), text_color="#402D5A"
+            font=("Segoe UI", 20, "bold"), text_color=COLORS["purple"]
         ).pack(anchor="w", padx=20, pady=(20, 14))
 
         detail_values = [
@@ -1628,18 +1632,18 @@ def show_staff_accounts_page(staff_role):
 
         for label_text, value in detail_values:
             row = customtkinter.CTkFrame(
-                details_frame, fg_color="#F6F3F8", corner_radius=7
+                details_frame, fg_color=COLORS["background"], corner_radius=7
             )
             row.pack(fill="x", padx=18, pady=4)
             customtkinter.CTkLabel(
                 row, text=f"{label_text}: {value}",
-                font=("Arial", 12), text_color="#352447",
+                font=("Segoe UI", 12), text_color=COLORS["purple"],
                 anchor="w", justify="left", wraplength=360
             ).pack(anchor="w", padx=12, pady=9)
 
         create_styled_button(
             details_frame, text="EDIT ACCOUNT", height=38,
-            fg_color="#402D5A", hover_color="#352447",
+            fg_color=COLORS["purple"], hover_color=COLORS["purple"],
             command=lambda: (
                 details_window.destroy(),
                 open_account_form(account)
@@ -1667,14 +1671,14 @@ def show_staff_accounts_page(staff_role):
         for col, heading in enumerate(headers):
             customtkinter.CTkLabel(
                 account_rows, text=heading,
-                font=("Arial", 12, "bold"), text_color="white",
-                fg_color="#402D5A", corner_radius=5
+                font=("Segoe UI", 12, "bold"), text_color="white",
+                fg_color=COLORS["purple"], corner_radius=5
             ).grid(row=0, column=col, sticky="ew", padx=3, pady=4)
 
         if not accounts:
             customtkinter.CTkLabel(
                 account_rows, text=f"No {staff_role} accounts found.",
-                text_color="gray", font=("Arial", 13)
+                text_color="gray", font=("Segoe UI", 13)
             ).grid(row=1, column=0, columnspan=len(headers), pady=20)
             return
 
@@ -1687,7 +1691,7 @@ def show_staff_accounts_page(staff_role):
             for col, value in enumerate(values):
                 customtkinter.CTkLabel(
                     account_rows, text=str(value),
-                    font=("Arial", 12), text_color="#352447",
+                    font=("Segoe UI", 12), text_color=COLORS["purple"],
                     anchor="w"
                 ).grid(row=row_index, column=col, sticky="ew", padx=5, pady=7)
 
@@ -1699,14 +1703,14 @@ def show_staff_accounts_page(staff_role):
 
             create_styled_button(
                 actions, text="VIEW", width=65, height=30,
-                fg_color="#59436F", hover_color="#402D5A",
+                fg_color="#59436F", hover_color=COLORS["purple"],
                 text_color="white",
                 command=lambda item=account: open_staff_details(item)
             ).pack(side="left", padx=3)
 
             create_styled_button(
                 actions, text="EDIT", width=70, height=30,
-                fg_color="#402D5A", hover_color="#352447",
+                fg_color=COLORS["purple"], hover_color=COLORS["purple"],
                 text_color="white",
                 command=lambda item=account: open_account_form(item)
             ).pack(side="left", padx=3)
@@ -1733,31 +1737,31 @@ def show_staff_accounts_page(staff_role):
         form_window.title(f"{form_title} {staff_role} Account")
         form_window.geometry("520x650")
         form_window.minsize(500, 560)
-        form_window.configure(fg_color="#F6F3F8")
+        form_window.configure(fg_color=COLORS["background"])
         form_window.transient(mainDashboard)
         form_window.grab_set()
 
         form = customtkinter.CTkScrollableFrame(
-            form_window, fg_color="#F6F3F8"
+            form_window, fg_color=COLORS["background"]
         )
         form.pack(fill="both", expand=True, padx=12, pady=12)
 
         customtkinter.CTkLabel(
             form, text=f"{form_title} {staff_role} Account",
-            font=("Arial", 23, "bold"), text_color="#402D5A"
+            font=("Segoe UI", 23, "bold"), text_color=COLORS["purple"]
         ).pack(pady=(18, 4))
         customtkinter.CTkLabel(
             form,
             text=("Update staff information." if is_edit else
                   "Enter staff information and temporary login credentials."),
-            font=("Arial", 12), text_color="#777777",
+            font=("Segoe UI", 12), text_color=COLORS["muted"],
             wraplength=430
         ).pack(pady=(0, 16))
 
         def add_staff_label(text):
             customtkinter.CTkLabel(
-                form, text=text, font=("Arial", 12, "bold"),
-                text_color="#352447"
+                form, text=text, font=("Segoe UI", 12, "bold"),
+                text_color=COLORS["purple"]
             ).pack(anchor="w", padx=45, pady=(8, 3))
 
         add_staff_label("FULL NAME")
@@ -1795,7 +1799,7 @@ def show_staff_accounts_page(staff_role):
             password_visibility_button = create_styled_button(
                 form, text="SHOW PASSWORD", height=28,
                 fg_color="transparent", hover_color="#EEEAF2",
-                text_color="#352447", command=toggle_staff_create_password
+                text_color=COLORS["purple"], command=toggle_staff_create_password
             )
             password_visibility_button.pack(anchor="e", padx=50, pady=(2, 4))
 
@@ -1856,7 +1860,7 @@ def show_staff_accounts_page(staff_role):
             registrar_slot_menu.set(selected_slot)
 
         error_label = customtkinter.CTkLabel(
-            form, text="", font=("Arial", 11),
+            form, text="", font=("Segoe UI", 11),
             text_color="#C0392B", wraplength=420
         )
         error_label.pack(pady=(8, 0))
@@ -1921,9 +1925,9 @@ def show_staff_accounts_page(staff_role):
 
         create_styled_button(
             form, text="SAVE CHANGES" if is_edit else f"CREATE {staff_role.upper()} ACCOUNT",
-            width=410, height=44, fg_color="#402D5A",
-            hover_color="#352447", text_color="white",
-            font=("Arial", 13, "bold"), command=save_account
+            width=410, height=44, fg_color=COLORS["purple"],
+            hover_color=COLORS["purple"], text_color="white",
+            font=("Segoe UI", 13, "bold"), command=save_account
         ).pack(pady=(14, 8))
 
         if is_edit:
@@ -1966,12 +1970,12 @@ def show_enrollment_requests_page():
 
     customtkinter.CTkLabel(
         MainContent, text="ENROLLMENT REQUESTS",
-        font=("Arial", 27, "bold"), text_color="#402D5A"
+        font=("Segoe UI", 27, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=28, pady=(24, 5))
     customtkinter.CTkLabel(
         MainContent,
         text="Review previous subjects and verify the instructor information submitted by students.",
-        font=("Arial", 14), text_color="#777777"
+        font=("Segoe UI", 14), text_color=COLORS["muted"]
     ).pack(anchor="w", padx=28, pady=(0, 16))
 
     controls = customtkinter.CTkFrame(MainContent, fg_color="transparent")
@@ -1983,7 +1987,7 @@ def show_enrollment_requests_page():
             "Pending Grades", "Rejected"
         ],
         width=240, height=38,
-        fg_color="#402D5A", button_color="#59436F"
+        fg_color=COLORS["purple"], button_color="#59436F"
     )
     status_filter.pack(side="left")
     status_filter.set("Pending Verification")
@@ -1994,19 +1998,19 @@ def show_enrollment_requests_page():
     pagination.pack(fill="x", padx=28, pady=(0, 8))
     page_info = customtkinter.CTkLabel(
         pagination, text="Page 1 of 1 | 0 requests",
-        font=("Arial", 12), text_color="#666666"
+        font=("Segoe UI", 12), text_color="#666666"
     )
     page_info.pack(side="left")
 
     previous_page_button = create_styled_button(
         pagination, text="PREVIOUS", width=105, height=32,
-        fg_color="#59436F", hover_color="#402D5A",
+        fg_color="#59436F", hover_color=COLORS["purple"],
         command=lambda: change_request_page(-1)
     )
     previous_page_button.pack(side="right", padx=(6, 0))
     next_page_button = create_styled_button(
         pagination, text="NEXT", width=105, height=32,
-        fg_color="#59436F", hover_color="#402D5A",
+        fg_color="#59436F", hover_color=COLORS["purple"],
         command=lambda: change_request_page(1)
     )
     next_page_button.pack(side="right")
@@ -2037,12 +2041,12 @@ def show_enrollment_requests_page():
         customtkinter.CTkLabel(
             review_window,
             text=f"{request[2]} ({request[1]})",
-            font=("Arial", 21, "bold"), text_color="#402D5A"
+            font=("Segoe UI", 21, "bold"), text_color=COLORS["purple"]
         ).pack(anchor="w", padx=22, pady=(18, 4))
         customtkinter.CTkLabel(
             review_window,
             text=f"{request[3]} | {request[6]} - {request[7]} | Status: {request[4]}",
-            font=("Arial", 13), text_color="#666666"
+            font=("Segoe UI", 13), text_color="#666666"
         ).pack(anchor="w", padx=22, pady=(0, 12))
 
 
@@ -2094,30 +2098,30 @@ def show_enrollment_requests_page():
             eaf_window.transient(review_window)
             customtkinter.CTkLabel(
                 eaf_window, text="Student EAF / Registration Form",
-                font=("Arial", 17, "bold"), text_color="#402D5A"
+                font=("Segoe UI", 17, "bold"), text_color=COLORS["purple"]
             ).pack(anchor="w", padx=18, pady=(18, 8))
             customtkinter.CTkLabel(
                 eaf_window,
                 text=f"EAF: {documents['eaf']['eaf_number']}\n"
                      f"Status: {documents['eaf']['enrollment'][11]}",
-                font=("Arial", 12), text_color="#555555", justify="left"
+                font=("Segoe UI", 12), text_color="#555555", justify="left"
             ).pack(anchor="w", padx=18, pady=4)
             actions = customtkinter.CTkFrame(eaf_window, fg_color="transparent")
             actions.pack(fill="x", padx=14, pady=14)
             create_styled_button(
                 actions, text="OPEN / PRINT EAF", height=38,
-                fg_color="#59436F", hover_color="#402D5A",
+                fg_color="#59436F", hover_color=COLORS["purple"],
                 command=lambda: open_eaf_print_preview(documents["eaf"])
             ).pack(side="left", padx=4)
             create_styled_button(
                 actions, text="SAVE EAF AS PDF", height=38,
-                fg_color="#402D5A", hover_color="#59436F",
+                fg_color=COLORS["purple"], hover_color="#59436F",
                 command=lambda: export_eaf_pdf(documents["eaf"], eaf_window)
             ).pack(side="left", padx=4)
 
         create_styled_button(
             document_actions, text="VIEW CURRICULUM CHECKLIST",
-            height=36, fg_color="#402D5A", hover_color="#59436F",
+            height=36, fg_color=COLORS["purple"], hover_color="#59436F",
             command=view_request_curriculum
         ).pack(side="left", padx=(0, 8))
         create_styled_button(
@@ -2127,13 +2131,13 @@ def show_enrollment_requests_page():
         ).pack(side="left")
 
         subject_frame = customtkinter.CTkScrollableFrame(
-            review_window, fg_color="#F6F3F8", height=340
+            review_window, fg_color=COLORS["background"], height=340
         )
         subject_frame.pack(fill="both", expand=True, padx=20, pady=8)
         if not data["subjects"]:
             customtkinter.CTkLabel(
                 subject_frame, text="No previous subjects submitted.",
-                font=("Arial", 13), text_color="#777777"
+                font=("Segoe UI", 13), text_color=COLORS["muted"]
             ).pack(pady=16)
         for subject in data["subjects"]:
             claimed = subject[4] or "Not provided"
@@ -2147,7 +2151,7 @@ def show_enrollment_requests_page():
             customtkinter.CTkLabel(
                 card,
                 text=f"{subject[2]} - {subject[3]}",
-                font=("Arial", 14, "bold"), text_color="#352447",
+                font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"],
                 anchor="w"
             ).pack(anchor="w", padx=12, pady=(9, 4))
             verification_text = (
@@ -2165,7 +2169,7 @@ def show_enrollment_requests_page():
                     "\nManual academic-history verification is required."
                 )
             customtkinter.CTkLabel(
-                card, text=verification_text, font=("Arial", 12),
+                card, text=verification_text, font=("Segoe UI", 12),
                 text_color="#555555", justify="left", anchor="w"
             ).pack(anchor="w", padx=12, pady=(0, 9))
 
@@ -2219,7 +2223,7 @@ def show_enrollment_requests_page():
             customtkinter.CTkLabel(
                 actions,
                 text="This request has already been reviewed and is read-only.",
-                font=("Arial", 13), text_color="#777777"
+                font=("Segoe UI", 13), text_color=COLORS["muted"]
             ).pack(anchor="w", padx=5, pady=8)
 
     def change_request_page(direction):
@@ -2239,7 +2243,7 @@ def show_enrollment_requests_page():
             next_page_button.configure(state="disabled")
             customtkinter.CTkLabel(
                 request_list, text=str(result),
-                font=("Arial", 13), text_color="#B00020"
+                font=("Segoe UI", 13), text_color="#B00020"
             ).pack(pady=18)
             return
 
@@ -2263,12 +2267,12 @@ def show_enrollment_requests_page():
         if not rows:
             customtkinter.CTkLabel(
                 request_list, text="No enrollment requests found.",
-                font=("Arial", 14), text_color="#777777"
+                font=("Segoe UI", 14), text_color=COLORS["muted"]
             ).pack(pady=24)
             return
         for row in rows:
             card = customtkinter.CTkFrame(
-                request_list, fg_color="#F6F3F8", corner_radius=10
+                request_list, fg_color=COLORS["background"], corner_radius=10
             )
             card.pack(fill="x", padx=10, pady=7)
             details = (
@@ -2277,12 +2281,12 @@ def show_enrollment_requests_page():
                 f"{row[7]} - {row[8]} | {row[9]} | Submitted: {row[10]}"
             )
             customtkinter.CTkLabel(
-                card, text=details, font=("Arial", 13),
-                text_color="#352447", justify="left", anchor="w"
+                card, text=details, font=("Segoe UI", 13),
+                text_color=COLORS["purple"], justify="left", anchor="w"
             ).pack(side="left", fill="x", expand=True, padx=14, pady=12)
             create_styled_button(
                 card, text="REVIEW", width=110, height=38,
-                fg_color="#402D5A", hover_color="#59436F",
+                fg_color=COLORS["purple"], hover_color="#59436F",
                 command=lambda rid=row[0]: open_request_review(rid)
             ).pack(side="right", padx=12, pady=10)
 
@@ -2328,15 +2332,18 @@ def show_reports_page():
 
 
 # Navigation Buttons
+sidebar_navigation = []
 
-DashboardButton = create_styled_button(
+DashboardButton = create_sidebar_button(
     master=Sidebar,
+    active=True,
+    nav_registry=sidebar_navigation,
     text="Dashboard",
-    font=("Arial", 14),
+    font=("Segoe UI", 14),
     height=40,
     corner_radius=8,
-    fg_color="#E5BD20",
-    hover_color="#CDA719",
+    fg_color=COLORS["gold"],
+    hover_color=COLORS["gold_hover"],
     text_color="#252525",
     command=show_dashboard_page
 )
@@ -2348,14 +2355,15 @@ DashboardButton.pack(
 )
 
 
-StudentsButton = create_styled_button(
+StudentsButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Students",
-    font=("Arial", 14),
+    font=("Segoe UI", 14),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_students_page
 )
@@ -2368,40 +2376,43 @@ StudentsButton.pack(
 )
 
 if IS_ADMIN:
-    StudentLifecycleButton = create_styled_button(
+    StudentLifecycleButton = create_sidebar_button(
         master=Sidebar,
+    nav_registry=sidebar_navigation,
         text="Student Lifecycle",
-        font=("Arial", 13),
+        font=("Segoe UI", 13),
         height=40,
         corner_radius=8,
         fg_color="transparent",
-        hover_color="#503B65",
+        hover_color=COLORS["sidebar_hover"],
         text_color="white",
         command=show_student_lifecycle_page
     )
     StudentLifecycleButton.pack(padx=15, pady=8, fill="x")
-    DocumentRequirementsButton = create_styled_button(
+    DocumentRequirementsButton = create_sidebar_button(
         master=Sidebar,
+    nav_registry=sidebar_navigation,
         text="Document Requirements",
-        font=("Arial", 13),
+        font=("Segoe UI", 13),
         height=40,
         corner_radius=8,
         fg_color="transparent",
-        hover_color="#503B65",
+        hover_color=COLORS["sidebar_hover"],
         text_color="white",
         command=show_document_requirements_page
     )
     DocumentRequirementsButton.pack(padx=15, pady=8, fill="x")
 
 
-EnrollmentButton = create_styled_button(
+EnrollmentButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Enrollment Requests",
-    font=("Arial", 14),
+    font=("Segoe UI", 14),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_enrollment_requests_page
 )
@@ -2413,14 +2424,15 @@ EnrollmentButton.pack(
 )
 
 
-ProgramsButton = create_styled_button(
+ProgramsButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Programs",
-    font=("Arial", 14),
+    font=("Segoe UI", 14),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white"
 )
 
@@ -2431,14 +2443,15 @@ ProgramsButton.pack(
 )
 
 
-ReportsButton = create_styled_button(
+ReportsButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Reports",
-    font=("Arial", 14),
+    font=("Segoe UI", 14),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_reports_page
 )
@@ -2450,14 +2463,15 @@ ReportsButton.pack(
 )
 
 
-PasswordResetButton = create_styled_button(
+PasswordResetButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Reset Chair Password",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=open_program_chair_password_reset
 )
@@ -2468,76 +2482,82 @@ PasswordResetButton.pack(
     fill="x"
 )
 
-RegistrarAccountsButton = create_styled_button(
+RegistrarAccountsButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Registrar Accounts",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=lambda: show_staff_accounts_page("Registrar")
 )
 RegistrarAccountsButton.pack(padx=15, pady=8, fill="x")
 
-ProgramChairAccountsButton = create_styled_button(
+ProgramChairAccountsButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Program Chair Accounts",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=lambda: show_staff_accounts_page("Program Chair")
 )
 ProgramChairAccountsButton.pack(padx=15, pady=8, fill="x")
 
-PreviousGradesQueueButton = create_styled_button(
+PreviousGradesQueueButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Previous Grades Queue",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_previous_grade_queue_page
 )
 PreviousGradesQueueButton.pack(padx=15, pady=8, fill="x")
 
-EAFProcessingButton = create_styled_button(
+EAFProcessingButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="EAF Processing",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
 
-DocumentReviewButton = create_styled_button(
+DocumentReviewButton = create_sidebar_button(
     master=Sidebar,
+    nav_registry=sidebar_navigation,
     text="Document Verification",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=show_document_review_page
 )
 DocumentReviewButton.pack(padx=15, pady=8, fill="x")
 
 if IS_ADMIN:
-    EnrollmentControlButton = create_styled_button(
-        master=Sidebar, text="Enrollment Control", font=("Arial", 13),
+    EnrollmentControlButton = create_sidebar_button(
+        master=Sidebar,
+    nav_registry=sidebar_navigation, text="Enrollment Control", font=("Segoe UI", 13),
         height=40, corner_radius=8, fg_color="transparent",
-        hover_color="#503B65", text_color="white",
+        hover_color=COLORS["sidebar_hover"], text_color="white",
         command=show_enrollment_control_page
     )
     EnrollmentControlButton.pack(padx=15, pady=8, fill="x")
@@ -2547,11 +2567,11 @@ if IS_ADMIN:
 ChangePasswordButton = create_styled_button(
     master=Sidebar,
     text="Change Password",
-    font=("Arial", 13),
+    font=("Segoe UI", 13),
     height=40,
     corner_radius=8,
     fg_color="transparent",
-    hover_color="#503B65",
+    hover_color=COLORS["sidebar_hover"],
     text_color="white",
     command=lambda: open_change_password_window(
         mainDashboard, MANAGEMENT_USER_ID
@@ -2562,12 +2582,9 @@ ChangePasswordButton.pack(side="bottom", padx=15, pady=(8, 0), fill="x")
 LogoutButton = create_styled_button(
     master=Sidebar,
     text="Logout",
-    font=("Arial", 14),
-    height=40,
-    corner_radius=8,
-    fg_color="#8B3030",
-    hover_color="#702424",
-    text_color="white"
+    fg_color="transparent",
+    hover_color=COLORS["sidebar_hover"],
+    text_color=COLORS["white"]
 )
 
 def logout_user():
@@ -2599,38 +2616,57 @@ LogoutButton.pack(
     fill="x"
 )
 
-# Both roles use this same dashboard window and content area.
-# Registrar sees only the pages allowed for the Registrar role.
-if not IS_ADMIN:
-    for admin_only_button in (
+# Rebuild the visible navigation in a deliberate role-specific order.
+# This only changes presentation order; the existing permissions and callbacks
+# remain in place.
+if IS_ADMIN:
+    visible_navigation = [
+        DashboardButton,
         StudentsButton,
+        StudentLifecycleButton,
+        DocumentRequirementsButton,
+        DocumentReviewButton,
+        RegistrarAccountsButton,
+        ProgramChairAccountsButton,
+        ReportsButton,
+        EnrollmentControlButton,
+    ]
+    hidden_navigation = [
+        EnrollmentButton,
+        ProgramsButton,
+        PasswordResetButton,
+        PreviousGradesQueueButton,
+        EAFProcessingButton,
+    ]
+else:
+    visible_navigation = [
+        DashboardButton,
+        EnrollmentButton,
+        DocumentReviewButton,
+        PreviousGradesQueueButton,
+        EAFProcessingButton,
+    ]
+    hidden_navigation = [
+        StudentsButton,
+        StudentLifecycleButton if "StudentLifecycleButton" in globals() else None,
+        DocumentRequirementsButton if "DocumentRequirementsButton" in globals() else None,
         ProgramsButton,
         ReportsButton,
         PasswordResetButton,
         RegistrarAccountsButton,
         ProgramChairAccountsButton,
-    ):
-        admin_only_button.pack_forget()
+        EnrollmentControlButton if "EnrollmentControlButton" in globals() else None,
+    ]
 
-    # Enrollment Requests belongs in the Registrar workflow, not Admin.
-    EnrollmentButton.pack(padx=15, pady=8, fill="x")
-else:
-    # Admin dashboard is focused on account management and reports.
-    # Enrollment Requests, previous-grade encoding, and EAF processing
-    # are Registrar-only workflows.
-    for registrar_workflow_button in (
-        EnrollmentButton,
-        PreviousGradesQueueButton,
-        EAFProcessingButton
-    ):
-        registrar_workflow_button.pack_forget()
+for nav_button in hidden_navigation:
+    if nav_button is not None:
+        nav_button.pack_forget()
 
-    # These Admin navigation items were requested to be removed.
-    for removed_admin_button in (
-        ProgramsButton,
-        PasswordResetButton
-    ):
-        removed_admin_button.pack_forget()
+for nav_button in visible_navigation:
+    nav_button.pack_forget()
+
+for nav_button in visible_navigation:
+    nav_button.pack(padx=15, pady=6, fill="x")
 
 
 show_dashboard_page()

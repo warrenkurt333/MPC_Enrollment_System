@@ -3,7 +3,7 @@
 import customtkinter as ctk
 from tkinter import messagebox
 
-from UI_Styles import create_styled_button
+from UI_Styles import create_styled_button, apply_app_theme, COLORS, FONTS
 from BE_EnrollmentRequests import (
     get_enrollment_control_status,
     get_enrollment_control_details,
@@ -36,30 +36,29 @@ from BE_StudentDocuments import (
 )
 import os
 
-ctk.set_appearance_mode("light")
-ctk.set_default_color_theme("blue")
+apply_app_theme()
 
-PURPLE = "#402D5A"
-GOLD = "#E5BD20"
-DARK = "#252525"
-MUTED = "#777777"
-WHITE = "#FFFFFF"
+PURPLE = COLORS["purple"]
+GOLD = COLORS["gold"]
+DARK = COLORS["text"]
+MUTED = COLORS["muted"]
+WHITE = COLORS["white"]
 
 def build_previous_grade_queue_page(parent, registrar_user_id):
     """Render the Registrar queue for encoding prior academic-history grades."""
     for child in parent.winfo_children():
         child.destroy()
 
-    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
     page.pack(fill="both", expand=True)
     ctk.CTkLabel(
         page, text="PREVIOUS GRADES QUEUE",
-        font=("Arial", 25, "bold"), text_color=PURPLE
+        font=("Segoe UI", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
         text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
-        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+        font=("Segoe UI", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
     columns = ctk.CTkFrame(page, fg_color="transparent")
     columns.pack(fill="both", expand=True, padx=18, pady=(0, 18))
@@ -74,7 +73,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
 
     ctk.CTkLabel(
         queue_panel, text="PREVIOUS GRADES QUEUE",
-        font=("Arial", 17, "bold"), text_color=PURPLE
+        font=("Segoe UI", 17, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=14, pady=(16, 10))
     queue_filter = ctk.CTkOptionMenu(
         queue_panel,
@@ -85,7 +84,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     )
     queue_filter.set("All")
     queue_filter.pack(anchor="w", padx=14, pady=(0, 8))
-    queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color="#F7F5F9")
+    queue_list = ctk.CTkScrollableFrame(queue_panel, fg_color=COLORS["surface_alt"])
     queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
     selected = {"request_id": None, "student": None}
@@ -93,20 +92,20 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
 
     ctk.CTkLabel(
         grade_panel, text="PREVIOUS SUBJECT GRADES",
-        font=("Arial", 17, "bold"), text_color=PURPLE
+        font=("Segoe UI", 17, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=16, pady=(16, 6))
     student_label = ctk.CTkLabel(
         grade_panel, text="Select a student from the queue.",
-        font=("Arial", 13), text_color=MUTED, anchor="w", justify="left"
+        font=("Segoe UI", 13), text_color=MUTED, anchor="w", justify="left"
     )
     student_label.pack(anchor="w", padx=16, pady=(0, 10))
     subject_list = ctk.CTkScrollableFrame(
-        grade_panel, fg_color="#F7F5F9", height=400
+        grade_panel, fg_color=COLORS["surface_alt"], height=400
     )
     subject_list.pack(fill="both", expand=True, padx=12, pady=(0, 10))
     save_button = create_styled_button(
         grade_panel, text="SAVE AVAILABLE PREVIOUS GRADES",
-        height=42, fg_color=GOLD, hover_color="#D4AC18",
+        height=42, fg_color=GOLD, hover_color=COLORS["gold_hover"],
         text_color="#111111", state="disabled"
     )
     save_button.pack(fill="x", padx=14, pady=(0, 14))
@@ -131,7 +130,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
             ctk.CTkLabel(
                 subject_list,
                 text="No previous subjects were submitted. Save this request to pass it to Program Chair for manual academic-history verification.",
-                font=("Arial", 13), text_color=MUTED,
+                font=("Segoe UI", 13), text_color=MUTED,
                 wraplength=540, justify="left"
             ).pack(anchor="w", padx=12, pady=18)
         for subject in subjects:
@@ -146,7 +145,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
                     f"Term: {school_year or 'Not provided'} / {semester or 'Not provided'}\n"
                     f"Previous instructor: {instructor or 'Not provided'}"
                 ),
-                font=("Arial", 13), text_color=DARK,
+                font=("Segoe UI", 13), text_color=DARK,
                 anchor="w", justify="left"
             ).pack(side="left", fill="x", expand=True, padx=10, pady=10)
             menu = ctk.CTkOptionMenu(
@@ -218,7 +217,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         if not visible_requests:
             ctk.CTkLabel(
                 queue_list, text=f"No requests found for {selected_status}.",
-                font=("Arial", 13), text_color=MUTED, wraplength=300
+                font=("Segoe UI", 13), text_color=MUTED, wraplength=300
             ).pack(padx=12, pady=18)
             return
         for request in visible_requests:
@@ -251,7 +250,7 @@ def build_subject_status_page(parent, registrar_user_id):
     for child in parent.winfo_children():
         child.destroy()
 
-    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
     page.pack(fill="both", expand=True)
     create_styled_button(
         page, text="← BACK TO PREVIOUS GRADES QUEUE", width=250, height=36,
@@ -260,12 +259,12 @@ def build_subject_status_page(parent, registrar_user_id):
     ).pack(anchor="w", padx=24, pady=(16, 0))
     ctk.CTkLabel(
         page, text="SUBJECT DROP MANAGEMENT",
-        font=("Arial", 25, "bold"), text_color=PURPLE
+        font=("Segoe UI", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
         text="Mark a subject as DROP when officially confirmed by the Registrar. Dropped subjects appear with an empty grade and do not satisfy prerequisites. Released grades cannot be dropped.",
-        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+        font=("Segoe UI", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 16))
 
     panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
@@ -300,7 +299,7 @@ def build_subject_status_page(parent, registrar_user_id):
     subject_menu.pack(anchor="w", padx=22, pady=8)
     status_label = ctk.CTkLabel(
         panel, text="Choose an academic period and student.",
-        font=("Arial", 13), text_color=MUTED,
+        font=("Segoe UI", 13), text_color=MUTED,
         wraplength=900, justify="left"
     )
     status_label.pack(anchor="w", padx=22, pady=(8, 16))
@@ -426,16 +425,16 @@ def build_eaf_processing_page(parent, registrar_user_id):
     for child in parent.winfo_children():
         child.destroy()
 
-    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
     page.pack(fill="both", expand=True)
     ctk.CTkLabel(
         page, text="EAF / REGISTRATION FORM PROCESSING",
-        font=("Arial", 25, "bold"), text_color=PURPLE
+        font=("Segoe UI", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
         text="Review assigned subjects, enter the school's fees manually, save the assessment, then release the EAF to confirm enrollment.",
-        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+        font=("Segoe UI", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
     body = ctk.CTkFrame(page, fg_color="transparent")
@@ -451,19 +450,19 @@ def build_eaf_processing_page(parent, registrar_user_id):
 
     ctk.CTkLabel(
         queue_panel, text="CURRENT",
-        font=("Arial", 17, "bold"), text_color=PURPLE
+        font=("Segoe UI", 17, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=14, pady=(16, 6))
     queue_list = ctk.CTkScrollableFrame(
-        queue_panel, fg_color="#F7F5F9", height=330
+        queue_panel, fg_color=COLORS["surface_alt"], height=330
     )
     queue_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
     ctk.CTkLabel(
         queue_panel, text="RECENT — LAST 10 RELEASED",
-        font=("Arial", 15, "bold"), text_color=PURPLE
+        font=("Segoe UI", 15, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=14, pady=(4, 6))
     recent_list = ctk.CTkScrollableFrame(
-        queue_panel, fg_color="#F7F5F9", height=220
+        queue_panel, fg_color=COLORS["surface_alt"], height=220
     )
     recent_list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
@@ -513,31 +512,31 @@ def build_eaf_processing_page(parent, registrar_user_id):
         ctk.CTkLabel(
             detail_scroll,
             text=f"{enrollment[3]}  |  Student ID: {enrollment[2]}",
-            font=("Arial", 19, "bold"), text_color=PURPLE
+            font=("Segoe UI", 19, "bold"), text_color=PURPLE
         ).pack(anchor="w", pady=(4, 2))
         ctk.CTkLabel(
             detail_scroll,
             text=f"{enrollment[4]} | Year {enrollment[5]} | {enrollment[6]} - {enrollment[7]}",
-            font=("Arial", 13), text_color=MUTED
+            font=("Segoe UI", 13), text_color=MUTED
         ).pack(anchor="w", pady=(0, 3))
         ctk.CTkLabel(
             detail_scroll,
             text=f"Enrollment #{enrollment_id}  |  EAF: {data['eaf_number']}  |  Status: {eaf_status}",
-            font=("Arial", 12, "bold"), text_color=PURPLE
+            font=("Segoe UI", 12, "bold"), text_color=PURPLE
         ).pack(anchor="w", pady=(0, 12))
 
         ctk.CTkLabel(
             detail_scroll, text="ASSIGNED SUBJECTS",
-            font=("Arial", 15, "bold"), text_color=PURPLE
+            font=("Segoe UI", 15, "bold"), text_color=PURPLE
         ).pack(anchor="w", pady=(0, 6))
-        subject_frame = ctk.CTkFrame(detail_scroll, fg_color="#F7F5F9", corner_radius=8)
+        subject_frame = ctk.CTkFrame(detail_scroll, fg_color=COLORS["surface_alt"], corner_radius=8)
         subject_frame.pack(fill="x", pady=(0, 14))
         if data["subjects"]:
             for subject in data["subjects"]:
                 ctk.CTkLabel(
                     subject_frame,
                     text=f"{subject[1]}  |  {subject[2]}  |  {subject[3]} unit(s)  |  {subject[4]}",
-                    font=("Arial", 12), text_color=DARK, anchor="w",
+                    font=("Segoe UI", 12), text_color=DARK, anchor="w",
                     wraplength=720, justify="left"
                 ).pack(fill="x", padx=10, pady=5)
         else:
@@ -548,16 +547,16 @@ def build_eaf_processing_page(parent, registrar_user_id):
 
         ctk.CTkLabel(
             detail_scroll, text="ASSESSMENT OF FEES",
-            font=("Arial", 15, "bold"), text_color=PURPLE
+            font=("Segoe UI", 15, "bold"), text_color=PURPLE
         ).pack(anchor="w", pady=(0, 6))
-        fee_frame = ctk.CTkFrame(detail_scroll, fg_color="#F7F5F9", corner_radius=8)
+        fee_frame = ctk.CTkFrame(detail_scroll, fg_color=COLORS["surface_alt"], corner_radius=8)
         fee_frame.pack(fill="x", pady=(0, 12))
         for category in FEE_CATEGORIES:
             row = ctk.CTkFrame(fee_frame, fg_color="transparent")
             row.pack(fill="x", padx=8, pady=5)
             ctk.CTkLabel(
                 row, text=category, width=155, anchor="w",
-                font=("Arial", 12, "bold"), text_color=DARK
+                font=("Segoe UI", 12, "bold"), text_color=DARK
             ).pack(side="left", padx=(4, 8))
             description = ctk.CTkEntry(
                 row, placeholder_text="Description", width=210, height=34
@@ -583,7 +582,7 @@ def build_eaf_processing_page(parent, registrar_user_id):
         upon_frame.pack(fill="x", pady=(0, 8))
         ctk.CTkLabel(
             upon_frame, text="Upon Enrollment (₱)",
-            font=("Arial", 12, "bold"), text_color=DARK
+            font=("Segoe UI", 12, "bold"), text_color=DARK
         ).pack(side="left", padx=(4, 8))
         upon_entry = ctk.CTkEntry(upon_frame, width=150, height=34)
         upon_entry.pack(side="left")
@@ -592,12 +591,12 @@ def build_eaf_processing_page(parent, registrar_user_id):
 
         total_label = ctk.CTkLabel(
             detail_scroll, text="Total Assessment: ₱0.00",
-            font=("Arial", 16, "bold"), text_color=PURPLE
+            font=("Segoe UI", 16, "bold"), text_color=PURPLE
         )
         total_label.pack(anchor="e", pady=(2, 3))
         balance_label = ctk.CTkLabel(
             detail_scroll, text="Balance Payable: ₱0.00",
-            font=("Arial", 14, "bold"), text_color=DARK
+            font=("Segoe UI", 14, "bold"), text_color=DARK
         )
         balance_label.pack(anchor="e", pady=(0, 12))
         update_totals()
@@ -606,7 +605,7 @@ def build_eaf_processing_page(parent, registrar_user_id):
         actions.pack(fill="x", pady=(4, 14))
         save_button = create_styled_button(
             actions, text="SAVE AS DRAFT", width=170, height=40,
-            fg_color=GOLD, hover_color="#D4AC18", text_color=DARK,
+            fg_color=GOLD, hover_color=COLORS["gold_hover"], text_color=DARK,
             state="disabled" if selected["released"] else "normal"
         )
         save_button.pack(side="left", padx=(0, 8))
@@ -704,7 +703,7 @@ def build_eaf_processing_page(parent, registrar_user_id):
                     f"{row[7]} / EAF: {row[8]}\n"
                     "OPEN EAF  →"
                 ),
-                font=("Arial", 12, "bold"),
+                font=("Segoe UI", 12, "bold"),
                 text_color=WHITE,
                 fg_color=PURPLE,
                 hover_color="#59436F",
@@ -720,16 +719,16 @@ def build_enrollment_control_page(parent, admin_user_id):
     """Render Admin controls for a selected academic enrollment period."""
     for child in parent.winfo_children():
         child.destroy()
-    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
     page.pack(fill="both", expand=True)
     ctk.CTkLabel(
         page, text="ENROLLMENT PERIOD CONTROL",
-        font=("Arial", 25, "bold"), text_color=PURPLE
+        font=("Segoe UI", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 6))
     ctk.CTkLabel(
         page,
         text="Choose the school year and semester before opening student enrollment.",
-        font=("Arial", 14), text_color=MUTED
+        font=("Segoe UI", 14), text_color=MUTED
     ).pack(anchor="w", padx=24, pady=(0, 22))
 
     panel = ctk.CTkFrame(page, fg_color=WHITE, corner_radius=12)
@@ -745,7 +744,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     start_year_entry.pack(side="left", padx=(0, 8))
     ctk.CTkLabel(
         add_period_frame, text="-",
-        font=("Arial", 18, "bold"), text_color=DARK
+        font=("Segoe UI", 18, "bold"), text_color=DARK
     ).pack(side="left", padx=(0, 8))
     end_year_entry = ctk.CTkEntry(
         add_period_frame, placeholder_text="End Year (e.g. 2027)",
@@ -760,7 +759,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     semester_menu.pack(side="left", padx=(0, 8))
     add_period_button = create_styled_button(
         add_period_frame, text="ADD PERIOD", width=130, height=36,
-        fg_color=GOLD, hover_color="#D4AC18", text_color=DARK
+        fg_color=GOLD, hover_color=COLORS["gold_hover"], text_color=DARK
     )
     add_period_button.pack(side="left")
 
@@ -775,7 +774,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     year_level_frame.pack(fill="x", padx=22, pady=(0, 12))
     ctk.CTkLabel(
         year_level_frame, text="YEAR LEVELS ALLOWED TO ENROLL:",
-        font=("Arial", 12, "bold"), text_color=DARK
+        font=("Segoe UI", 12, "bold"), text_color=DARK
     ).pack(anchor="w", pady=(0, 6))
     year_level_vars = {}
     for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year"):
@@ -783,7 +782,7 @@ def build_enrollment_control_page(parent, admin_user_id):
         year_level_vars[year_level] = variable
         ctk.CTkCheckBox(
             year_level_frame, text=year_level, variable=variable,
-            font=("Arial", 12), text_color=DARK,
+            font=("Segoe UI", 12), text_color=DARK,
             command=lambda: open_button.configure(
                 state="normal" if period_options.get("selected") and any(v.get() for v in year_level_vars.values()) else "disabled"
             )
@@ -791,15 +790,15 @@ def build_enrollment_control_page(parent, admin_user_id):
 
     status_label = ctk.CTkLabel(
         panel, text="Checking enrollment status...",
-        font=("Arial", 22, "bold"), text_color=PURPLE
+        font=("Segoe UI", 22, "bold"), text_color=PURPLE
     )
     status_label.pack(anchor="w", padx=22, pady=(4, 8))
     period_label = ctk.CTkLabel(
-        panel, text="", font=("Arial", 14, "bold"), text_color=DARK
+        panel, text="", font=("Segoe UI", 14, "bold"), text_color=DARK
     )
     period_label.pack(anchor="w", padx=22, pady=(0, 4))
     updated_label = ctk.CTkLabel(
-        panel, text="", font=("Arial", 12), text_color=MUTED
+        panel, text="", font=("Segoe UI", 12), text_color=MUTED
     )
     updated_label.pack(anchor="w", padx=22, pady=(0, 16))
     actions = ctk.CTkFrame(panel, fg_color="transparent")
@@ -962,16 +961,16 @@ def build_document_review_page(parent, registrar_user_id):
     for child in parent.winfo_children():
         child.destroy()
 
-    page = ctk.CTkFrame(parent, fg_color="#F4F1F7", corner_radius=0)
+    page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
     page.pack(fill="both", expand=True)
     ctk.CTkLabel(
         page, text="STUDENT DOCUMENT VERIFICATION",
-        font=("Arial", 25, "bold"), text_color=PURPLE
+        font=("Segoe UI", 25, "bold"), text_color=PURPLE
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
         text="Review documents submitted by students within your assigned program and year-level slot. Add remarks when requesting correction or rejecting a submission.",
-        font=("Arial", 13), text_color=MUTED, wraplength=1100, justify="left"
+        font=("Segoe UI", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
     queue = ctk.CTkScrollableFrame(page, fg_color=WHITE)
@@ -989,7 +988,7 @@ def build_document_review_page(parent, registrar_user_id):
         if not rows:
             ctk.CTkLabel(
                 queue, text="No submitted documents are currently available in your assigned scope.",
-                font=("Arial", 13), text_color=MUTED
+                font=("Segoe UI", 13), text_color=MUTED
             ).pack(anchor="w", padx=14, pady=18)
             return
 
@@ -997,17 +996,17 @@ def build_document_review_page(parent, registrar_user_id):
             (document_id, student_record_id, full_name, student_number,
              program_code, year_level, document_name, filename, version,
              status, uploaded_at, period_id) = row
-            card = ctk.CTkFrame(queue, fg_color="#F8F6FA", corner_radius=10)
+            card = ctk.CTkFrame(queue, fg_color=COLORS["surface_alt"], corner_radius=10)
             card.pack(fill="x", padx=8, pady=7)
             ctk.CTkLabel(
                 card,
                 text=f"{document_name} — {full_name} ({student_number})",
-                font=("Arial", 15, "bold"), text_color=PURPLE
+                font=("Segoe UI", 15, "bold"), text_color=PURPLE
             ).pack(anchor="w", padx=14, pady=(12, 3))
             ctk.CTkLabel(
                 card,
                 text=f"{program_code} • {year_level} • {filename} • Version {version}\nStatus: {status} • Uploaded: {uploaded_at}",
-                font=("Arial", 12), text_color=DARK, justify="left"
+                font=("Segoe UI", 12), text_color=DARK, justify="left"
             ).pack(anchor="w", padx=14, pady=(0, 8))
 
             actions = ctk.CTkFrame(card, fg_color="transparent")
@@ -1056,7 +1055,7 @@ def build_document_review_page(parent, registrar_user_id):
 
             create_styled_button(
                 actions, text="SAVE DECISION", width=130, height=34,
-                fg_color=GOLD, hover_color="#D4AC18", text_color=DARK,
+                fg_color=GOLD, hover_color=COLORS["gold_hover"], text_color=DARK,
                 command=save_review
             ).pack(side="left", padx=4)
 
