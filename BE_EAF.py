@@ -66,10 +66,10 @@ def _ensure_eaf_tables(cursor):
 
 def _authorized_registrar(cursor, user_id):
     cursor.execute(
-        "SELECT role FROM users WHERE user_id = ?", (user_id,)
+        "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (user_id,)
     )
     row = cursor.fetchone()
-    return bool(row and row[0] in ("Admin", "Registrar"))
+    return bool(row and row[0] in ("Admin", "Registrar") and row[1] == "Active")
 
 
 def _program_chair_can_view_enrollment(cursor, user_id, student_record_id):
@@ -80,6 +80,7 @@ def _program_chair_can_view_enrollment(cursor, user_id, student_record_id):
         JOIN programs p ON p.program_id = pc.program_id
         JOIN users u ON u.user_id = pc.user_id
         WHERE pc.user_id = ? AND u.role = 'Program Chair'
+          AND COALESCE(u.account_status, 'Active') = 'Active'
     """, (user_id,))
     assignment = cursor.fetchone()
     if not assignment:
@@ -213,7 +214,7 @@ def get_eaf_details(user_id, enrollment_id):
     try:
         _ensure_eaf_tables(cursor)
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?", (user_id,)
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (user_id,)
         )
         role_row = cursor.fetchone()
         if not role_row or role_row[0] not in ("Admin", "Registrar", "Program Chair"):
