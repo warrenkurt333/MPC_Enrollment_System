@@ -454,6 +454,7 @@ def _get_student_and_period(cursor, user_id):
         FROM students st
         JOIN users u ON u.user_id = st.user_id
         WHERE st.user_id = ? AND u.role = 'Student'
+          AND COALESCE(u.account_status, 'Active') = 'Active'
     """, (user_id,))
     student = cursor.fetchone()
     if not student:
@@ -1345,9 +1346,12 @@ def get_enrollment_request_details(registrar_user_id, request_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Access denied."
         cursor.execute("""
             SELECT er.request_id, st.student_id, u.full_name,
@@ -1494,9 +1498,12 @@ def review_enrollment_request(
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Only Admin or Registrar can review requests."
         cursor.execute("""
             SELECT student_record_id, status
@@ -1587,9 +1594,12 @@ def get_registrar_previous_grade_queue(registrar_user_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Access denied."
         _mark_abandoned_enrollment_requests(cursor)
         cursor.execute("""
@@ -1642,10 +1652,13 @@ def get_enrollment_request_grade_subjects(user_id, request_id):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (user_id,))
         role = cursor.fetchone()
-        if not role:
-            return False, "User account not found."
+        if not role or role[1] != "Active":
+            return False, "Access denied. User account is inactive or unavailable."
 
         cursor.execute("""
             SELECT st.program, st.student_record_id
@@ -1710,9 +1723,12 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Only Registrar or Admin can encode previous grades."
         cursor.execute("""
             SELECT student_record_id, status
