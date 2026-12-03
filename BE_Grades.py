@@ -95,9 +95,12 @@ def set_student_subject_drop(student_subject_id, registrar_user_id):
     set_audit_actor(connection, registrar_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         actor = cursor.fetchone()
-        if not actor or actor[0] != "Registrar":
+        if not actor or actor[0] != "Registrar" or actor[1] != "Active":
             return False, "Only an authorized Registrar can mark a subject as DROP."
 
         cursor.execute("""
@@ -941,10 +944,11 @@ def is_registrar_account(registrar_user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute(
-            "SELECT 1 FROM users WHERE user_id = ? AND role IN (?, ?)",
-            (registrar_user_id, "Registrar", "Admin")
-        )
+        cursor.execute("""
+            SELECT 1 FROM users
+            WHERE user_id = ? AND role IN (?, ?)
+              AND COALESCE(account_status, 'Active') = 'Active'
+        """, (registrar_user_id, "Registrar", "Admin"))
         return cursor.fetchone() is not None
     except Exception as error:
         print("Error validating Registrar account:", error)
