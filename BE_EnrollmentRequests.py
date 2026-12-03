@@ -1454,8 +1454,8 @@ def get_enrollment_request_documents(registrar_user_id, request_id):
     )
     from BE_EAF import get_eaf_details
 
-    curriculum = get_student_curriculum_grades(student[0], student[2])
-    enrolled_date = get_student_enrolled_date(student[0])
+    curriculum = get_student_curriculum_grades(student[0], student[2], allow_inactive=True)
+    enrolled_date = get_student_enrolled_date(student[0], allow_inactive=True)
     eaf_data = None
     if student[6] is not None:
         eaf_ok, eaf_result = get_eaf_details(registrar_user_id, student[6])
