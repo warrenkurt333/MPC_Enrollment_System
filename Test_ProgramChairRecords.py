@@ -15,7 +15,8 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -52,8 +53,8 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
                 UNIQUE(student_record_id, academic_period_id)
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair');
-            INSERT INTO users VALUES (8, 'Student');
+            INSERT INTO users(user_id, role) VALUES (7, 'Program Chair');
+            INSERT INTO users(user_id, role) VALUES (8, 'Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'BSCpE', '1st Year');
@@ -75,6 +76,13 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
 
     def tearDown(self):
         self.connection.close()
+
+    def test_inactive_program_chair_cannot_access_enrollment_options(self):
+        self.connection.execute("UPDATE users SET account_status='Inactive' WHERE user_id=7")
+        self.connection.commit()
+        ok, message = get_enrollment_section_options(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("not assigned", message.lower())
 
     def test_program_chair_cannot_access_another_program_enrollment(self):
         self.connection.executescript("""
