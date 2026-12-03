@@ -7,7 +7,7 @@ sys.path.append(os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..")
 ))
 
-from UI_Styles import create_styled_button
+from UI_Styles import create_styled_button, maximize_window
 from BE_Login import (
     login_user, complete_first_login,
     validate_password_strength, initialize_login_database
@@ -354,7 +354,6 @@ login = customtkinter.CTk()
 login.title("MPES - Marikina Polytechnic Enrollment System")
 login.geometry("1100x650")
 login.minsize(1000, 600)
-login.state("zoomed")
 login.configure(fg_color="#F3F0F7")
 
 # Left branding panel
@@ -557,4 +556,5 @@ ForgotPasswordButton.place(
 
 login.bind("<Return>", lambda _event: handle_login())
 login.after(100, schoolMail.focus_set)
+maximize_window(login)
 login.mainloop()
