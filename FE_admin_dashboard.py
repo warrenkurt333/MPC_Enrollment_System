@@ -18,7 +18,6 @@ from FE_registrar_dashboard import (
     build_eaf_processing_page,
     build_enrollment_control_page,
     build_subject_status_page,
-    build_document_review_page,
 )
 from Curriculum_Checklist_PDF import (
     export_curriculum_checklist_pdf, open_curriculum_checklist_preview
@@ -62,11 +61,6 @@ from BE_AccountLifecycle import (
     set_student_academic_status,
     ACCOUNT_STATUSES,
     ACADEMIC_STATUSES,
-)
-from BE_StudentDocuments import (
-    create_document_requirement,
-    get_document_requirements_admin,
-    set_document_requirement_active,
 )
 from FE_admin_curriculum import build_admin_curriculum_page
 from FE_admin_reports import build_admin_reports_page
@@ -472,128 +466,6 @@ def show_dashboard_page():
                     expand=True
                 )
         
-
-
-def show_document_requirements_page():
-    """Admin-only configuration for required and optional student documents."""
-    if not IS_ADMIN:
-        messagebox.showerror("Access Denied", "Only Admin can configure document requirements.")
-        return
-    for widget in MainContent.winfo_children():
-        widget.destroy()
-
-    customtkinter.CTkLabel(
-        MainContent, text="DOCUMENT REQUIREMENTS",
-        font=("Segoe UI", 25, "bold"), text_color=COLORS["purple"]
-    ).pack(anchor="w", padx=30, pady=(24, 5))
-    customtkinter.CTkLabel(
-        MainContent,
-        text="Configure documents required for a program, year level, and academic period. Leave scope fields blank to apply to all.",
-        font=("Segoe UI", 13), text_color=COLORS["muted"], wraplength=950
-    ).pack(anchor="w", padx=30, pady=(0, 14))
-
-    form = customtkinter.CTkFrame(MainContent, fg_color="#FFFFFF", corner_radius=10)
-    form.pack(fill="x", padx=25, pady=(0, 12))
-    code_entry = customtkinter.CTkEntry(form, width=180, placeholder_text="Document code")
-    code_entry.grid(row=0, column=0, padx=8, pady=12)
-    name_entry = customtkinter.CTkEntry(form, width=260, placeholder_text="Document name")
-    name_entry.grid(row=0, column=1, padx=8, pady=12)
-    program_entry = customtkinter.CTkEntry(form, width=130, placeholder_text="Program (optional)")
-    program_entry.grid(row=0, column=2, padx=8, pady=12)
-    year_menu = customtkinter.CTkOptionMenu(
-        form, values=["All Years", "1st Year", "2nd Year", "3rd Year",
-                      "4th Year", "Irregular", "Transferee"],
-        width=150
-    )
-    year_menu.set("All Years")
-    year_menu.grid(row=0, column=3, padx=8, pady=12)
-    period_entry = customtkinter.CTkEntry(
-        form, width=145, placeholder_text="Period ID (optional)"
-    )
-    period_entry.grid(row=0, column=4, padx=8, pady=12)
-    required_var = tkinter.BooleanVar(value=True)
-    customtkinter.CTkCheckBox(
-        form, text="Required", variable=required_var
-    ).grid(row=0, column=5, padx=8, pady=12)
-
-    listing = customtkinter.CTkScrollableFrame(MainContent, fg_color="#FFFFFF")
-    listing.pack(fill="both", expand=True, padx=25, pady=(0, 20))
-
-    def refresh():
-        for child in listing.winfo_children():
-            child.destroy()
-        ok, rows = get_document_requirements_admin(MANAGEMENT_USER_ID)
-        if not ok:
-            customtkinter.CTkLabel(
-                listing, text=str(rows), text_color="#B00020"
-            ).pack(anchor="w", padx=12, pady=12)
-            return
-        if not rows:
-            customtkinter.CTkLabel(
-                listing, text="No document requirements configured yet.",
-                text_color=COLORS["muted"]
-            ).pack(anchor="w", padx=12, pady=14)
-        for row in rows:
-            (rid, code, name, program_code, year_level,
-             period_id, required, active) = row
-            line = customtkinter.CTkFrame(listing, fg_color=COLORS["surface_alt"], corner_radius=8)
-            line.pack(fill="x", padx=7, pady=5)
-            text_value = (
-                f"{name} ({code}) • {program_code} • {year_level} • "
-                f"Period: {period_id or 'All'} • "
-                f"{'Required' if required else 'Optional'} • "
-                f"{'Active' if active else 'Inactive'}"
-            )
-            customtkinter.CTkLabel(
-                line, text=text_value, text_color=COLORS["purple"],
-                font=("Segoe UI", 12), anchor="w", justify="left"
-            ).pack(side="left", fill="x", expand=True, padx=12, pady=10)
-
-            def toggle(req_id=rid, current=bool(active)):
-                saved, message = set_document_requirement_active(
-                    MANAGEMENT_USER_ID, req_id, not current
-                )
-                if not saved:
-                    messagebox.showerror("Requirement", str(message), parent=mainDashboard)
-                    return
-                refresh()
-
-            create_styled_button(
-                line, text="DEACTIVATE" if active else "ACTIVATE",
-                width=110, height=32, fg_color=COLORS["purple"],
-                hover_color="#59436F", command=toggle
-            ).pack(side="right", padx=10, pady=6)
-
-    def add_requirement():
-        period_text = period_entry.get().strip()
-        try:
-            period_id = int(period_text) if period_text else None
-        except ValueError:
-            messagebox.showerror("Invalid Period", "Period ID must be a number.", parent=mainDashboard)
-            return
-        year_value = year_menu.get()
-        saved, result = create_document_requirement(
-            MANAGEMENT_USER_ID,
-            code_entry.get(), name_entry.get(),
-            program_code=program_entry.get().strip() or None,
-            year_level=None if year_value == "All Years" else year_value,
-            academic_period_id=period_id,
-            is_required=required_var.get()
-        )
-        if not saved:
-            messagebox.showerror("Unable to Add Requirement", str(result), parent=mainDashboard)
-            return
-        messagebox.showinfo("Requirement Added", "Document requirement created.", parent=mainDashboard)
-        code_entry.delete(0, "end")
-        name_entry.delete(0, "end")
-        refresh()
-
-    create_styled_button(
-        form, text="ADD REQUIREMENT", width=150, height=36,
-        fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
-        text_color="#252525", command=add_requirement
-    ).grid(row=0, column=6, padx=8, pady=12)
-    refresh()
 
 
 def show_student_lifecycle_page():
@@ -2305,10 +2177,6 @@ def show_eaf_processing_page():
     """Display EAF assessment and release in the shared dashboard."""
     build_eaf_processing_page(MainContent, MANAGEMENT_USER_ID)
 
-def show_document_review_page():
-    """Display the document verification queue for Admin and Registrar."""
-    build_document_review_page(MainContent, MANAGEMENT_USER_ID)
-
 def show_enrollment_control_page():
     """Display enrollment period controls for Admin users."""
     build_enrollment_control_page(MainContent, MANAGEMENT_USER_ID)
@@ -2389,19 +2257,6 @@ if IS_ADMIN:
         command=show_student_lifecycle_page
     )
     StudentLifecycleButton.pack(padx=15, pady=8, fill="x")
-    DocumentRequirementsButton = create_sidebar_button(
-        master=Sidebar,
-    nav_registry=sidebar_navigation,
-        text="Document Requirements",
-        font=("Segoe UI", 13),
-        height=40,
-        corner_radius=8,
-        fg_color="transparent",
-        hover_color=COLORS["sidebar_hover"],
-        text_color="white",
-        command=show_document_requirements_page
-    )
-    DocumentRequirementsButton.pack(padx=15, pady=8, fill="x")
 
 
 EnrollmentButton = create_sidebar_button(
@@ -2537,20 +2392,6 @@ EAFProcessingButton = create_sidebar_button(
     command=show_eaf_processing_page
 )
 EAFProcessingButton.pack(padx=15, pady=8, fill="x")
-
-DocumentReviewButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="Document Verification",
-    font=("Segoe UI", 13),
-    height=40,
-    corner_radius=8,
-    fg_color="transparent",
-    hover_color=COLORS["sidebar_hover"],
-    text_color="white",
-    command=show_document_review_page
-)
-DocumentReviewButton.pack(padx=15, pady=8, fill="x")
 
 if IS_ADMIN:
     EnrollmentControlButton = create_sidebar_button(
