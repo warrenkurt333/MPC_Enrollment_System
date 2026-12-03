@@ -217,7 +217,11 @@ def get_eaf_details(user_id, enrollment_id):
             "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (user_id,)
         )
         role_row = cursor.fetchone()
-        if not role_row or role_row[0] not in ("Admin", "Registrar", "Program Chair"):
+        if (
+            not role_row
+            or role_row[0] not in ("Admin", "Registrar", "Program Chair")
+            or role_row[1] != "Active"
+        ):
             return False, "Access denied."
         cursor.execute("""
             SELECT e.enrollment_id, e.student_record_id, st.student_id,
@@ -584,13 +588,15 @@ def get_student_recent_released_eafs(user_id, limit=5):
     try:
         _ensure_eaf_tables(cursor)
         cursor.execute("""
-            SELECT st.student_record_id
+            SELECT st.student_record_id, COALESCE(u.account_status, 'Active')
             FROM students st JOIN users u ON u.user_id = st.user_id
             WHERE st.user_id = ? AND u.role = 'Student'
         """, (user_id,))
         student = cursor.fetchone()
         if not student:
             return False, "Student record not found."
+        if student[1] != "Active":
+            return False, "Access denied. Student account is inactive."
         cursor.execute("""
             SELECT e.enrollment_id, ea.assessment_id, ap.school_year,
                    ap.semester, ea.released_at
@@ -619,13 +625,15 @@ def get_student_released_eaf(user_id, enrollment_id=None):
     try:
         _ensure_eaf_tables(cursor)
         cursor.execute("""
-            SELECT st.student_record_id
+            SELECT st.student_record_id, COALESCE(u.account_status, 'Active')
             FROM students st JOIN users u ON u.user_id = st.user_id
             WHERE st.user_id = ? AND u.role = 'Student'
         """, (user_id,))
         student = cursor.fetchone()
         if not student:
             return False, "Student record not found."
+        if student[1] != "Active":
+            return False, "Access denied. Student account is inactive."
         if enrollment_id is None:
             cursor.execute("""
                 SELECT e.enrollment_id
