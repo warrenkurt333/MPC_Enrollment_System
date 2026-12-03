@@ -155,5 +155,58 @@ class DatabaseSecurityControlsTests(unittest.TestCase):
             )
 
 
+    def test_corrupt_backup_does_not_overwrite_existing_restore_target(self):
+        backup_path = os.path.join(self.temp_dir.name, "corrupt.bak")
+        target_path = os.path.join(self.temp_dir.name, "existing-target.db")
+        with open(backup_path, "wb") as backup_file:
+            backup_file.write(b"not a valid sqlite database")
+
+        with closing(sqlite3.connect(target_path)) as target:
+            target.execute("CREATE TABLE preserve_me(value TEXT)")
+            target.execute("INSERT INTO preserve_me(value) VALUES ('keep-this')")
+            target.commit()
+
+        ok, message = restore_database_backup(backup_path, target_path)
+
+        self.assertFalse(ok)
+        self.assertIn("Database recovery failed", message)
+        with closing(sqlite3.connect(target_path)) as target:
+            self.assertEqual(
+                target.execute("SELECT value FROM preserve_me").fetchone()[0],
+                "keep-this",
+            )
+        self.assertFalse(os.path.exists(target_path + ".restore.tmp"))
+
+    def test_backup_with_foreign_key_violations_does_not_replace_target(self):
+        backup_path = os.path.join(self.temp_dir.name, "invalid-relations.bak")
+        target_path = os.path.join(self.temp_dir.name, "existing-target.db")
+        with closing(sqlite3.connect(backup_path)) as backup:
+            backup.execute("PRAGMA foreign_keys = OFF")
+            backup.execute("CREATE TABLE parent(id INTEGER PRIMARY KEY)")
+            backup.execute("""
+                CREATE TABLE child(
+                    parent_id INTEGER REFERENCES parent(id)
+                )
+            """)
+            backup.execute("INSERT INTO child(parent_id) VALUES (999)")
+            backup.commit()
+
+        with closing(sqlite3.connect(target_path)) as target:
+            target.execute("CREATE TABLE preserve_me(value TEXT)")
+            target.execute("INSERT INTO preserve_me(value) VALUES ('keep-this')")
+            target.commit()
+
+        ok, message = restore_database_backup(backup_path, target_path)
+
+        self.assertFalse(ok)
+        self.assertIn("foreign-key violations", message)
+        with closing(sqlite3.connect(target_path)) as target:
+            self.assertEqual(
+                target.execute("SELECT value FROM preserve_me").fetchone()[0],
+                "keep-this",
+            )
+        self.assertFalse(os.path.exists(target_path + ".restore.tmp"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
