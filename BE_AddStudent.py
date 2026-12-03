@@ -60,7 +60,7 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
         )
         admin = cursor.fetchone()
         if admin is None or admin[0] != "Admin" or admin[1] != "Active":
-            return False, "Access denied. An active Admin account is required."
+            return False, "Admin authorization required."
 
         program_key = requested_program.upper().replace(" ", "")
         legacy_aliases = {"CPE": "BSCPE", "ECE": "BSECE"}
