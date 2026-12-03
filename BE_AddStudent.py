@@ -25,8 +25,7 @@ def hash_password(password):
 
 def add_student(admin_user_id, student_id, full_name, email, program, year_level, password):
 
-    program_aliases = {"CPE": "BSCpE", "ECE": "BSECE", "BSCPE": "BSCpE", "BSECE": "BSECE"}
-    normalized_program = program_aliases.get(program.strip().upper())
+    requested_program = program.strip()
     allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"}
 
     if not all([
@@ -41,8 +40,6 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
     normalized_email = normalize_mpc_email(email)
     if normalized_email is None:
         return False, "Please use an @mpc.edu.ph school email address."
-    if not normalized_program:
-        return False, "Only CPE and ECE programs are allowed."
     if year_level.strip() not in allowed_year_levels:
         return False, "Select a valid year level or classification."
 
@@ -61,6 +58,18 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
         admin = cursor.fetchone()
         if admin is None or admin[0] != "Admin":
             return False, "Admin authorization required."
+
+        program_key = requested_program.upper().replace(" ", "")
+        legacy_aliases = {"CPE": "BSCPE", "ECE": "BSECE"}
+        program_key = legacy_aliases.get(program_key, program_key)
+        cursor.execute("""
+            SELECT program_code FROM programs
+            WHERE UPPER(REPLACE(TRIM(program_code), ' ', '')) = ?
+        """, (program_key,))
+        program_row = cursor.fetchone()
+        if program_row is None:
+            return False, "Selected program does not exist. Refresh the program list and try again."
+        normalized_program = program_row[0]
 
         hashed_password = hash_password(password)
 

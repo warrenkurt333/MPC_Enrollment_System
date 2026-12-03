@@ -31,6 +31,7 @@ from BE_EnrollmentRequests import (
 )
 
 from BE_AddStudent import add_student
+from BE_AdminCurriculum import get_admin_programs
 from BE_Student import (
     get_all_students,
     search_students,
@@ -676,13 +677,26 @@ def show_students_page():
         EmailEntry.pack(pady=(0, 3))
 
         add_field_label("PROGRAM")
+        programs_ok, available_programs = get_admin_programs(MANAGEMENT_USER_ID)
+        if not programs_ok or not available_programs:
+            messagebox.showerror(
+                "Unable to Load Programs",
+                str(available_programs) if not programs_ok else "Create a program before adding student accounts.",
+                parent=CreateWindow,
+            )
+            CreateWindow.destroy()
+            return
+        program_options = {
+            f"{row[1]} — {row[2]}": row[1]
+            for row in available_programs
+        }
         ProgramMenu = customtkinter.CTkOptionMenu(
             CreateScrollFrame,
-            values=["CPE", "ECE"],
+            values=list(program_options),
             width=410, height=40
         )
         ProgramMenu.pack(pady=(0, 3))
-        ProgramMenu.set("CPE")
+        ProgramMenu.set(next(iter(program_options)))
 
         add_field_label("YEAR LEVEL")
         YearLevelMenu = customtkinter.CTkOptionMenu(
@@ -742,7 +756,7 @@ def show_students_page():
 
             success, message = add_student(
                 MANAGEMENT_USER_ID, student_id, full_name, email,
-                ProgramMenu.get(), YearLevelMenu.get(), password
+                program_options.get(ProgramMenu.get(), ""), YearLevelMenu.get(), password
             )
             if success:
                 messagebox.showinfo("Success", message, parent=CreateWindow)

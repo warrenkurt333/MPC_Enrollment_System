@@ -27,6 +27,14 @@ class AddStudentTests(unittest.TestCase):
 
     def _create_schema(self, include_students=True):
         self.anchor.executescript("""
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                program_code TEXT NOT NULL UNIQUE,
+                program_name TEXT NOT NULL
+            );
+            INSERT INTO programs (program_code, program_name)
+            VALUES ('BSCpE', 'Computer Engineering'),
+                   ('BSECE', 'Electronics Engineering');
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 full_name TEXT NOT NULL,
@@ -161,12 +169,27 @@ class AddStudentTests(unittest.TestCase):
         self.assertIn("@mpc.edu.ph", message)
         connect.assert_not_called()
 
-    def test_rejects_unsupported_program_without_database_access(self):
-        with patch("BE_AddStudent.connect_db") as connect:
-            success, message = self._add(program="BSED")
+    def test_rejects_program_not_registered_in_database(self):
+        success, message = self._add(program="BSED")
         self.assertFalse(success)
-        self.assertEqual(message, "Only CPE and ECE programs are allowed.")
-        connect.assert_not_called()
+        self.assertIn("Selected program does not exist", message)
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+        )
+
+    def test_accepts_program_added_by_admin(self):
+        self.anchor.execute(
+            "INSERT INTO programs (program_code, program_name) VALUES (?, ?)",
+            ("BSIT", "Information Technology"),
+        )
+        self.anchor.commit()
+        success, message = self._add(program="BSIT")
+        self.assertTrue(success, message)
+        saved = self.anchor.execute(
+            "SELECT program FROM students WHERE student_id = ?",
+            ("DEMO-001",),
+        ).fetchone()
+        self.assertEqual(saved, ("BSIT",))
 
     def test_rejects_unsupported_year_level_without_database_access(self):
         with patch("BE_AddStudent.connect_db") as connect:
