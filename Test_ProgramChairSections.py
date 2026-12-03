@@ -16,7 +16,8 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
                 role TEXT NOT NULL,
-                full_name TEXT
+                full_name TEXT,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -50,10 +51,10 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
                 status TEXT NOT NULL
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair', 'Chair');
-            INSERT INTO users VALUES (8, 'Student', 'First Year Student');
-            INSERT INTO users VALUES (9, 'Student', 'Second Year Student');
-            INSERT INTO users VALUES (10, 'Student', 'Other Program Student');
+            INSERT INTO users(user_id, role, full_name) VALUES (7, 'Program Chair', 'Chair');
+            INSERT INTO users(user_id, role, full_name) VALUES (8, 'Student', 'First Year Student');
+            INSERT INTO users(user_id, role, full_name) VALUES (9, 'Student', 'Second Year Student');
+            INSERT INTO users(user_id, role, full_name) VALUES (10, 'Student', 'Other Program Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'S-101', 'BSCpE', '1st Year');
