@@ -81,6 +81,25 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
         ):
             self.transition_request("Pending Verification")
 
+    def test_rejected_request_is_terminal(self):
+        self.connection.execute(
+            "UPDATE enrollment_requests SET status = 'Rejected' WHERE request_id = 1"
+        )
+        for attempted_status in ("Pending Verification", "For Correction", "Pending Grades"):
+            with self.subTest(status=attempted_status):
+                with self.assertRaisesRegex(
+                    sqlite3.IntegrityError,
+                    "Invalid enrollment request status transition",
+                ):
+                    self.transition_request(attempted_status)
+
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 1"
+            ).fetchone()[0],
+            "Rejected",
+        )
+
     def test_invalid_request_transition_is_rejected(self):
         with self.assertRaisesRegex(
             sqlite3.IntegrityError, "Invalid enrollment request status transition"
