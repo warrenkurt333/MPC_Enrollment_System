@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import sqlite3
 
 import DB_login
 from DB_login import connect_db
@@ -10,12 +11,35 @@ def initialize_login_database():
     """Create the application schema on first run without masking an empty DB."""
     database_path = DB_login.DATABASE_PATH
 
-    if os.path.exists(database_path) and os.path.getsize(database_path) == 0:
-        raise RuntimeError(
-            "The configured MPES database file exists but is empty (0 bytes): "
-            f"{database_path}. Startup was stopped to protect your data. "
-            "Restore a verified database backup before signing in."
-        )
+    if os.path.exists(database_path):
+        if os.path.getsize(database_path) == 0:
+            raise RuntimeError(
+                "The configured MPES database file exists but is empty (0 bytes): "
+                f"{database_path}. Startup was stopped to protect your data. "
+                "Restore a verified database backup before signing in."
+            )
+
+        # SQLite automatically rolls back unfinished transactions after an
+        # interrupted process. Before running schema migrations or creating
+        # tables, verify that the existing database is structurally readable.
+        # Never silently recreate or overwrite a damaged database at startup.
+        try:
+            with sqlite3.connect(database_path, timeout=15.0) as connection:
+                result = connection.execute("PRAGMA quick_check").fetchone()
+        except sqlite3.DatabaseError as error:
+            raise RuntimeError(
+                "The MPES database could not be opened safely after startup. "
+                "Application initialization was stopped to protect existing data. "
+                "Restore a verified backup before trying again."
+            ) from error
+
+        if not result or result[0] != "ok":
+            detail = result[0] if result else "No integrity-check result returned"
+            raise RuntimeError(
+                "The MPES database failed its SQLite integrity check: "
+                f"{detail}. Startup was stopped to protect existing data. "
+                "Restore a verified database backup before signing in."
+            )
 
     DB_login.create_tables()
 
