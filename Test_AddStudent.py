@@ -41,6 +41,7 @@ class AddStudentTests(unittest.TestCase):
                 email TEXT UNIQUE NOT NULL,
                 password TEXT NOT NULL,
                 role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active',
                 must_change_password INTEGER NOT NULL DEFAULT 0
             );
             INSERT INTO users (full_name, email, password, role)
@@ -245,6 +246,24 @@ class AddStudentTests(unittest.TestCase):
         self.assertIn("Database error:", message)
         self.assertEqual(
             self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1
+        )
+
+    def test_inactive_admin_cannot_create_student_account(self):
+        self.anchor.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+        )
+        self.anchor.commit()
+
+        success, message = self._add()
+        self.assertFalse(success)
+        self.assertIn("active Admin", message)
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+            1
+        )
+        self.assertEqual(
+            self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0],
+            0
         )
 
 
