@@ -109,6 +109,7 @@ def get_registrar_assignment(cursor, user_id):
         JOIN programs p ON p.program_id = ra.program_id
         JOIN users u ON u.user_id = ra.user_id
         WHERE ra.user_id = ? AND u.role = 'Registrar'
+          AND COALESCE(u.account_status, 'Active') = 'Active'
     """, (user_id,))
     return cursor.fetchone()
 
