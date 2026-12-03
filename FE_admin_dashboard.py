@@ -9,7 +9,7 @@ sys.path.append(
 
 from UI_Styles import (
     create_styled_button, create_sidebar_button,
-    apply_app_theme, COLORS, FONTS
+    apply_app_theme, COLORS, FONTS, maximize_window
 )
 from BE_Login import validate_password_strength
 from FE_ChangePassword import open_change_password_window
@@ -128,7 +128,6 @@ CURRENT_USER_NAME = get_current_user_name(MANAGEMENT_USER_ID)
 mainDashboard.title(f"MPC Enrollment System - {CURRENT_ROLE}")
 mainDashboard.geometry("1366x820")
 mainDashboard.minsize(1100, 700)
-mainDashboard.state("zoomed")
 mainDashboard.configure(fg_color=COLORS["background"])
 
 # Sidebar Frame
@@ -2509,4 +2508,5 @@ for nav_button in visible_navigation:
 
 show_dashboard_page()
 
+maximize_window(mainDashboard)
 mainDashboard.mainloop()
