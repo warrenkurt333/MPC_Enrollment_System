@@ -15,7 +15,8 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.anchor.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
