@@ -543,12 +543,13 @@ def create_academic_period(admin_user_id, school_year, semester):
     set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?", (admin_user_id,)
-        )
-        role = cursor.fetchone()
-        if not role or role[0] != "Admin":
-            return False, "Only the Admin can add an academic period."
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (admin_user_id,))
+        account = cursor.fetchone()
+        if not account or account[0] != "Admin" or account[1] != "Active":
+            return False, "Access denied. An active Admin account is required to add an academic period."
         cursor.execute("""
             INSERT OR IGNORE INTO academic_periods (school_year, semester)
             VALUES (?, ?)
