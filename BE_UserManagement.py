@@ -31,12 +31,12 @@ def get_program_chair_accounts(admin_user_id):
 
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?",
             (admin_user_id,)
         )
         admin = cursor.fetchone()
 
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required!"
 
         cursor.execute("""
@@ -68,12 +68,12 @@ def reset_program_chair_password(
 
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?",
             (admin_user_id,)
         )
         admin = cursor.fetchone()
 
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required!"
 
         cursor.execute("""
@@ -125,11 +125,11 @@ def reset_user_password(admin_user_id, target_user_id, new_password):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?",
             (admin_user_id,)
         )
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
 
         cursor.execute("""
@@ -194,11 +194,11 @@ def get_staff_programs(admin_user_id):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?",
             (admin_user_id,)
         )
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
         cursor.execute(
             "SELECT program_code, program_name FROM programs ORDER BY program_code"
@@ -214,11 +214,11 @@ def get_staff_accounts(admin_user_id):
     cursor = connection.cursor()
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            "SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?",
             (admin_user_id,)
         )
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
         cursor.execute("""
             SELECT u.user_id, u.full_name, u.email, u.role,
@@ -270,9 +270,9 @@ def create_staff_account(
     set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        cursor.execute("SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (admin_user_id,))
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
 
         program_id = None
@@ -329,9 +329,9 @@ def get_staff_accounts_by_role(admin_user_id, staff_role):
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        cursor.execute("SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (admin_user_id,))
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
         ensure_registrar_assignment_table(cursor)
         connection.commit()
@@ -383,9 +383,9 @@ def update_staff_account(
     set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        cursor.execute("SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (admin_user_id,))
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
 
         cursor.execute(
@@ -487,9 +487,9 @@ def delete_staff_account(admin_user_id, staff_user_id, staff_role):
     set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        cursor.execute("SELECT role, COALESCE(account_status, 'Active') FROM users WHERE user_id = ?", (admin_user_id,))
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
             return False, "Admin authorization required."
         cursor.execute(
             "SELECT user_id FROM users WHERE user_id = ? AND role = ?",
