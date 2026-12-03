@@ -493,7 +493,7 @@ def show_student_lifecycle_page():
         placeholder_text="Search student ID, name, or email"
     )
     search_entry.pack(side="left", padx=(0, 8))
-    results = customtkinter.CTkScrollableFrame(
+    results = customtkinter.CTkFrame(
         MainContent, fg_color="#FFFFFF"
     )
     results.pack(fill="both", expand=True, padx=25, pady=(0, 20))
@@ -1887,7 +1887,7 @@ def show_enrollment_requests_page():
     )
     next_page_button.pack(side="right")
 
-    request_list = customtkinter.CTkScrollableFrame(
+    request_list = customtkinter.CTkFrame(
         MainContent, fg_color="#FFFFFF", corner_radius=12
     )
     request_list.pack(fill="both", expand=True, padx=28, pady=(0, 24))
