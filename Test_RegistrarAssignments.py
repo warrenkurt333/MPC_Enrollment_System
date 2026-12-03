@@ -369,5 +369,73 @@ class RegistrarAssignmentTests(unittest.TestCase):
             self.assertEqual(filtered_second["rows"][0][9], "For Correction")
 
 
+
+class InactiveAdminAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:inactive_admin_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                account_status TEXT DEFAULT 'Active',
+                full_name TEXT,
+                email TEXT
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                school_year TEXT NOT NULL,
+                semester TEXT NOT NULL,
+                UNIQUE(school_year, semester)
+            );
+            INSERT INTO users
+                (user_id, role, account_status, full_name, email)
+            VALUES (1, 'Admin', 'Inactive', 'Inactive Admin', 'admin@example.test');
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        self.request_patcher = patch(
+            "BE_EnrollmentRequests.connect_db",
+            side_effect=open_test_connection
+        )
+        self.assignment_patcher = patch(
+            "BE_RegistrarAssignments.connect_db",
+            side_effect=open_test_connection
+        )
+        self.request_patcher.start()
+        self.assignment_patcher.start()
+        self.addCleanup(self.request_patcher.stop)
+        self.addCleanup(self.assignment_patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_inactive_admin_cannot_create_academic_period(self):
+        from BE_EnrollmentRequests import create_academic_period
+
+        ok, message = create_academic_period(
+            1, "2026-2027", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("active Admin", message)
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM academic_periods"
+        ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_inactive_admin_cannot_view_staff_assignments(self):
+        from BE_RegistrarAssignments import get_staff_assignment_summary
+
+        ok, message = get_staff_assignment_summary(1)
+        self.assertFalse(ok)
+        self.assertIn("active Admin", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
