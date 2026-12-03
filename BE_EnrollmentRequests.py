@@ -639,10 +639,13 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year
     set_audit_actor(connection, admin_user_id)
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
-        role = cursor.fetchone()
-        if not role or role[0] != "Admin":
-            return False, "Only the Admin can open or close enrollment."
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (admin_user_id,))
+        account = cursor.fetchone()
+        if not account or account[0] != "Admin" or account[1] != "Active":
+            return False, "Access denied. An active Admin account is required to open or close enrollment."
         _ensure_enrollment_control_table(cursor)
         if is_open:
             if not academic_period_id:
