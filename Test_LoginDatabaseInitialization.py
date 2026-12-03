@@ -47,6 +47,38 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
 
             self.assertEqual(os.path.getsize(database_path), 0)
 
+    def test_existing_corrupt_database_is_not_silently_recreated(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = os.path.join(temp_dir, "Enrollment.db")
+            with open(database_path, "wb") as database_file:
+                database_file.write(b"not a valid sqlite database")
+
+            original_contents = open(database_path, "rb").read()
+            with patch.object(DB_login, "DATABASE_PATH", database_path):
+                with self.assertRaisesRegex(RuntimeError, "could not be opened safely"):
+                    initialize_login_database()
+
+            with open(database_path, "rb") as database_file:
+                self.assertEqual(database_file.read(), original_contents)
+
+    def test_database_with_failed_integrity_check_is_not_modified(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = os.path.join(temp_dir, "Enrollment.db")
+            with sqlite3.connect(database_path) as connection:
+                connection.execute("CREATE TABLE integrity_probe(value TEXT)")
+                connection.commit()
+
+            with patch.object(DB_login, "DATABASE_PATH", database_path), patch(
+                "BE_Login.sqlite3.connect"
+            ) as connect:
+                fake_connection = connect.return_value.__enter__.return_value
+                fake_connection.execute.return_value.fetchone.return_value = (
+                    "database disk image is malformed",
+                )
+                with self.assertRaisesRegex(RuntimeError, "failed its SQLite integrity check"):
+                    initialize_login_database()
+                connect.assert_called_once_with(database_path, timeout=15.0)
+
     def test_existing_database_records_are_preserved(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database_path = os.path.join(temp_dir, "Enrollment.db")
