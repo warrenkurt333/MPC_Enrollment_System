@@ -14,7 +14,8 @@ class StudentEditValidationTests(unittest.TestCase):
                 user_id INTEGER PRIMARY KEY,
                 full_name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
@@ -227,6 +228,31 @@ class StudentEditValidationTests(unittest.TestCase):
             self.connection.execute(
                 "SELECT user_id FROM users WHERE user_id = 1"
             ).fetchone()
+        )
+
+    def test_inactive_admin_cannot_list_search_update_or_delete_students(self):
+        self.connection.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 99"
+        )
+        self.connection.commit()
+
+        self.assertEqual(get_all_students(99), [])
+        self.assertEqual(search_students(99, "Student"), [])
+
+        ok, message = update_student(
+            99, 1, "Changed Name", "one@mpc.edu.ph", "BSCpE", "1st Year"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = delete_student(99, 1)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT full_name FROM users WHERE user_id = 1"
+            ).fetchone()[0],
+            "Student One"
         )
 
 
