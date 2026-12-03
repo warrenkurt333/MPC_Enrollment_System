@@ -11,6 +11,18 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
         self.db_uri = f"file:student_correction_{id(self)}?mode=memory&cache=shared"
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL DEFAULT 'Student',
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                academic_status TEXT NOT NULL DEFAULT 'Continuing'
+            );
+            INSERT INTO users (user_id, role) VALUES (100, 'Student');
+            INSERT INTO students (student_record_id, user_id) VALUES (10, 100);
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
