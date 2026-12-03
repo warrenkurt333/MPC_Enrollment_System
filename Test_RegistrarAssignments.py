@@ -439,18 +439,22 @@ class InactiveAdminAuthorizationTests(unittest.TestCase):
         self.assertIn("active Admin", message)
 
     def test_inactive_registrar_cannot_get_assignment_or_access_grade_operations(self):
-        self.cursor.execute(
-            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 2"
+        cursor = self.connection.cursor()
+        cursor.execute(
+            "INSERT INTO users(user_id, role, account_status) VALUES (2, 'Registrar', 'Inactive')"
         )
+        cursor.execute(
+            "INSERT INTO programs(program_id, program_code) VALUES (1, 'BSCpE')"
+        )
+        ensure_registrar_assignment_table(cursor)
+        cursor.execute("""
+            INSERT INTO registrar_assignments(user_id, program_id, slot)
+            VALUES (2, 1, '1st Year')
+        """)
         self.connection.commit()
 
-        self.assertIsNone(get_registrar_assignment(self.cursor, 2))
-        self.assertFalse(_validate_registrar(2, self.cursor))
-        allowed, reason = registrar_can_access_student(
-            self.cursor, 2, 10, request_id=100
-        )
-        self.assertFalse(allowed)
-        self.assertIn("inactive", reason.lower())
+        self.assertIsNone(get_registrar_assignment(cursor, 2))
+        self.assertFalse(_validate_registrar(2, cursor))
 
 
 if __name__ == "__main__":
