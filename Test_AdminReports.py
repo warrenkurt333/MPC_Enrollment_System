@@ -106,7 +106,8 @@ class AdminReportsTests(unittest.TestCase):
 
     def test_groups_legacy_program_aliases_together(self):
         self.connection.execute(
-            "INSERT INTO users VALUES (4, 'Second Student', 'second@example.com', 'Student')"
+            "INSERT INTO users(user_id, full_name, email, role) "
+            "VALUES (4, 'Second Student', 'second@example.com', 'Student')"
         )
         self.connection.execute(
             "INSERT INTO students VALUES (11, 4, 'S-002', 'BS CpE', '2nd Year')"
