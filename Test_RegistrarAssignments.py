@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from BE_EnrollmentRequests import get_registrar_enrollment_requests
+from BE_Grades import _validate_registrar
 
 from BE_RegistrarAssignments import (
     ensure_registrar_assignment_table,
@@ -11,6 +12,7 @@ from BE_RegistrarAssignments import (
     normalize_student_slot,
     normalize_year_level,
     registrar_can_access_student,
+    get_registrar_assignment,
 )
 
 
@@ -435,6 +437,20 @@ class InactiveAdminAuthorizationTests(unittest.TestCase):
         ok, message = get_staff_assignment_summary(1)
         self.assertFalse(ok)
         self.assertIn("active Admin", message)
+
+    def test_inactive_registrar_cannot_get_assignment_or_access_grade_operations(self):
+        self.cursor.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 2"
+        )
+        self.connection.commit()
+
+        self.assertIsNone(get_registrar_assignment(self.cursor, 2))
+        self.assertFalse(_validate_registrar(2, self.cursor))
+        allowed, reason = registrar_can_access_student(
+            self.cursor, 2, 10, request_id=100
+        )
+        self.assertFalse(allowed)
+        self.assertIn("inactive", reason.lower())
 
 
 if __name__ == "__main__":
