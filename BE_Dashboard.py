@@ -10,9 +10,12 @@ from BE_RegistrarAssignments import (
 def _get_dashboard_scope(cursor, user_id):
     if user_id is None:
         return None, None
-    cursor.execute("SELECT role FROM users WHERE user_id = ?", (user_id,))
+    cursor.execute("""
+        SELECT role, COALESCE(account_status, 'Active')
+        FROM users WHERE user_id = ?
+    """, (user_id,))
     user = cursor.fetchone()
-    if not user:
+    if not user or user[1] != "Active":
         return None, None
     if user[0] == "Admin":
         return "Admin", None
