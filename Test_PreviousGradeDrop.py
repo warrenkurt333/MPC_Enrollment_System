@@ -29,7 +29,11 @@ class PreviousGradeDropTests(unittest.TestCase):
     def setUp(self):
         self.connection = sqlite3.connect(":memory:")
         self.connection.executescript("""
-            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
@@ -42,7 +46,7 @@ class PreviousGradeDropTests(unittest.TestCase):
                 grade_encoded_by INTEGER,
                 grade_encoded_at TEXT
             );
-            INSERT INTO users VALUES (7, 'Registrar');
+            INSERT INTO users(user_id, role) VALUES (7, 'Registrar');
             INSERT INTO enrollment_requests VALUES (20, 30, 'Pending Grades');
             INSERT INTO enrollment_request_subjects VALUES (101, 20, NULL, NULL, NULL);
             INSERT INTO enrollment_request_subjects VALUES (102, 20, NULL, NULL, NULL);
