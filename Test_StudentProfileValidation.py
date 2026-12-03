@@ -130,6 +130,34 @@ class StudentProfileValidationTests(unittest.TestCase):
         self.assertIn("valid date", message)
 
 
+    def test_inactive_student_cannot_read_or_modify_profile(self):
+        self.cursor.execute(
+            "INSERT INTO student_profile_details(user_id, student_name, home_address) "
+            "VALUES(?,?,?)",
+            (self.user_id, "PROFILE STUDENT", "Original address")
+        )
+        self.cursor.execute(
+            "UPDATE users SET account_status='Inactive' WHERE user_id=?",
+            (self.user_id,)
+        )
+        self.connection.commit()
+
+        loaded, message = get_student_profile_details(self.user_id)
+        self.assertFalse(loaded)
+        self.assertIn("account is not active", message)
+
+        saved, message = save_student_profile_details(
+            self.user_id, self.valid_details(home_address="Changed address")
+        )
+        self.assertFalse(saved)
+        self.assertIn("account is not active", message)
+
+        address = self.cursor.execute(
+            "SELECT home_address FROM student_profile_details WHERE user_id=?",
+            (self.user_id,)
+        ).fetchone()[0]
+        self.assertEqual(address, "Original address")
+
     def test_non_student_role_cannot_read_or_write_student_profile(self):
         loaded, message = get_student_profile_details(self.registrar_user_id)
         self.assertFalse(loaded)
