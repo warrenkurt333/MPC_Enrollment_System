@@ -354,6 +354,7 @@ login = customtkinter.CTk()
 login.title("MPES - Marikina Polytechnic Enrollment System")
 login.geometry("1100x650")
 login.minsize(1000, 600)
+login.state("zoomed")
 login.configure(fg_color="#F3F0F7")
 
 # Left branding panel
