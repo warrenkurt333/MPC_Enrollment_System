@@ -2465,8 +2465,6 @@ if IS_ADMIN:
         DashboardButton,
         StudentsButton,
         StudentLifecycleButton,
-        DocumentRequirementsButton,
-        DocumentReviewButton,
         RegistrarAccountsButton,
         ProgramChairAccountsButton,
         ReportsButton,
@@ -2483,14 +2481,12 @@ else:
     visible_navigation = [
         DashboardButton,
         EnrollmentButton,
-        DocumentReviewButton,
         PreviousGradesQueueButton,
         EAFProcessingButton,
     ]
     hidden_navigation = [
         StudentsButton,
         StudentLifecycleButton if "StudentLifecycleButton" in globals() else None,
-        DocumentRequirementsButton if "DocumentRequirementsButton" in globals() else None,
         ProgramsButton,
         ReportsButton,
         PasswordResetButton,
