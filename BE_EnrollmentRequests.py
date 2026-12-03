@@ -239,6 +239,37 @@ def _ensure_request_tables(cursor):
         ON enrollment_requests(student_record_id, academic_period_id)
     """)
 
+    # Enforce one active request per student and academic period at the
+    # database boundary, including concurrent/direct-SQL submissions.
+    cursor.execute("DROP TRIGGER IF EXISTS prevent_duplicate_enrollment_request")
+    cursor.execute("""
+        CREATE TRIGGER prevent_duplicate_enrollment_request
+        BEFORE INSERT ON enrollment_requests
+        WHEN EXISTS (
+            SELECT 1 FROM enrollment_requests
+            WHERE student_record_id = NEW.student_record_id
+              AND academic_period_id = NEW.academic_period_id
+        )
+        BEGIN
+            SELECT RAISE(ABORT, 'Duplicate enrollment request for academic period');
+        END
+    """)
+    cursor.execute("DROP TRIGGER IF EXISTS prevent_enrollment_request_period_reassignment")
+    cursor.execute("""
+        CREATE TRIGGER prevent_enrollment_request_period_reassignment
+        BEFORE UPDATE OF student_record_id, academic_period_id
+        ON enrollment_requests
+        WHEN EXISTS (
+            SELECT 1 FROM enrollment_requests existing
+            WHERE existing.student_record_id = NEW.student_record_id
+              AND existing.academic_period_id = NEW.academic_period_id
+              AND existing.request_id <> OLD.request_id
+        )
+        BEGIN
+            SELECT RAISE(ABORT, 'Duplicate enrollment request for academic period');
+        END
+    """)
+
     # Enforce the workflow graph in SQLite so every caller (including direct
     # SQL updates) must follow the same status transitions.
     cursor.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")

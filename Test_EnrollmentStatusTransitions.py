@@ -165,6 +165,33 @@ class EnrollmentStatusTransitionTests(unittest.TestCase):
             "For Assessment",
         )
 
+    def test_database_blocks_duplicate_request_for_same_student_period(self):
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError,
+            "Duplicate enrollment request for academic period",
+        ):
+            self.connection.execute("""
+                INSERT INTO enrollment_requests
+                    (student_record_id, academic_period_id, student_type, status)
+                VALUES (1, 1, 'Regular', 'Pending Verification')
+            """)
+
+    def test_database_blocks_request_period_reassignment_collision(self):
+        self.connection.execute("""
+            INSERT INTO enrollment_requests
+                (student_record_id, academic_period_id, student_type, status)
+            VALUES (2, 1, 'Regular', 'Pending Verification')
+        """)
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError,
+            "Duplicate enrollment request for academic period",
+        ):
+            self.connection.execute("""
+                UPDATE enrollment_requests
+                SET student_record_id = 1, academic_period_id = 1
+                WHERE student_record_id = 2
+            """)
+
     def test_new_request_cannot_start_after_student_submission(self):
         with self.assertRaisesRegex(
             sqlite3.IntegrityError,
