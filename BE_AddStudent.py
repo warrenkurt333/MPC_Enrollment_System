@@ -52,12 +52,15 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
 
     try:
         cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
+            """
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+            """,
             (admin_user_id,)
         )
         admin = cursor.fetchone()
-        if admin is None or admin[0] != "Admin":
-            return False, "Admin authorization required."
+        if admin is None or admin[0] != "Admin" or admin[1] != "Active":
+            return False, "Access denied. An active Admin account is required."
 
         program_key = requested_program.upper().replace(" ", "")
         legacy_aliases = {"CPE": "BSCPE", "ECE": "BSECE"}
