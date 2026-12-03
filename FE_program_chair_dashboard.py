@@ -15,7 +15,7 @@ from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
 from UI_Styles import (
     create_styled_button, create_sidebar_button,
-    apply_app_theme, COLORS, FONTS
+    apply_app_theme, COLORS, FONTS, maximize_window
 )
 from FE_ChangePassword import open_change_password_window
 
@@ -2367,7 +2367,6 @@ app = ctk.CTk()
 app.title("MPC Enrollment System - Program Chair")
 app.geometry("1366x820")
 app.minsize(1100, 700)
-app.state("zoomed")
 app.configure(fg_color=COLORS["background"])
 
 
@@ -2754,4 +2753,5 @@ logoutButton = create_styled_button(
 )
 logoutButton.pack(side="bottom", fill="x", padx=15, pady=20)
 
+maximize_window(app)
 app.mainloop()
