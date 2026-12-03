@@ -23,6 +23,18 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
             );
             INSERT INTO users (user_id, role) VALUES (100, 'Student');
             INSERT INTO students (student_record_id, user_id) VALUES (10, 100);
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE document_requirements (
+                requirement_id INTEGER PRIMARY KEY,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                is_required INTEGER NOT NULL DEFAULT 1,
+                program_id INTEGER,
+                year_level TEXT,
+                academic_period_id INTEGER
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
