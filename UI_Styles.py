@@ -51,6 +51,21 @@ def apply_app_theme():
     customtkinter.set_default_color_theme("blue")
 
 
+def maximize_window(window):
+    """Maximize a main application window after Windows has finished mapping it."""
+    def _apply_maximize():
+        try:
+            if window.winfo_exists():
+                window.state("zoomed")
+        except (customtkinter.TclError, AttributeError):
+            pass
+
+    # Apply after the window is mapped, then retry once to avoid startup timing
+    # issues when the dashboard is launched as a separate process after login.
+    window.after(150, _apply_maximize)
+    window.after(500, _apply_maximize)
+
+
 def create_page_header(master, title, subtitle=None, **kwargs):
     """Create a consistent title/subtitle block and return its frame."""
     frame = customtkinter.CTkFrame(master, fg_color="transparent")
