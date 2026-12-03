@@ -312,10 +312,13 @@ def get_staff_assignment_summary(admin_user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (admin_user_id,))
         admin = cursor.fetchone()
-        if not admin or admin[0] != "Admin":
-            return False, "Admin authorization required."
+        if not admin or admin[0] != "Admin" or admin[1] != "Active":
+            return False, "Access denied. An active Admin account is required."
         ensure_registrar_assignment_table(cursor)
         cursor.execute("""
             SELECT u.user_id, u.full_name, u.email,
