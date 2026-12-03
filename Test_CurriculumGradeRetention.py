@@ -580,7 +580,8 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -623,8 +624,8 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
                 final_grade TEXT,
                 is_released INTEGER NOT NULL DEFAULT 0
             );
-            INSERT INTO users VALUES (7, 'Program Chair');
-            INSERT INTO users VALUES (8, 'Student');
+            INSERT INTO users(user_id, role) VALUES (7, 'Program Chair');
+            INSERT INTO users(user_id, role) VALUES (8, 'Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (10, 8, 'BSCpE');
