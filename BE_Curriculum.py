@@ -292,7 +292,7 @@ if __name__ == "__main__":
             )
 
 
-def get_student_curriculum_grades(user_id, program_code):
+def get_student_curriculum_grades(user_id, program_code, *, allow_inactive=False):
     """
     Return the student's curriculum with released grades, if available.
     Grades are matched through the student's own student_subject records.
@@ -302,7 +302,7 @@ def get_student_curriculum_grades(user_id, program_code):
     cursor = connection.cursor()
 
     try:
-        if not _is_active_student(cursor, user_id):
+        if not allow_inactive and not _is_active_student(cursor, user_id):
             return []
 
         cursor.execute("""
@@ -408,12 +408,12 @@ def get_student_curriculum_grades(user_id, program_code):
     finally:
         connection.close()
 
-def get_student_enrolled_date(user_id):
+def get_student_enrolled_date(user_id, *, allow_inactive=False):
     """Return the date the student's latest released EAF made the enrollment Enrolled."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        if not _is_active_student(cursor, user_id):
+        if not allow_inactive and not _is_active_student(cursor, user_id):
             return "Not yet enrolled"
 
         cursor.execute("""
