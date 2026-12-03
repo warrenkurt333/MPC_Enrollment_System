@@ -2580,7 +2580,7 @@ ctk.CTkLabel(
     text_color=COLORS["purple"]
 ).pack(anchor="w", padx=16, pady=(14, 8))
 
-recent_students_table = ctk.CTkScrollableFrame(
+recent_students_table = ctk.CTkFrame(
     recent_students_panel, fg_color="#FFFFFF", corner_radius=8
 )
 recent_students_table.pack(fill="both", expand=True, padx=12, pady=(0, 12))
