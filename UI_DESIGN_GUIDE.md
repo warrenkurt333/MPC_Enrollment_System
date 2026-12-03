@@ -33,9 +33,9 @@ This guide defines the shared presentation rules for Student, Admin, Registrar, 
 
 ## Role-based navigation order
 
-- **Student:** Dashboard → My Profile → Enrollment → My Documents → My EAF → My Curriculum. Account actions stay at the bottom.
-- **Admin:** Dashboard → Students → Student Lifecycle → Document Requirements → Staff Accounts → Reports → Enrollment Control. Admin-only items remain hidden from Registrar.
-- **Registrar:** Dashboard → Enrollment Requests → Document Verification → Previous Grades Queue → EAF Processing. Registrar-only processing items remain hidden from Admin.
+- **Student:** Dashboard → My Profile → Enrollment → My EAF → My Curriculum. Account actions stay at the bottom.
+- **Admin:** Dashboard → Students → Student Lifecycle → Staff Accounts → Reports → Enrollment Control. Admin-only items remain hidden from Registrar.
+- **Registrar:** Dashboard → Enrollment Requests → Previous Grades Queue → EAF Processing. Registrar-only processing items remain hidden from Admin.
 - **Program Chair:** Dashboard → Student List → Enrollment Verification → Subject Selection → Enrollment Records → Section Management.
 
 ## Safe implementation rules
