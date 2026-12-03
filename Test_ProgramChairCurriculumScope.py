@@ -14,7 +14,8 @@ class ProgramChairCurriculumScopeTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -29,8 +30,8 @@ class ProgramChairCurriculumScopeTests(unittest.TestCase):
                 program TEXT NOT NULL
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair');
-            INSERT INTO users VALUES (8, 'Student');
+            INSERT INTO users(user_id, role) VALUES (7, 'Program Chair');
+            INSERT INTO users(user_id, role) VALUES (8, 'Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO programs VALUES (2, 'BSECE');
             INSERT INTO program_chairs VALUES (7, 1);
