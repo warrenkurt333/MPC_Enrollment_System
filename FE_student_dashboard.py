@@ -13,7 +13,7 @@ from DB_login import connect_db
 from BE_Curriculum import get_student_curriculum_grades, get_student_enrolled_date
 from UI_Styles import (
     create_styled_button, create_sidebar_button,
-    apply_app_theme, COLORS, FONTS
+    apply_app_theme, COLORS, FONTS, maximize_window
 )
 from FE_ChangePassword import open_change_password_window
 from BE_StudentProfile import (
@@ -82,7 +82,6 @@ studentDashboard = customtkinter.CTk()
 studentDashboard.title("MPC Enrollment System - Student Portal")
 studentDashboard.geometry("1366x820")
 studentDashboard.minsize(1100, 700)
-studentDashboard.state("zoomed")
 studentDashboard.configure(fg_color=COLORS["background"])
 
 
@@ -2086,4 +2085,5 @@ def show_profile_page():
 
 # Sidebar navigation callbacks are bound with their active-state handlers.
 
+maximize_window(studentDashboard)
 studentDashboard.mainloop()
