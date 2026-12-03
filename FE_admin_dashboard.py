@@ -128,6 +128,7 @@ CURRENT_USER_NAME = get_current_user_name(MANAGEMENT_USER_ID)
 mainDashboard.title(f"MPC Enrollment System - {CURRENT_ROLE}")
 mainDashboard.geometry("1366x820")
 mainDashboard.minsize(1100, 700)
+mainDashboard.state("zoomed")
 mainDashboard.configure(fg_color=COLORS["background"])
 
 # Sidebar Frame
