@@ -8,7 +8,7 @@ from BE_Curriculum import get_full_curriculum
 from BE_Grades import check_subject_prerequisites
 from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
-def add_program_chair(full_name, email, password, program_code):
+def add_program_chair(admin_user_id, full_name, email, password, program_code):
 
     if not full_name or not email or not password or not program_code:
         return False, "Please fill in all fields!"
@@ -17,6 +17,13 @@ def add_program_chair(full_name, email, password, program_code):
     cursor = connection.cursor()
 
     try:
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (admin_user_id,))
+        admin = cursor.fetchone()
+        if not admin or admin[0] != "Admin" or admin[1] != "Active":
+            return False, "Admin authorization required."
 
         # Find the selected program
         cursor.execute("""
