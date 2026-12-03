@@ -22,7 +22,8 @@ class AdminCurriculumTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -99,6 +100,28 @@ class AdminCurriculumTests(unittest.TestCase):
         )
         self.assertFalse(ok)
         self.assertIn("Admin authorization", message)
+
+    def test_inactive_admin_cannot_read_or_modify_curriculum(self):
+        self.connection.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+        )
+        self.connection.commit()
+
+        ok, message = get_admin_curriculum_subjects(1, "BSCpE")
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = add_admin_curriculum_subject(
+            1, "BSCpE", "CPE102", "Programming", 3,
+            "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM curriculum_subjects"
+        ).fetchone()[0]
+        self.assertEqual(count, 1)
 
     def test_legacy_curriculum_add_entry_point_also_requires_admin(self):
         ok, message = add_curriculum_subject(
