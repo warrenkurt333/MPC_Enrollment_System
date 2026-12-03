@@ -269,7 +269,9 @@ MainContent = customtkinter.CTkScrollableFrame(
 MainContent.pack(
     side="right",
     fill="both",
-    expand=True
+    expand=True,
+    padx=16,
+    pady=(12, 14)
 )
 
 # Welcome Text
@@ -1288,7 +1290,9 @@ def show_enrollment_page():
     _hide_student_pages()
     for widget in EnrollmentFrame.winfo_children():
         widget.destroy()
-    EnrollmentFrame.pack(fill="both", expand=True)
+    EnrollmentFrame.pack(
+        fill="both", expand=True, padx=8, pady=(8, 12)
+    )
 
     customtkinter.CTkLabel(
         EnrollmentFrame, text="Apply for Enrollment",
@@ -1399,7 +1403,7 @@ def show_enrollment_page():
     ).pack(anchor="w", pady=(0, 10))
 
     rows_frame = customtkinter.CTkScrollableFrame(
-        EnrollmentFrame, fg_color="#FFFFFF", height=340, corner_radius=10
+        EnrollmentFrame, fg_color="#FFFFFF", height=460, corner_radius=10
     )
     rows_frame.pack(fill="both", expand=True, pady=(0, 8))
     manual_rows = []
@@ -1429,17 +1433,17 @@ def show_enrollment_page():
         line = customtkinter.CTkFrame(rows_frame, fg_color=COLORS["surface_alt"], corner_radius=8)
         line.pack(fill="x", padx=10, pady=(8, 2))
         code_entry = customtkinter.CTkEntry(
-            line, placeholder_text="Subject code", width=150, height=34
+            line, placeholder_text="Subject code", width=180, height=38
         )
         code_entry.pack(side="left", padx=8, pady=7)
         details = customtkinter.CTkFrame(rows_frame, fg_color="transparent")
         details.pack(fill="x", padx=18, pady=(0, 7))
         instructor_entry = customtkinter.CTkEntry(
-            details, placeholder_text="Instructor full name", width=205, height=34
+            details, placeholder_text="Instructor full name", width=260, height=38
         )
         instructor_entry.pack(side="left", padx=(0, 7))
         start_year_entry = customtkinter.CTkEntry(
-            details, placeholder_text="Start year", width=95, height=34
+            details, placeholder_text="Start year", width=110, height=38
         )
         start_year_entry.pack(side="left", padx=(0, 4))
         customtkinter.CTkLabel(
@@ -1447,13 +1451,13 @@ def show_enrollment_page():
             text_color=COLORS["purple"]
         ).pack(side="left", padx=3)
         end_year_entry = customtkinter.CTkEntry(
-            details, placeholder_text="End year", width=95, height=34
+            details, placeholder_text="End year", width=110, height=38
         )
         end_year_entry.pack(side="left", padx=(4, 7))
         semester_menu = customtkinter.CTkOptionMenu(
             details,
             values=["First Semester", "Second Semester", "Summer"],
-            width=150, height=34, fg_color=COLORS["purple"],
+            width=180, height=38, fg_color=COLORS["purple"],
             button_color="#59436F"
         )
         semester_menu.set("First Semester")
@@ -1538,7 +1542,7 @@ def show_enrollment_page():
 
     if manual_mode or (existing and existing[2] == "For Correction"):
         add_subject_button = create_styled_button(
-            action_frame, text="ADD SUBJECT", height=38,
+            action_frame, text="ADD SUBJECT", height=44,
             fg_color=COLORS["purple"], hover_color=COLORS["sidebar_hover"],
             command=add_manual_subject_row
         )
@@ -1597,7 +1601,7 @@ def show_enrollment_page():
         action_frame,
         text=("RESUBMIT CORRECTED REQUEST" if existing and existing[2] in
               ("For Correction",) else "SUBMIT ENROLLMENT REQUEST"),
-        height=42, fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
+        height=46, fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
         text_color="#111111", command=submit_request
     )
     submit_button.pack(side="right", pady=4)
