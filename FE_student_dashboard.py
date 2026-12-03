@@ -264,9 +264,7 @@ MainContent = customtkinter.CTkScrollableFrame(
 MainContent.pack(
     side="right",
     fill="both",
-    expand=True,
-    padx=30,
-    pady=26
+    expand=True
 )
 
 # Welcome Text
@@ -463,7 +461,7 @@ customtkinter.CTkLabel(
     font=("Segoe UI", 13), text_color=COLORS["muted"]
 ).pack(anchor="w", pady=(0, 12))
 
-profile_scroll = customtkinter.CTkScrollableFrame(
+profile_scroll = customtkinter.CTkFrame(
     ProfileFrame, fg_color="transparent", corner_radius=0
 )
 profile_scroll.pack(fill="both", expand=True)
@@ -757,7 +755,7 @@ edit_profile_button.pack(side="left", padx=8)
 
 # After a successful save, switch to a clean read-only profile summary.
 # The input form is shown again only when the student selects EDIT.
-profile_view = customtkinter.CTkScrollableFrame(
+profile_view = customtkinter.CTkFrame(
     ProfileFrame, fg_color="transparent", corner_radius=0
 )
 
@@ -1606,7 +1604,7 @@ def show_enrollment_status_page():
     for widget in EnrollmentStatusFrame.winfo_children():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
-    status_content = customtkinter.CTkScrollableFrame(
+    status_content = customtkinter.CTkFrame(
         EnrollmentStatusFrame, fg_color="transparent", corner_radius=0
     )
     status_content.pack(fill="both", expand=True)
