@@ -87,7 +87,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
     def test_program_chair_cannot_access_another_program_enrollment(self):
         self.connection.executescript("""
             INSERT INTO programs VALUES (2, 'BSECE');
-            INSERT INTO users VALUES (9, 'Student');
+            INSERT INTO users(user_id, role) VALUES (9, 'Student');
             INSERT INTO students VALUES (102, 9, 'BSECE', '1st Year');
             INSERT INTO enrollments VALUES (302, 102, 3);
             INSERT INTO program_sections VALUES
