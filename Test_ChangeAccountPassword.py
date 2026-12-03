@@ -25,6 +25,7 @@ class ChangeAccountPasswordTests(unittest.TestCase):
                     email TEXT UNIQUE NOT NULL,
                     password TEXT NOT NULL,
                     role TEXT NOT NULL,
+                    account_status TEXT NOT NULL DEFAULT 'Active',
                     must_change_password INTEGER NOT NULL DEFAULT 0
                 )
             """)
@@ -130,6 +131,21 @@ class ChangeAccountPasswordTests(unittest.TestCase):
                 self.assertFalse(success)
                 self.assertIn("complete", message)
                 self.assertEqual(self._stored_account(1), before)
+
+    def test_inactive_account_cannot_change_its_password(self):
+        with contextlib.closing(sqlite3.connect(self.database_path)) as db:
+            db.execute(
+                "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+            )
+            db.commit()
+
+        before = self._stored_account(1)
+        success, message = BE_Login.change_account_password(
+            1, self.current_password, "NewInactiveAdminPass2026"
+        )
+        self.assertFalse(success)
+        self.assertIn("not authorized", message.lower())
+        self.assertEqual(self._stored_account(1), before)
 
 
 if __name__ == "__main__":
