@@ -133,6 +133,30 @@ class StudentSubjectApprovalTests(unittest.TestCase):
         self.assertTrue(other_ok, other_data)
         self.assertIsNone(other_data)
 
+    def test_inactive_student_cannot_read_or_submit_subject_approval(self):
+        sent, result = send_enrollment_for_student_approval(7, 301)
+        self.assertTrue(sent, result)
+
+        self.connection.execute(
+            "UPDATE users SET account_status='Inactive' WHERE user_id=8"
+        )
+        self.connection.commit()
+
+        loaded, message = get_student_subject_approval(8)
+        self.assertFalse(loaded)
+        self.assertIn("account is not active", message)
+
+        submitted, message = submit_student_subject_approval(
+            8, {1: "Accepted", 2: "Accepted"}
+        )
+        self.assertFalse(submitted)
+        self.assertIn("account is not active", message)
+
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_subject_approvals WHERE enrollment_id=301"
+        ).fetchone()[0]
+        self.assertEqual(status, "Pending")
+
     def test_student_submission_persists_accept_and_reject(self):
         send_enrollment_for_student_approval(7, 301)
         ok, data = get_student_subject_approval(8)
