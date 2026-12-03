@@ -20,6 +20,7 @@ def get_program_chair_student_documents(chair_user_id, student_record_id, academ
             JOIN programs p ON p.program_id = pc.program_id
             JOIN users u ON u.user_id = pc.user_id
             WHERE pc.user_id = ? AND u.role = 'Program Chair'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
         """, (chair_user_id,))
         chair = cursor.fetchone()
         if not chair:
