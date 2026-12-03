@@ -88,6 +88,7 @@ def get_program_chair_curriculum(user_id):
             JOIN users chair
                 ON chair.user_id = pc.user_id
                AND chair.role = 'Program Chair'
+               AND COALESCE(chair.account_status, 'Active') = 'Active'
             WHERE pc.user_id = ?
         """, (user_id,))
 
@@ -127,6 +128,7 @@ def get_curriculum_with_prerequisites(user_id, student_record_id):
             JOIN users chair
               ON chair.user_id = pc.user_id
              AND chair.role = 'Program Chair'
+               AND COALESCE(chair.account_status, 'Active') = 'Active'
             JOIN students st
               ON st.student_record_id = ?
             WHERE pc.user_id = ?
@@ -260,6 +262,7 @@ def save_student_enrollment(
             JOIN users chair
                 ON chair.user_id = pc.user_id
                AND chair.role = 'Program Chair'
+               AND COALESCE(chair.account_status, 'Active') = 'Active'
             JOIN students st
                 ON st.student_record_id = ?
             WHERE pc.user_id = ?
@@ -464,6 +467,7 @@ def get_program_enrollment_records(user_id):
             JOIN users chair
                 ON chair.user_id = pc.user_id
                AND chair.role = 'Program Chair'
+               AND COALESCE(chair.account_status, 'Active') = 'Active'
             JOIN students st
                 ON UPPER(REPLACE(TRIM(st.program), ' ', '')) =
                    UPPER(REPLACE(TRIM(p.program_code), ' ', ''))
