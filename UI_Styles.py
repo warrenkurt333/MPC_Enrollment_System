@@ -52,18 +52,24 @@ def apply_app_theme():
 
 
 def maximize_window(window):
-    """Maximize a main application window after Windows has finished mapping it."""
-    def _apply_maximize():
+    """Show a main application window maximized from its first visible frame.
+
+    Hide the newly-created root while applying the Windows maximized state.
+    This avoids showing the configured small geometry first and maximizing it
+    later via delayed callbacks.
+    """
+    try:
+        window.withdraw()
+        window.update_idletasks()
+        window.state("zoomed")
+        window.deiconify()
+        window.update_idletasks()
+    except (customtkinter.TclError, AttributeError):
+        # Keep the window usable on platforms that do not support "zoomed".
         try:
-            if window.winfo_exists():
-                window.state("zoomed")
+            window.deiconify()
         except (customtkinter.TclError, AttributeError):
             pass
-
-    # Apply after the window is mapped, then retry once to avoid startup timing
-    # issues when the dashboard is launched as a separate process after login.
-    window.after(150, _apply_maximize)
-    window.after(500, _apply_maximize)
 
 
 def create_page_header(master, title, subtitle=None, **kwargs):
