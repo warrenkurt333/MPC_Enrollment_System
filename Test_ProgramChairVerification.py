@@ -13,7 +13,8 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
                 role TEXT NOT NULL,
-                full_name TEXT
+                full_name TEXT,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
@@ -57,9 +58,9 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
                 previous_grade TEXT
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair', 'Chair A');
-            INSERT INTO users VALUES (8, 'Student', 'Student A');
-            INSERT INTO users VALUES (9, 'Registrar', 'Registrar A');
+            INSERT INTO users(user_id, role, full_name) VALUES (7, 'Program Chair', 'Chair A');
+            INSERT INTO users(user_id, role, full_name) VALUES (8, 'Student', 'Student A');
+            INSERT INTO users(user_id, role, full_name) VALUES (9, 'Registrar', 'Registrar A');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO programs VALUES (2, 'BSECE');
             INSERT INTO program_chairs VALUES (7, 1);
@@ -217,6 +218,27 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(after, before)
         self.assertEqual(after[4], "Initial verification")
+
+
+    def test_inactive_program_chair_cannot_view_or_verify_requests(self):
+        self.connection.execute(
+            "UPDATE users SET account_status='Inactive' WHERE user_id=7"
+        )
+        self.connection.commit()
+
+        ok, message = verify_enrollment_request_by_program_chair(7, 501)
+        self.assertFalse(ok)
+        self.assertIn("Access denied", message)
+        status = self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id=501"
+        ).fetchone()[0]
+        self.assertEqual(status, "Previous Grades Encoded")
+
+        from BE_EnrollmentRequests import get_program_chair_verification_queue
+        with patch("BE_EnrollmentRequests._mark_abandoned_enrollment_requests"):
+            ok, message = get_program_chair_verification_queue(7)
+        self.assertFalse(ok)
+        self.assertIn("Access denied", message)
 
     def test_request_not_ready_for_verification_is_rejected(self):
         ok, message = verify_enrollment_request_by_program_chair(7, 503)

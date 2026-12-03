@@ -1226,9 +1226,12 @@ def get_registrar_enrollment_requests(
     cursor = connection.cursor()
     try:
         _ensure_request_tables(cursor)
-        cursor.execute("SELECT role FROM users WHERE user_id = ?", (registrar_user_id,))
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (registrar_user_id,))
         role = cursor.fetchone()
-        if not role or role[0] not in ("Admin", "Registrar"):
+        if not role or role[0] not in ("Admin", "Registrar") or role[1] != "Active":
             return False, "Access denied."
 
         _mark_abandoned_enrollment_requests(cursor)
@@ -1822,6 +1825,7 @@ def get_program_chair_verification_queue(program_chair_user_id):
             JOIN programs p ON p.program_id = pc.program_id
             JOIN users u ON u.user_id = pc.user_id
             WHERE pc.user_id = ? AND u.role = 'Program Chair'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
         """, (program_chair_user_id,))
         assignment = cursor.fetchone()
         if not assignment:
@@ -1867,6 +1871,7 @@ def verify_enrollment_request_by_program_chair(program_chair_user_id, request_id
             JOIN programs p ON p.program_id = pc.program_id
             JOIN users u ON u.user_id = pc.user_id
             WHERE pc.user_id = ? AND u.role = 'Program Chair'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
         """, (program_chair_user_id,))
         assignment = cursor.fetchone()
         if not assignment:

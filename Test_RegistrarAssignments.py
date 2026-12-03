@@ -248,6 +248,7 @@ class RegistrarAssignmentTests(unittest.TestCase):
                 CREATE TABLE users (
                     user_id INTEGER PRIMARY KEY,
                     role TEXT NOT NULL,
+                    account_status TEXT NOT NULL DEFAULT 'Active',
                     full_name TEXT NOT NULL
                 );
                 CREATE TABLE programs (
