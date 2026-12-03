@@ -256,7 +256,7 @@ class AddStudentTests(unittest.TestCase):
 
         success, message = self._add()
         self.assertFalse(success)
-        self.assertIn("active Admin", message)
+        self.assertEqual(message, "Admin authorization required.")
         self.assertEqual(
             self.anchor.execute("SELECT COUNT(*) FROM users").fetchone()[0],
             1
