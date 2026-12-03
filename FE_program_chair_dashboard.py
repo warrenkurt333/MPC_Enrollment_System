@@ -2367,6 +2367,7 @@ app = ctk.CTk()
 app.title("MPC Enrollment System - Program Chair")
 app.geometry("1366x820")
 app.minsize(1100, 700)
+app.state("zoomed")
 app.configure(fg_color=COLORS["background"])
 
 
