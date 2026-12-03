@@ -169,7 +169,9 @@ MainContent = customtkinter.CTkScrollableFrame(
 MainContent.pack(
     side="right",
     fill="both",
-    expand=True
+    expand=True,
+    padx=14,
+    pady=(12, 14)
 )
 
 

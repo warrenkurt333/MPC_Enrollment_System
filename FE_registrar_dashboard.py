@@ -45,7 +45,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
         child.destroy()
 
     page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
-    page.pack(fill="both", expand=True)
+    page.pack(fill="both", expand=True, padx=14, pady=(12, 14))
     ctk.CTkLabel(
         page, text="PREVIOUS GRADES QUEUE",
         font=("Segoe UI", 25, "bold"), text_color=PURPLE
@@ -246,7 +246,7 @@ def build_subject_status_page(parent, registrar_user_id):
         child.destroy()
 
     page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
-    page.pack(fill="both", expand=True)
+    page.pack(fill="both", expand=True, padx=14, pady=(12, 14))
     create_styled_button(
         page, text="← BACK TO PREVIOUS GRADES QUEUE", width=250, height=36,
         fg_color=PURPLE, hover_color="#59436F", text_color=WHITE,
@@ -421,7 +421,7 @@ def build_eaf_processing_page(parent, registrar_user_id):
         child.destroy()
 
     page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
-    page.pack(fill="both", expand=True)
+    page.pack(fill="both", expand=True, padx=14, pady=(12, 14))
     ctk.CTkLabel(
         page, text="EAF / REGISTRATION FORM PROCESSING",
         font=("Segoe UI", 25, "bold"), text_color=PURPLE
@@ -715,7 +715,7 @@ def build_enrollment_control_page(parent, admin_user_id):
     for child in parent.winfo_children():
         child.destroy()
     page = ctk.CTkFrame(parent, fg_color=COLORS["background"], corner_radius=0)
-    page.pack(fill="both", expand=True)
+    page.pack(fill="both", expand=True, padx=14, pady=(12, 14))
     ctk.CTkLabel(
         page, text="ENROLLMENT PERIOD CONTROL",
         font=("Segoe UI", 25, "bold"), text_color=PURPLE
