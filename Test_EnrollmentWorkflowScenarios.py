@@ -34,6 +34,18 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
                 is_open INTEGER NOT NULL,
                 year_levels TEXT
             );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE document_requirements (
+                requirement_id INTEGER PRIMARY KEY,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                is_required INTEGER NOT NULL DEFAULT 1,
+                program_id INTEGER,
+                year_level TEXT,
+                academic_period_id INTEGER
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 student_record_id INTEGER NOT NULL,
@@ -254,8 +266,8 @@ class RegistrarRequestReviewScenarioTests(unittest.TestCase):
                 verified_at TEXT,
                 verification_notes TEXT
             );
-            INSERT INTO users VALUES (2, 'Registrar');
-            INSERT INTO users VALUES (3, 'Student');
+            INSERT INTO users (user_id, role) VALUES (2, 'Registrar');
+            INSERT INTO users (user_id, role) VALUES (3, 'Student');
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, status)
             VALUES (501, 10, 'Pending Verification');
