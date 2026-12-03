@@ -20,6 +20,7 @@ class TestAdminPasswordReset(unittest.TestCase):
                 email TEXT NOT NULL,
                 password TEXT NOT NULL,
                 role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active',
                 must_change_password INTEGER DEFAULT 0,
                 security_question TEXT,
                 security_answer_hash TEXT
@@ -85,6 +86,27 @@ class TestAdminPasswordReset(unittest.TestCase):
             connection.close()
             self.assertTrue(verify_password("NewStaff2026", row[0]))
             self.assertEqual(row[1], 1)
+
+    def test_inactive_admin_cannot_reset_user_password(self):
+        connection = sqlite3.connect(self.database_path)
+        connection.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+        )
+        connection.commit()
+        connection.close()
+
+        ok, message = BE_UserManagement.reset_user_password(
+            1, 2, "NewStudent2026"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin", message)
+
+        connection = sqlite3.connect(self.database_path)
+        row = connection.execute(
+            "SELECT password, must_change_password FROM users WHERE user_id = 2"
+        ).fetchone()
+        connection.close()
+        self.assertEqual(row, ("old-student", 0))
 
     def test_non_admin_cannot_reset_password(self):
         ok, message = BE_UserManagement.reset_user_password(
