@@ -210,7 +210,11 @@ class SubjectDropBackendTests(unittest.TestCase):
         self.db_uri = f"file:subject_drop_{id(self)}?mode=memory&cache=shared"
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
-            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 program TEXT,
@@ -240,8 +244,8 @@ class SubjectDropBackendTests(unittest.TestCase):
                 enrollment_id INTEGER NOT NULL,
                 status TEXT NOT NULL
             );
-            INSERT INTO users VALUES (7, 'Admin');
-            INSERT INTO users VALUES (8, 'Registrar');
+            INSERT INTO users(user_id, role) VALUES (7, 'Admin');
+            INSERT INTO users(user_id, role) VALUES (8, 'Registrar');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
             INSERT INTO student_subjects VALUES (100, 10, 101, 3, 'For Assessment');
             INSERT INTO enrollments VALUES (200, 10, 3, 'For Assessment');
@@ -328,7 +332,11 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
         self.db_uri = "file:dropped_grade_workflow_{}?mode=memory&cache=shared".format(id(self))
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
-            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 program TEXT,
@@ -361,7 +369,7 @@ class DroppedSubjectGradeWorkflowTests(unittest.TestCase):
                 academic_period_id INTEGER NOT NULL,
                 status TEXT NOT NULL
             );
-            INSERT INTO users VALUES (7, 'Admin');
+            INSERT INTO users(user_id, role) VALUES (7, 'Admin');
             INSERT INTO students VALUES (10, 'BSCpE', '1st Year');
             INSERT INTO student_subjects VALUES
                 (100, 10, 101, 3, 'DROP'),
