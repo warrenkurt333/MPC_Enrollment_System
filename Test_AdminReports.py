@@ -18,7 +18,8 @@ class AdminReportsTests(unittest.TestCase):
                 user_id INTEGER PRIMARY KEY,
                 full_name TEXT NOT NULL,
                 email TEXT NOT NULL,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
@@ -45,7 +46,7 @@ class AdminReportsTests(unittest.TestCase):
                 status TEXT NOT NULL,
                 submitted_at TEXT
             );
-            INSERT INTO users VALUES
+            INSERT INTO users(user_id, full_name, email, role) VALUES
                 (1, 'Admin User', 'admin@example.com', 'Admin'),
                 (2, 'Student User', 'student@example.com', 'Student'),
                 (3, 'Registrar User', 'registrar@example.com', 'Registrar');
@@ -114,6 +115,21 @@ class AdminReportsTests(unittest.TestCase):
         ok, data = get_admin_report_data(1)
         self.assertTrue(ok, data)
         self.assertEqual(data["by_program"], [("BSCpE", 2)])
+
+    def test_inactive_admin_cannot_view_reports_or_export_data(self):
+        self.connection.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+        )
+        self.connection.commit()
+
+        for operation in (
+            get_admin_report_data,
+            get_admin_student_export_rows,
+            get_admin_enrollment_export_rows,
+        ):
+            ok, message = operation(1)
+            self.assertFalse(ok)
+            self.assertIn("Admin authorization", message)
 
 
 if __name__ == "__main__":
