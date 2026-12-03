@@ -936,6 +936,16 @@ def submit_student_enrollment_request(
         )
         if not student:
             return False, "Student record not found."
+        account_state = cursor.execute("""
+            SELECT COALESCE(u.account_status, 'Active'),
+                   COALESCE(st.academic_status, 'Continuing')
+            FROM users u JOIN students st ON st.user_id=u.user_id
+            WHERE u.user_id=?
+        """, (user_id,)).fetchone()
+        if not account_state or account_state[0] != "Active":
+            return False, "Your account is inactive or suspended. Please contact the Registrar."
+        if account_state[1] != "Continuing":
+            return False, f"Your academic status is {account_state[1]}. New enrollment requests are not allowed."
         if not current_period:
             return False, "No academic period is configured."
         cursor.execute("""
@@ -955,6 +965,33 @@ def submit_student_enrollment_request(
             not enrollment_control or not enrollment_control[0]
         ):
             return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
+
+        # Required documents are configurable by the Admin. If requirements
+        # exist for this student/period, the latest version of each must be Verified.
+        cursor.execute("""
+            SELECT r.requirement_id
+            FROM document_requirements r
+            WHERE r.is_active=1 AND r.is_required=1
+              AND (
+                  r.program_id IS NULL
+                  OR r.program_id = (
+                      SELECT p.program_id FROM programs p
+                      WHERE UPPER(p.program_code)=UPPER(?)
+                  )
+              )
+              AND (r.year_level IS NULL OR r.year_level=?)
+              AND (r.academic_period_id IS NULL OR r.academic_period_id=?)
+        """, (student[1], student[2], current_period[0]))
+        required_document_ids = [row[0] for row in cursor.fetchall()]
+        for requirement_id in required_document_ids:
+            cursor.execute("""
+                SELECT status FROM student_documents
+                WHERE requirement_id=? AND student_record_id=? AND academic_period_id=?
+                ORDER BY version_number DESC LIMIT 1
+            """, (requirement_id, student[0], current_period[0]))
+            latest_document = cursor.fetchone()
+            if not latest_document or latest_document[0] != "Verified":
+                return False, "Please submit all required documents and wait for Registrar verification before enrolling."
 
         # Recompute classification during submission; do not trust the form.
         required_student_type, has_previous_enrolled = (

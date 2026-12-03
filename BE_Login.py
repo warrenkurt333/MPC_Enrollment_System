@@ -88,7 +88,7 @@ def login_user(email, password):
             SELECT
                 user_id, full_name, password, role, email,
                 must_change_password, security_question,
-                security_answer_hash
+                security_answer_hash, COALESCE(account_status, 'Active')
             FROM users
             WHERE email = ? COLLATE NOCASE
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
@@ -102,8 +102,11 @@ def login_user(email, password):
         (
             user_id, full_name, stored_hash, role, user_email,
             must_change_password, security_question,
-            security_answer_hash
+            security_answer_hash, account_status
         ) = user
+
+        if account_status != "Active":
+            return False, "This account is inactive or suspended. Please contact the system administrator."
 
         if not verify_password(password, stored_hash):
             return False, "Invalid email or password. Please check your details and try again."

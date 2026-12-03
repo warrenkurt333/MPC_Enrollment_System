@@ -172,13 +172,15 @@ def get_management_user_role(user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
-        cursor.execute(
-            "SELECT role FROM users WHERE user_id = ?",
-            (user_id,)
-        )
+        cursor.execute("""
+            SELECT role, COALESCE(account_status, 'Active')
+            FROM users WHERE user_id = ?
+        """, (user_id,))
         row = cursor.fetchone()
         if row is None:
             return False, "Account not found."
+        if row[1] != "Active":
+            return False, "This account is inactive or suspended."
         if row[0] not in ("Admin", "Registrar"):
             return False, "Management dashboard access denied."
         return True, row[0]

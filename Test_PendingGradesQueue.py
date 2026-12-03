@@ -14,14 +14,16 @@ class PendingGradesTests(unittest.TestCase):
         self.anchor.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL,
                 student_id TEXT NOT NULL,
                 program TEXT NOT NULL,
-                year_level TEXT NOT NULL
+                year_level TEXT NOT NULL,
+                academic_status TEXT NOT NULL DEFAULT 'Continuing'
             );
             CREATE TABLE academic_periods (
                 academic_period_id INTEGER PRIMARY KEY,

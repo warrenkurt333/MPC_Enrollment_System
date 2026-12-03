@@ -25,7 +25,8 @@ class CaseInsensitiveLoginEmailTests(unittest.TestCase):
                     role TEXT,
                     must_change_password INTEGER DEFAULT 0,
                     security_question TEXT,
-                    security_answer_hash TEXT
+                    security_answer_hash TEXT,
+                    account_status TEXT NOT NULL DEFAULT 'Active'
                 )
             """)
             db.execute("""

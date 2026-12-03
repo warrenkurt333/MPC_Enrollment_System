@@ -490,11 +490,124 @@ def _migration_202612_fix_profile_lrn_upsert(connection):
     """)
 
 
+def _migration_202612_documents_and_account_lifecycle(connection):
+    """Add document versioning and separate login/academic lifecycle statuses."""
+    cursor = connection.cursor()
+    if _table_exists(cursor, "users") and "account_status" not in _columns(cursor, "users"):
+        cursor.execute("ALTER TABLE users ADD COLUMN account_status TEXT NOT NULL DEFAULT 'Active'")
+    if _table_exists(cursor, "students") and "academic_status" not in _columns(cursor, "students"):
+        cursor.execute("ALTER TABLE students ADD COLUMN academic_status TEXT NOT NULL DEFAULT 'Continuing'")
+
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_account_status ON users(account_status, role)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_academic_status ON students(academic_status)")
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_user_account_status_insert
+        BEFORE INSERT ON users
+        WHEN NEW.account_status NOT IN ('Active','Inactive','Suspended')
+        BEGIN SELECT RAISE(ABORT, 'Invalid account status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_user_account_status_update
+        BEFORE UPDATE OF account_status ON users
+        WHEN NEW.account_status NOT IN ('Active','Inactive','Suspended')
+        BEGIN SELECT RAISE(ABORT, 'Invalid account status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_student_academic_status_insert
+        BEFORE INSERT ON students
+        WHEN NEW.academic_status NOT IN ('Continuing','Graduated','Transferred','Leave of Absence','Withdrawn')
+        BEGIN SELECT RAISE(ABORT, 'Invalid student academic status'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS validate_student_academic_status_update
+        BEFORE UPDATE OF academic_status ON students
+        WHEN NEW.academic_status NOT IN ('Continuing','Graduated','Transferred','Leave of Absence','Withdrawn')
+        BEGIN SELECT RAISE(ABORT, 'Invalid student academic status'); END
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS document_requirements (
+            requirement_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_code TEXT NOT NULL,
+            document_name TEXT NOT NULL,
+            description TEXT,
+            program_id INTEGER,
+            year_level TEXT,
+            academic_period_id INTEGER,
+            is_required INTEGER NOT NULL DEFAULT 1 CHECK (is_required IN (0,1)),
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+            created_by INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (program_id) REFERENCES programs(program_id),
+            FOREIGN KEY (academic_period_id) REFERENCES academic_periods(academic_period_id),
+            FOREIGN KEY (created_by) REFERENCES users(user_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_document_requirements_scope
+        ON document_requirements(is_active, program_id, year_level, academic_period_id)
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS student_documents (
+            document_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            requirement_id INTEGER NOT NULL,
+            student_record_id INTEGER NOT NULL,
+            academic_period_id INTEGER,
+            version_number INTEGER NOT NULL,
+            original_filename TEXT NOT NULL,
+            stored_filename TEXT NOT NULL UNIQUE,
+            file_extension TEXT NOT NULL,
+            file_size INTEGER NOT NULL CHECK (file_size > 0),
+            status TEXT NOT NULL DEFAULT 'Pending'
+                CHECK (status IN ('Pending','Verified','For Correction','Rejected')),
+            uploaded_by INTEGER NOT NULL,
+            uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (requirement_id) REFERENCES document_requirements(requirement_id),
+            FOREIGN KEY (student_record_id) REFERENCES students(student_record_id),
+            FOREIGN KEY (academic_period_id) REFERENCES academic_periods(academic_period_id),
+            FOREIGN KEY (uploaded_by) REFERENCES users(user_id),
+            UNIQUE(requirement_id, student_record_id, academic_period_id, version_number)
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_student_documents_student
+        ON student_documents(student_record_id, academic_period_id, requirement_id, version_number)
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS student_document_history (
+            history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id INTEGER NOT NULL,
+            status TEXT NOT NULL
+                CHECK (status IN ('Pending','Verified','For Correction','Rejected')),
+            remarks TEXT,
+            action_by INTEGER NOT NULL,
+            action_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (document_id) REFERENCES student_documents(document_id),
+            FOREIGN KEY (action_by) REFERENCES users(user_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_student_document_history_document
+        ON student_document_history(document_id, history_id)
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_student_document_history_update
+        BEFORE UPDATE ON student_document_history
+        BEGIN SELECT RAISE(ABORT, 'Document review history is immutable'); END
+    """)
+    cursor.execute("""
+        CREATE TRIGGER IF NOT EXISTS protect_student_document_history_delete
+        BEFORE DELETE ON student_document_history
+        BEGIN SELECT RAISE(ABORT, 'Document review history is immutable'); END
+    """)
+
+
 MIGRATIONS = (
     ("2026_11_central_security_setup", _migration_202611_security_setup),
     ("2026_12_relational_architecture", _migration_202612_relational_architecture),
     ("2026_12_student_data_management", _migration_202612_student_data_management),
     ("2026_12_fix_profile_lrn_upsert", _migration_202612_fix_profile_lrn_upsert),
+    ("2026_12_documents_account_lifecycle", _migration_202612_documents_and_account_lifecycle),
 )
 
 

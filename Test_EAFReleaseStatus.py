@@ -15,7 +15,8 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.anchor.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
@@ -40,7 +41,7 @@ class EAFReleaseStatusTests(unittest.TestCase):
                 student_subject_id INTEGER PRIMARY KEY,
                 status TEXT
             );
-            INSERT INTO users VALUES (1, 'Admin');
+            INSERT INTO users (user_id, role) VALUES (1, 'Admin');
             INSERT INTO students VALUES (10, 1);
             INSERT INTO academic_periods VALUES (20);
             INSERT INTO programs VALUES (1);

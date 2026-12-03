@@ -1,0 +1,21 @@
+name: Enrollment System Tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/student-documents-account-lifecycle
+  pull_request:
+
+jobs:
+  document-lifecycle-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run document and account lifecycle tests
+        run: python -m unittest Test_DocumentLifecycle -v
