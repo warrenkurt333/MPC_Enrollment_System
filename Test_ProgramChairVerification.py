@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from BE_EnrollmentRequests import verify_enrollment_request_by_program_chair
+from BE_ProgramChair import add_program_chair
 
 
 class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
@@ -248,6 +249,75 @@ class ProgramChairVerificationAuthorizationTests(unittest.TestCase):
             "SELECT status FROM enrollment_requests WHERE request_id = 503"
         ).fetchone()[0]
         self.assertEqual(status, "Pending Grades")
+
+
+class ProgramChairAccountCreationAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.db_uri = f"file:chair_creation_{id(self)}?mode=memory&cache=shared"
+        self.connection = sqlite3.connect(self.db_uri, uri=True)
+        self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL,
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE program_chairs (
+                user_id INTEGER NOT NULL,
+                program_id INTEGER NOT NULL
+            );
+            INSERT INTO users
+                (user_id, full_name, email, password, role, account_status)
+            VALUES
+                (1, 'Inactive Admin', 'admin@mpc.edu.ph', 'x', 'Admin', 'Inactive'),
+                (2, 'Active Admin', 'active@mpc.edu.ph', 'x', 'Admin', 'Active');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+        """)
+
+        def open_test_connection():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        patcher = patch("BE_ProgramChair.connect_db", side_effect=open_test_connection)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_inactive_admin_cannot_create_program_chair(self):
+        ok, message = add_program_chair(
+            1, "New Chair", "chair@mpc.edu.ph",
+            "TemporaryPass2026!", "BSCpE"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+            2
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM program_chairs").fetchone()[0],
+            0
+        )
+
+    def test_active_admin_can_create_program_chair(self):
+        ok, message = add_program_chair(
+            2, "New Chair", "chair@mpc.edu.ph",
+            "TemporaryPass2026!", "BSCpE"
+        )
+        self.assertTrue(ok, message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT role FROM users WHERE email = 'chair@mpc.edu.ph'"
+            ).fetchone()[0],
+            "Program Chair"
+        )
 
 
 if __name__ == "__main__":
