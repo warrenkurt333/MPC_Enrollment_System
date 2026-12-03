@@ -62,6 +62,7 @@ def get_enrollment_approval_status(chair_user_id, enrollment_id):
             JOIN programs p ON p.program_id = pc.program_id
             JOIN users u ON u.user_id = pc.user_id
             WHERE pc.user_id = ? AND u.role = 'Program Chair'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
         """, (chair_user_id,))
         chair = cursor.fetchone()
         if not chair:
@@ -109,6 +110,7 @@ def send_enrollment_for_student_approval(chair_user_id, enrollment_id):
             JOIN programs p ON p.program_id = pc.program_id
             JOIN users u ON u.user_id = pc.user_id
             WHERE pc.user_id = ? AND u.role = 'Program Chair'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
         """, (chair_user_id,))
         chair = cursor.fetchone()
         if not chair:
