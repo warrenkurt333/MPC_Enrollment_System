@@ -377,7 +377,12 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (enrollment[1], enrollment[2]))
         linked_statuses = [row[0] for row in cursor.fetchall()]
-        if linked_statuses and any(
+        if not linked_statuses:
+            return False, (
+                "EAF processing is blocked because no linked enrollment request "
+                "was found for this student and academic period."
+            )
+        if any(
             status not in ("Grades Encoded", "Verified") for status in linked_statuses
         ):
             return False, (
@@ -511,6 +516,11 @@ def release_eaf(user_id, enrollment_id):
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student_record_id, period_id))
         linked_requests = cursor.fetchall()
+        if not linked_requests:
+            return False, (
+                "Enrollment cannot be finalized because its linked enrollment "
+                "request could not be found."
+            )
         invalid_requests = [
             status for _request_id, status in linked_requests
             if status not in ("Grades Encoded", "Verified")

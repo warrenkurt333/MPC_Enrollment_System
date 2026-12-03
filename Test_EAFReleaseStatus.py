@@ -192,6 +192,61 @@ class EAFReleaseStatusTests(unittest.TestCase):
         )
         connection.close()
 
+    def test_eaf_release_rolls_back_all_changes_if_enrollment_update_fails(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            CREATE TRIGGER reject_enrollment_finalization
+            BEFORE UPDATE OF status ON enrollments
+            WHEN NEW.status = 'Enrolled'
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated enrollment finalization failure');
+            END
+        """)
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+        self.assertFalse(released)
+        self.assertIn("simulated enrollment finalization failure", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollments WHERE enrollment_id = 30"
+            ).fetchone()[0],
+            "For Assessment",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_assessments WHERE assessment_id = 50"
+            ).fetchone()[0],
+            "Draft",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 80"
+            ).fetchone()[0],
+            "Grades Encoded",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT previous_grade_released FROM enrollment_request_subjects "
+                "WHERE request_id = 80"
+            ).fetchone()[0],
+            0,
+        )
+        connection.close()
+
+    def test_duplicate_eaf_for_one_enrollment_is_blocked_by_database(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        with self.assertRaises(sqlite3.IntegrityError):
+            connection.execute("""
+                INSERT INTO enrollment_assessments
+                    (enrollment_id, status, created_by)
+                VALUES (30, 'Draft', 1)
+            """)
+        connection.close()
+
     def test_eaf_release_advances_grades_encoded_request_and_releases_history(self):
         released, result = eaf.release_eaf(1, 30)
         self.assertTrue(released, result)
