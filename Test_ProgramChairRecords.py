@@ -82,7 +82,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
         self.connection.commit()
         ok, message = get_enrollment_section_options(7, 301)
         self.assertFalse(ok)
-        self.assertIn("not assigned", message.lower())
+        self.assertIn("not found", message.lower())
 
     def test_program_chair_cannot_access_another_program_enrollment(self):
         self.connection.executescript("""
