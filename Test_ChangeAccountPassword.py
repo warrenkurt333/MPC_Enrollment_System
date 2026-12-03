@@ -107,7 +107,12 @@ class ChangeAccountPasswordTests(unittest.TestCase):
     def test_unsupported_role_is_rejected(self):
         with contextlib.closing(sqlite3.connect(self.database_path)) as db:
             db.execute(
-                "INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)",
+                """
+                INSERT INTO users (
+                    user_id, full_name, email, password, role,
+                    must_change_password
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
                 (5, "Demo Other", "other@mpc.edu.ph",
                  BE_Login.hash_password(self.current_password), "Other", 0)
             )
