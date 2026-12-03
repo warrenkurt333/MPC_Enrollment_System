@@ -83,3 +83,44 @@ Checklist:
 - [ ] Record Windows version, app build/commit, executable hash, tester, and results.
 
 Do not distribute until the clean-machine test and the database backup/restore check pass. The repository's current packaging configuration and target Windows environment must be confirmed before selecting a build command.
+
+
+## Quality assurance execution record
+
+### Automated test execution — 2026-12-03
+
+The latest verified `main` commit at the time of this record was `057219b97b187eb176db49b166ab158e0669fc0e`.
+
+| Test run | Scope | Expected result | Actual result |
+|---|---|---|---|
+| [Enrollment System Tests](https://github.com/warrenkurt333/MPC_Enrollment_System/actions/runs/47123864450) | Python compilation and `Test_DocumentLifecycle` | Compilation and tests pass | **PASS** — completed successfully |
+| [MPES regression tests](https://github.com/warrenkurt333/MPC_Enrollment_System/actions/runs/47123864764) | Python compilation and discovery of all `Test_*.py` tests | Compilation and discovered tests pass | **PASS** — completed successfully |
+
+The regression workflow runs `python -m unittest discover -v -p "Test_*.py"`; this is the repository's full discovered `Test_*.py` suite. Re-run it locally after pulling changes to verify the same result in the developer environment.
+
+### Coverage and remaining execution
+
+| QA area | Existing automated coverage / procedure | Expected result | Actual result / status |
+|---|---|---|---|
+| Enrollment status transitions | `Test_EnrollmentStatusTransitions.py` | Allowed transitions succeed; invalid skips and terminal-state changes are rejected | Automated suite passed in latest regression run |
+| Valid and invalid enrollment scenarios | `Test_EnrollmentWorkflowScenarios.py` and related validation tests | Valid submissions persist; invalid submissions are rejected | Automated suite passed in latest regression run |
+| Role-specific authorization | Role and account authorization regression tests across backend modules | Each operation is permitted only for the authorized active role and scope | Automated suite passed; manual sign-in with separate role accounts remains pending |
+| Duplicate submissions | Enrollment workflow and database uniqueness tests | Repeated requests do not create duplicate records | Automated suite passed; repeated real UI button clicks remain pending |
+| Database rollback after simulated failure | `Test_EnrollmentWorkflowScenarios.py` | Failed subject persistence leaves no partial enrollment request | Automated suite passed |
+| Multiple users processing different records | Separate-connection duplicate/concurrency regression coverage and manual concurrency procedure above | Independent records remain isolated; conflicting writes do not overwrite newer state | Automated duplicate/concurrency checks passed where covered; simultaneous multi-session UI test remains pending |
+| Missing data and closed enrollment periods | Enrollment scenario and validation tests | Invalid/missing data and closed-period submissions are rejected without partial writes | Automated suite passed |
+| Student submission through EAF release | `Test_EAFReleaseStatus.py` plus the manual Student-to-EAF acceptance procedure above | EAF release updates assessment, enrollment, and request consistently | Focused EAF release regression passed; full UI end-to-end run remains pending |
+| Test result recording | This execution record and linked workflow runs | Expected and actual outcomes are recorded with commit and run links | Recorded for automated runs; manual test evidence must be added when performed |
+
+### Manual QA evidence log
+
+Do not mark a manual scenario as passed until it has been executed against a disposable test database. For every manual run, record:
+
+- Test case and scenario identifier.
+- Date, tester, application commit/build, and test database copy.
+- Test accounts/roles used (use test accounts only; never record passwords).
+- Preconditions and exact actions performed.
+- Expected result and actual result.
+- Pass/fail, defect reference, and retest result.
+
+Manual scenarios still requiring execution include separate-account role walkthroughs, rapid repeated UI clicks, two-session processing of different records, true simultaneous submissions/updates, and the complete Student-to-EAF user-interface journey. GitHub Actions success does not establish that these manual scenarios have passed.
