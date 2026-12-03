@@ -52,20 +52,21 @@ def apply_app_theme():
 
 
 def maximize_window(window):
-    """Show a main application window maximized from its first visible frame.
+    """Size a main application window to the screen before showing it.
 
-    Hide the newly-created root while applying the Windows maximized state.
-    This avoids showing the configured small geometry first and maximizing it
-    later via delayed callbacks.
+    Do not use the Windows-specific "zoomed" window state or delayed callbacks.
+    The root stays hidden until its screen-sized geometry has been applied, so
+    the configured smaller startup geometry is never displayed.
     """
     try:
         window.withdraw()
         window.update_idletasks()
-        window.state("zoomed")
-        window.deiconify()
+        screen_width = window.winfo_screenwidth()
+        screen_height = window.winfo_screenheight()
+        window.geometry(f"{screen_width}x{screen_height}+0+0")
         window.update_idletasks()
+        window.deiconify()
     except (customtkinter.TclError, AttributeError):
-        # Keep the window usable on platforms that do not support "zoomed".
         try:
             window.deiconify()
         except (customtkinter.TclError, AttributeError):
