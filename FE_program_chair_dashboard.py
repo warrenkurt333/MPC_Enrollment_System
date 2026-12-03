@@ -13,7 +13,10 @@ from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment
 from BE_Curriculum import normalize_curriculum_year_level
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
-from UI_Styles import create_styled_button
+from UI_Styles import (
+    create_styled_button, create_sidebar_button,
+    apply_app_theme, COLORS, FONTS
+)
 from FE_ChangePassword import open_change_password_window
 
 
@@ -161,22 +164,22 @@ def open_student_list_window():
     student_window.title("Program Chair - Student List")
     student_window.geometry("1100x680")
     student_window.minsize(900, 560)
-    student_window.configure(fg_color="#F6F3F8")
+    student_window.configure(fg_color=COLORS["background"])
     bring_window_to_front(student_window)
 
     title = ctk.CTkLabel(
         student_window,
         text=f"{program_code} - Student List",
-        font=("Arial", 24, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 24, "bold"),
+        text_color=COLORS["purple"]
     )
     title.pack(anchor="w", padx=25, pady=(20, 5))
 
     subtitle = ctk.CTkLabel(
         student_window,
         text="View all students in your assigned program; filter by year level and enrollment classification.",
-        font=("Arial", 13),
-        text_color="#6B587D"
+        font=("Segoe UI", 13),
+        text_color=COLORS["purple_mid"]
     )
     subtitle.pack(anchor="w", padx=25, pady=(0, 15))
 
@@ -197,9 +200,9 @@ def open_student_list_window():
         controls,
         values=["Full Name", "Student ID", "Program", "Year Level", "Classification"],
         height=38,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     sort_menu.grid(row=0, column=1, padx=4, sticky="ew")
     sort_menu.set("Full Name")
@@ -208,9 +211,9 @@ def open_student_list_window():
         controls,
         values=["Ascending", "Descending"],
         height=38,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     order_menu.grid(row=0, column=2, padx=(8, 0), sticky="ew")
     order_menu.set("Ascending")
@@ -219,7 +222,7 @@ def open_student_list_window():
         controls,
         values=["All Year Levels", "1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
         height=36,
-        fg_color="#6B587D",
+        fg_color=COLORS["purple_mid"],
         button_color="#806D91",
         button_hover_color="#59436F"
     )
@@ -230,7 +233,7 @@ def open_student_list_window():
         controls,
         values=["All Classifications", "Regular", "Irregular", "Not Submitted"],
         height=36,
-        fg_color="#6B587D",
+        fg_color=COLORS["purple_mid"],
         button_color="#806D91",
         button_hover_color="#59436F"
     )
@@ -264,7 +267,7 @@ def open_student_list_window():
         return
 
     result_count = ctk.CTkLabel(
-        student_window, text="", font=("Arial", 11), text_color="#6B587D"
+        student_window, text="", font=("Segoe UI", 11), text_color=COLORS["purple_mid"]
     )
     result_count.pack(anchor="w", padx=25, pady=(0, 12))
 
@@ -297,9 +300,9 @@ def open_student_list_window():
                 table,
                 text=heading,
                 width=width,
-                font=("Arial", 12, "bold"),
+                font=("Segoe UI", 12, "bold"),
                 text_color="#FFFFFF",
-                fg_color="#352447",
+                fg_color=COLORS["purple"],
                 corner_radius=5
             )
             header.grid(
@@ -346,7 +349,7 @@ def open_student_list_window():
         if not filtered_students:
             ctk.CTkLabel(
                 table, text="No matching students found.",
-                font=("Arial", 14), text_color="#6B587D"
+                font=("Segoe UI", 14), text_color=COLORS["purple_mid"]
             ).grid(
                 row=1, column=0, columnspan=len(columns), padx=10, pady=25
             )
@@ -361,9 +364,9 @@ def open_student_list_window():
                     table,
                     text=str(value if value is not None else ""),
                     width=columns[column_index][1],
-                    font=("Arial", 11),
-                    text_color="#352447",
-                    fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
+                    font=("Segoe UI", 11),
+                    text_color=COLORS["purple"],
+                    fg_color=COLORS["background"] if row_index % 2 else "#FFFFFF",
                     anchor="w"
                 )
                 cell.grid(
@@ -411,17 +414,17 @@ def open_section_management_window():
     window.title("Program Chair - Section Management")
     window.geometry("1120x760")
     window.minsize(900, 620)
-    window.configure(fg_color="#F6F3F8")
+    window.configure(fg_color=COLORS["background"])
     bring_window_to_front(window)
 
     ctk.CTkLabel(
         window, text=f"{setup['program_code']} - Section Management",
-        font=("Arial", 24, "bold"), text_color="#352447"
+        font=("Segoe UI", 24, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=24, pady=(20, 5))
     ctk.CTkLabel(
         window,
         text="Create sections for an academic period and assign students who already have an enrollment record.",
-        font=("Arial", 13), text_color="#6B587D", wraplength=1000
+        font=("Segoe UI", 13), text_color=COLORS["purple_mid"], wraplength=1000
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
     period_labels = {
@@ -434,20 +437,20 @@ def open_section_management_window():
     create_frame.pack(fill="x", padx=22, pady=(0, 14))
     ctk.CTkLabel(
         create_frame, text="CREATE SECTION",
-        font=("Arial", 15, "bold"), text_color="#352447"
+        font=("Segoe UI", 15, "bold"), text_color=COLORS["purple"]
     ).grid(row=0, column=0, columnspan=3, sticky="w", padx=16, pady=(14, 8))
 
     period_menu = ctk.CTkOptionMenu(
         create_frame, values=period_values, variable=selected_period_label,
-        height=36, width=220, fg_color="#352447",
-        button_color="#59436F", button_hover_color="#49365F"
+        height=36, width=220, fg_color=COLORS["purple"],
+        button_color="#59436F", button_hover_color=COLORS["sidebar_hover"]
     )
     period_menu.grid(row=1, column=0, padx=12, pady=(0, 14), sticky="ew")
 
     year_menu = ctk.CTkOptionMenu(
         create_frame, values=setup["year_levels"], height=36, width=190,
-        fg_color="#352447", button_color="#59436F",
-        button_hover_color="#49365F"
+        fg_color=COLORS["purple"], button_color="#59436F",
+        button_hover_color=COLORS["sidebar_hover"]
     )
     year_menu.grid(row=1, column=1, padx=12, pady=(0, 14), sticky="ew")
 
@@ -462,7 +465,7 @@ def open_section_management_window():
     list_frame.pack(fill="both", expand=True, padx=22, pady=(0, 18))
     ctk.CTkLabel(
         list_frame, text="SECTIONS",
-        font=("Arial", 15, "bold"), text_color="#352447"
+        font=("Segoe UI", 15, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=16, pady=(14, 8))
 
     sections_scroll = ctk.CTkScrollableFrame(
@@ -486,26 +489,26 @@ def open_section_management_window():
         if not sections:
             ctk.CTkLabel(
                 sections_scroll, text="No sections created for this academic period yet.",
-                text_color="#6B587D"
+                text_color=COLORS["purple_mid"]
             ).pack(anchor="w", padx=10, pady=12)
             return
 
         for section in sections:
             section_id, section_name, year_level, school_year, semester, student_count = section
             card = ctk.CTkFrame(
-                sections_scroll, fg_color="#F6F3F8", corner_radius=10
+                sections_scroll, fg_color=COLORS["background"], corner_radius=10
             )
             card.pack(fill="x", padx=5, pady=6)
 
             ctk.CTkLabel(
                 card,
                 text=f"{section_name}  |  {year_level}",
-                font=("Arial", 15, "bold"), text_color="#352447"
+                font=("Segoe UI", 15, "bold"), text_color=COLORS["purple"]
             ).pack(anchor="w", padx=12, pady=(10, 2))
             ctk.CTkLabel(
                 card,
                 text=f"{school_year} - {semester}  |  {student_count} assigned student(s)",
-                font=("Arial", 11), text_color="#6B587D"
+                font=("Segoe UI", 11), text_color=COLORS["purple_mid"]
             ).pack(anchor="w", padx=12, pady=(0, 8))
 
             action_row = ctk.CTkFrame(card, fg_color="transparent")
@@ -604,10 +607,10 @@ def open_section_management_window():
         text="CREATE SECTION",
         height=36,
         command=create_section,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         hover_color="#59436F",
         text_color="#FFFFFF",
-        font=("Arial", 12, "bold"),
+        font=("Segoe UI", 12, "bold"),
         corner_radius=8
     )
     create_button.grid(
@@ -630,12 +633,12 @@ def open_section_students_window(section_id, section_name):
     window.title(f"Section - {section_name}")
     window.geometry("850x620")
     window.minsize(700, 500)
-    window.configure(fg_color="#F6F3F8")
+    window.configure(fg_color=COLORS["background"])
     bring_window_to_front(window)
 
     ctk.CTkLabel(
         window, text=f"{section_name} - Assigned Students",
-        font=("Arial", 22, "bold"), text_color="#352447"
+        font=("Segoe UI", 22, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=22, pady=(18, 10))
 
     controls = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=10)
@@ -653,8 +656,8 @@ def open_section_students_window(section_id, section_name):
     eligible_values = list(eligible_labels.keys())
     student_menu = ctk.CTkOptionMenu(
         controls, values=eligible_values or ["No eligible enrolled students"],
-        height=36, width=420, fg_color="#352447",
-        button_color="#59436F", button_hover_color="#49365F",
+        height=36, width=420, fg_color=COLORS["purple"],
+        button_color="#59436F", button_hover_color=COLORS["sidebar_hover"],
         state="normal" if eligible_values else "disabled"
     )
     student_menu.pack(side="left", padx=12, pady=12)
@@ -674,13 +677,13 @@ def open_section_students_window(section_id, section_name):
         if not students:
             ctk.CTkLabel(
                 students_frame, text="No students assigned to this section yet.",
-                text_color="#6B587D"
+                text_color=COLORS["purple_mid"]
             ).pack(anchor="w", padx=12, pady=10)
         for row in students:
             ctk.CTkLabel(
                 students_frame,
                 text=f"{row[0]}  |  {row[1]}  |  {row[2]}",
-                font=("Arial", 12), text_color="#352447"
+                font=("Segoe UI", 12), text_color=COLORS["purple"]
             ).pack(anchor="w", padx=12, pady=7)
 
     def add_student():
@@ -730,21 +733,21 @@ def open_enrollment_records_window():
     records_window.title("Program Chair - Enrollment Records")
     records_window.geometry("1100x700")
     records_window.minsize(850, 550)
-    records_window.configure(fg_color="#F6F3F8")
+    records_window.configure(fg_color=COLORS["background"])
     bring_window_to_front(records_window)
 
     ctk.CTkLabel(
         records_window,
         text=f"{program_code} - Enrollment Records",
-        font=("Arial", 24, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 24, "bold"),
+        text_color=COLORS["purple"]
     ).pack(anchor="w", padx=25, pady=(20, 5))
 
     ctk.CTkLabel(
         records_window,
         text="Review enrollment status, academic period, and selected subjects",
-        font=("Arial", 13),
-        text_color="#6B587D"
+        font=("Segoe UI", 13),
+        text_color=COLORS["purple_mid"]
     ).pack(anchor="w", padx=25, pady=(0, 15))
 
     controls = ctk.CTkFrame(records_window, fg_color="transparent")
@@ -766,9 +769,9 @@ def open_enrollment_records_window():
         controls,
         values=status_values,
         height=38,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     status_menu.grid(row=0, column=1, padx=(0, 6), sticky="ew")
     status_menu.set("All Statuses")
@@ -780,9 +783,9 @@ def open_enrollment_records_window():
         controls,
         values=section_values,
         height=38,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     section_menu.grid(row=0, column=2, padx=(0, 6), sticky="ew")
     section_menu.set("All Sections")
@@ -795,9 +798,9 @@ def open_enrollment_records_window():
             "Academic Period"
         ],
         height=38,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     sort_menu.grid(row=0, column=3, sticky="ew")
     sort_menu.set("Newest First")
@@ -805,8 +808,8 @@ def open_enrollment_records_window():
     result_label = ctk.CTkLabel(
         records_window,
         text="",
-        font=("Arial", 11),
-        text_color="#6B587D"
+        font=("Segoe UI", 11),
+        text_color=COLORS["purple_mid"]
     )
     result_label.pack(anchor="w", padx=25, pady=(0, 8))
 
@@ -821,12 +824,12 @@ def open_enrollment_records_window():
     current_page = {"value": 0}
     page_label = ctk.CTkLabel(
         page_controls, text="Page 1 of 1",
-        font=("Arial", 11), text_color="#6B587D"
+        font=("Segoe UI", 11), text_color=COLORS["purple_mid"]
     )
     page_label.pack(side="left")
     previous_page_button = create_styled_button(
         page_controls, text="PREVIOUS", height=30,
-        fg_color="#777777", hover_color="#5F5F5F"
+        fg_color=COLORS["muted"], hover_color="#5F5F5F"
     )
     previous_page_button.pack(side="right", padx=(8, 0))
     next_page_button = create_styled_button(
@@ -851,13 +854,13 @@ def open_enrollment_records_window():
         editor.title(f"Edit Enrollment #{enrollment_id}")
         editor.geometry("900x720")
         editor.minsize(760, 560)
-        editor.configure(fg_color="#F6F3F8")
+        editor.configure(fg_color=COLORS["background"])
         editor.transient(records_window)
         bring_window_to_front(editor)
 
         ctk.CTkLabel(
             editor, text=f"EDIT ENROLLMENT #{enrollment_id}",
-            font=("Arial", 20, "bold"), text_color="#352447"
+            font=("Segoe UI", 20, "bold"), text_color=COLORS["purple"]
         ).pack(anchor="w", padx=22, pady=(18, 4))
         ctk.CTkLabel(
             editor,
@@ -865,7 +868,7 @@ def open_enrollment_records_window():
                 "Update the student's subject assignments and section. "
                 "Only For Assessment records without an EAF or grade records can be changed."
             ),
-            font=("Arial", 12), text_color="#6B587D",
+            font=("Segoe UI", 12), text_color=COLORS["purple_mid"],
             wraplength=840, justify="left"
         ).pack(anchor="w", padx=22, pady=(0, 12))
 
@@ -873,7 +876,7 @@ def open_enrollment_records_window():
         section_frame.pack(fill="x", padx=20, pady=(0, 12))
         ctk.CTkLabel(
             section_frame, text="SECTION ASSIGNMENT",
-            font=("Arial", 14, "bold"), text_color="#352447"
+            font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"]
         ).pack(anchor="w", padx=14, pady=(12, 6))
 
         section_labels = ["Not Assigned"] + [
@@ -895,8 +898,8 @@ def open_enrollment_records_window():
         )
         section_menu = ctk.CTkOptionMenu(
             section_frame, values=section_labels, height=36,
-            fg_color="#352447", button_color="#59436F",
-            button_hover_color="#49365F"
+            fg_color=COLORS["purple"], button_color="#59436F",
+            button_hover_color=COLORS["sidebar_hover"]
         )
         section_menu.set(current_section_label)
         section_menu.pack(fill="x", padx=14, pady=(0, 12))
@@ -905,17 +908,17 @@ def open_enrollment_records_window():
         subject_frame.pack(fill="both", expand=True, padx=20, pady=(0, 12))
         ctk.CTkLabel(
             subject_frame, text="SUBJECTS",
-            font=("Arial", 14, "bold"), text_color="#352447"
+            font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"]
         ).pack(anchor="w", padx=14, pady=(12, 2))
         ctk.CTkLabel(
             subject_frame,
             text="Check subjects to retain or add; uncheck subjects to remove them from this enrollment.",
-            font=("Arial", 11), text_color="#6B587D",
+            font=("Segoe UI", 11), text_color=COLORS["purple_mid"],
             wraplength=820, justify="left"
         ).pack(anchor="w", padx=14, pady=(0, 8))
 
         subject_scroll = ctk.CTkScrollableFrame(
-            subject_frame, fg_color="#F6F3F8", corner_radius=8
+            subject_frame, fg_color=COLORS["background"], corner_radius=8
         )
         subject_scroll.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
@@ -929,7 +932,7 @@ def open_enrollment_records_window():
                     "No curriculum subjects were returned for this program. "
                     "Please check the program curriculum setup."
                 ),
-                font=("Arial", 12),
+                font=("Segoe UI", 12),
                 text_color="#A33A3A",
                 wraplength=760,
                 justify="left"
@@ -945,8 +948,8 @@ def open_enrollment_records_window():
                 f"| Prerequisite: {prerequisite} | Corequisite: {corequisite}"
             )
             checkbox = ctk.CTkCheckBox(
-                subject_scroll, text=label, font=("Arial", 11),
-                text_color="#352447", fg_color="#352447",
+                subject_scroll, text=label, font=("Segoe UI", 11),
+                text_color=COLORS["purple"], fg_color=COLORS["purple"],
                 hover_color="#59436F"
             )
             if subject_id in current_ids:
@@ -1013,7 +1016,7 @@ def open_enrollment_records_window():
         action_row.pack(fill="x", padx=20, pady=(0, 16))
         create_styled_button(
             action_row, text="CANCEL", height=38,
-            fg_color="#777777", hover_color="#5F5F5F",
+            fg_color=COLORS["muted"], hover_color="#5F5F5F",
             command=editor.destroy
         ).pack(side="right", padx=(8, 0))
         save_button = create_styled_button(
@@ -1106,8 +1109,8 @@ def open_enrollment_records_window():
             ctk.CTkLabel(
                 records_frame,
                 text="No enrollment records found.",
-                font=("Arial", 14),
-                text_color="#6B587D"
+                font=("Segoe UI", 14),
+                text_color=COLORS["purple_mid"]
             ).pack(padx=15, pady=25)
             return
 
@@ -1131,7 +1134,7 @@ def open_enrollment_records_window():
                 fg_color="#FFFFFF",
                 corner_radius=10,
                 border_width=1,
-                border_color="#E5BD20"
+                border_color=COLORS["border"]
             )
             card.pack(fill="x", padx=5, pady=6)
 
@@ -1141,39 +1144,39 @@ def open_enrollment_records_window():
             ctk.CTkLabel(
                 top_row,
                 text=f"Enrollment #{enrollment_id}  |  {student_id} - {full_name}",
-                font=("Arial", 14, "bold"),
-                text_color="#352447",
+                font=("Segoe UI", 14, "bold"),
+                text_color=COLORS["purple"],
                 anchor="w"
             ).pack(side="left", fill="x", expand=True)
 
             ctk.CTkLabel(
                 top_row,
                 text=str(status),
-                font=("Arial", 12, "bold"),
+                font=("Segoe UI", 12, "bold"),
                 text_color="#287A45" if str(status).casefold() == "enrolled" else "#8A6410"
             ).pack(side="right", padx=(8, 0))
 
             ctk.CTkLabel(
                 card,
                 text=f"Academic Period: {school_year} - {semester}    |    Created: {created_at}",
-                font=("Arial", 11),
-                text_color="#6B587D",
+                font=("Segoe UI", 11),
+                text_color=COLORS["purple_mid"],
                 anchor="w"
             ).pack(fill="x", padx=15, pady=3)
 
             ctk.CTkLabel(
                 card,
                 text=f"Section: {section_name}",
-                font=("Arial", 11, "bold"),
-                text_color="#6B587D",
+                font=("Segoe UI", 11, "bold"),
+                text_color=COLORS["purple_mid"],
                 anchor="w"
             ).pack(fill="x", padx=15, pady=(3, 2))
 
             ctk.CTkLabel(
                 card,
                 text=f"Selected Subjects: {subjects}",
-                font=("Arial", 11),
-                text_color="#352447",
+                font=("Segoe UI", 11),
+                text_color=COLORS["purple"],
                 anchor="w",
                 justify="left",
                 wraplength=980
@@ -1238,7 +1241,7 @@ def open_enrollment_records_window():
                 ctk.CTkLabel(
                     action_row,
                     text="Complete " + " and ".join(missing) + " before editing or sending.",
-                    font=("Arial", 10),
+                    font=("Segoe UI", 10),
                     text_color="#A33A3A"
                 ).pack(side="left", padx=(0, 8))
 
@@ -1442,17 +1445,17 @@ def open_enrollment_verification_window():
     window.title("Program Chair - Enrollment Verification")
     window.geometry("1050x720")
     window.minsize(850, 600)
-    window.configure(fg_color="#F6F3F8")
+    window.configure(fg_color=COLORS["background"])
     bring_window_to_front(window)
 
     ctk.CTkLabel(
         window, text="Enrollment Verification",
-        font=("Arial", 25, "bold"), text_color="#352447"
+        font=("Segoe UI", 25, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", padx=24, pady=(20, 5))
     ctk.CTkLabel(
         window,
         text="Review the student's previous subjects, instructor details, and unreleased grades before subject assignment.",
-        font=("Arial", 13), text_color="#6B587D", wraplength=950
+        font=("Segoe UI", 13), text_color=COLORS["purple_mid"], wraplength=950
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
     list_frame = ctk.CTkScrollableFrame(
@@ -1472,24 +1475,24 @@ def open_enrollment_verification_window():
         if not current_rows:
             ctk.CTkLabel(
                 list_frame, text="No enrollment requests are waiting for academic-history verification.",
-                font=("Arial", 14), text_color="#777777"
+                font=("Segoe UI", 14), text_color=COLORS["muted"]
             ).pack(padx=15, pady=25)
             return
         for item in current_rows:
             (request_id, student_record_id, student_id, full_name, program,
              year_level, student_type, school_year, semester, status,
              subject_count) = item
-            card = ctk.CTkFrame(list_frame, fg_color="#F6F3F8", corner_radius=9)
+            card = ctk.CTkFrame(list_frame, fg_color=COLORS["background"], corner_radius=9)
             card.pack(fill="x", padx=8, pady=6)
             ctk.CTkLabel(
                 card,
                 text=f"{full_name}  |  {student_id}",
-                font=("Arial", 15, "bold"), text_color="#352447"
+                font=("Segoe UI", 15, "bold"), text_color=COLORS["purple"]
             ).pack(anchor="w", padx=14, pady=(10, 3))
             ctk.CTkLabel(
                 card,
                 text=f"{program} • {year_level} • {student_type} • {school_year} / {semester}\nPrevious subjects: {subject_count} • Status: {status}",
-                font=("Arial", 12), text_color="#666666", justify="left"
+                font=("Segoe UI", 12), text_color="#666666", justify="left"
             ).pack(anchor="w", padx=14, pady=(0, 8))
 
             def open_details(rid=request_id, current_status=status, student_name=full_name, srid=student_record_id):
@@ -1501,11 +1504,11 @@ def open_enrollment_verification_window():
                 detail.title(f"Academic History - {student_name}")
                 detail.geometry("850x620")
                 detail.minsize(650, 480)
-                detail.configure(fg_color="#F6F3F8")
+                detail.configure(fg_color=COLORS["background"])
                 bring_window_to_front(detail)
                 ctk.CTkLabel(
                     detail, text=f"Academic History: {student_name}",
-                    font=("Arial", 21, "bold"), text_color="#352447"
+                    font=("Segoe UI", 21, "bold"), text_color=COLORS["purple"]
                 ).pack(anchor="w", padx=20, pady=(18, 8))
                 def open_student_documents():
                     from BE_ProgramChairDocuments import get_program_chair_student_documents
@@ -1522,19 +1525,19 @@ def open_enrollment_verification_window():
                     docs_window.title(f"Checklist and EAF - {student_name}")
                     docs_window.geometry("1000x720")
                     docs_window.minsize(780, 560)
-                    docs_window.configure(fg_color="#F6F3F8")
+                    docs_window.configure(fg_color=COLORS["background"])
                     bring_window_to_front(docs_window)
 
                     student_info = docs["student"]
                     ctk.CTkLabel(
                         docs_window,
                         text=f"{student_info['full_name']} | {student_info['student_id']}",
-                        font=("Arial", 20, "bold"), text_color="#352447"
+                        font=("Segoe UI", 20, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=20, pady=(18, 3))
                     ctk.CTkLabel(
                         docs_window,
                         text=f"{student_info['program']} • {student_info['year_level']} • Date Enrolled: {docs['enrolled_date'] or 'Not enrolled yet'}",
-                        font=("Arial", 12), text_color="#6B587D"
+                        font=("Segoe UI", 12), text_color=COLORS["purple_mid"]
                     ).pack(anchor="w", padx=20, pady=(0, 10))
 
                     doc_tabs = ctk.CTkTabview(docs_window)
@@ -1552,7 +1555,7 @@ def open_enrollment_verification_window():
                     create_styled_button(
                         checklist_frame,
                         text="OPEN PRINT-READY CURRICULUM CHECKLIST",
-                        height=36, fg_color="#352447",
+                        height=36, fg_color=COLORS["purple"],
                         hover_color="#59436F",
                         command=lambda: open_curriculum_checklist_preview(
                             checklist_rows,
@@ -1565,20 +1568,20 @@ def open_enrollment_verification_window():
                     ctk.CTkLabel(
                         checklist_frame,
                         text="SUBJECT CODE | SUBJECT | UNITS | YEAR / SEMESTER | GRADE",
-                        font=("Arial", 11, "bold"), text_color="#352447"
+                        font=("Segoe UI", 11, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=10, pady=8)
                     for row in checklist_rows:
                         grade = row[9] if len(row) > 9 else None
                         ctk.CTkLabel(
                             checklist_frame,
                             text=f"{row[1]} | {row[2]} | {row[3]} | {row[4]} / {row[5]} | {grade if grade is not None else 'No released grade'}",
-                            font=("Arial", 11), text_color="#352447",
+                            font=("Segoe UI", 11), text_color=COLORS["purple"],
                             anchor="w", justify="left", wraplength=850
                         ).pack(fill="x", padx=10, pady=5)
                     if not checklist_rows:
                         ctk.CTkLabel(
                             checklist_frame, text="No curriculum checklist records found.",
-                            font=("Arial", 12), text_color="#777777"
+                            font=("Segoe UI", 12), text_color=COLORS["muted"]
                         ).pack(anchor="w", padx=10, pady=12)
 
                     eaf = docs.get("eaf")
@@ -1586,7 +1589,7 @@ def open_enrollment_verification_window():
                         ctk.CTkLabel(
                             eaf_tab,
                             text="No EAF has been created for this academic period yet.",
-                            font=("Arial", 13), text_color="#777777"
+                            font=("Segoe UI", 13), text_color=COLORS["muted"]
                         ).pack(anchor="w", padx=12, pady=16)
                         return
 
@@ -1598,44 +1601,44 @@ def open_enrollment_verification_window():
                     ctk.CTkLabel(
                         eaf_frame,
                         text=f"{eaf['eaf_number']} | {enrollment[6]} / {enrollment[7]} | Status: {enrollment[11] or 'Not Started'}",
-                        font=("Arial", 14, "bold"), text_color="#352447"
+                        font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=12, pady=(12, 5))
                     create_styled_button(
                         eaf_frame, text="OPEN / PRINT STANDARD EAF",
                         height=36, fg_color="#59436F",
-                        hover_color="#402D5A",
+                        hover_color=COLORS["purple"],
                         command=lambda: open_eaf_print_preview(eaf)
                     ).pack(anchor="e", padx=12, pady=(10, 4))
                     ctk.CTkLabel(
                         eaf_frame, text="ASSESSED SUBJECTS",
-                        font=("Arial", 12, "bold"), text_color="#352447"
+                        font=("Segoe UI", 12, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=12, pady=(8, 3))
                     for subject in eaf.get("subjects") or []:
                         ctk.CTkLabel(
                             eaf_frame,
                             text=f"{subject[1]} - {subject[2]} | {subject[3]} units | Instructor: {subject[4]}",
-                            font=("Arial", 11), text_color="#352447",
+                            font=("Segoe UI", 11), text_color=COLORS["purple"],
                             wraplength=850, justify="left"
                         ).pack(anchor="w", padx=12, pady=3)
                     ctk.CTkLabel(
                         eaf_frame, text="ASSESSMENT FEES",
-                        font=("Arial", 12, "bold"), text_color="#352447"
+                        font=("Segoe UI", 12, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=12, pady=(10, 3))
                     for fee in eaf.get("fee_items") or []:
                         ctk.CTkLabel(
                             eaf_frame,
                             text=f"{fee[1]} - {fee[2]}: ₱{float(fee[3]):,.2f}",
-                            font=("Arial", 11), text_color="#352447"
+                            font=("Segoe UI", 11), text_color=COLORS["purple"]
                         ).pack(anchor="w", padx=12, pady=2)
                     ctk.CTkLabel(
                         eaf_frame,
                         text=f"Total Assessment: ₱{float(eaf['total_assessment']):,.2f}",
-                        font=("Arial", 14, "bold"), text_color="#352447"
+                        font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"]
                     ).pack(anchor="w", padx=12, pady=(12, 14))
 
                 create_styled_button(
                     detail, text="VIEW CURRICULUM CHECKLIST / EAF",
-                    height=36, fg_color="#6B587D",
+                    height=36, fg_color=COLORS["purple_mid"],
                     hover_color="#59436F", command=open_student_documents
                 ).pack(anchor="e", padx=18, pady=(0, 8))
 
@@ -1647,7 +1650,7 @@ def open_enrollment_verification_window():
                     ctk.CTkLabel(
                         subject_list,
                         text="No previous subjects were submitted. This may be a first-time enrollment; verify the case manually.",
-                        font=("Arial", 13), text_color="#777777", wraplength=700
+                        font=("Segoe UI", 13), text_color=COLORS["muted"], wraplength=700
                     ).pack(anchor="w", padx=12, pady=16)
                 for subject in subjects:
                     (subject_id, code, title, instructor, grade, encoded_at,
@@ -1660,14 +1663,14 @@ def open_enrollment_verification_window():
                         + ("  •  UNRELEASED" if grade else "")
                     )
                     ctk.CTkLabel(
-                        subject_list, text=text, font=("Arial", 13),
-                        text_color="#352447", justify="left", anchor="w"
+                        subject_list, text=text, font=("Segoe UI", 13),
+                        text_color=COLORS["purple"], justify="left", anchor="w"
                     ).pack(fill="x", padx=12, pady=8)
                     ctk.CTkFrame(subject_list, height=1, fg_color="#E7E1EC").pack(fill="x", padx=10)
                 if current_status == "Program Chair Verified":
                     ctk.CTkLabel(
                         detail, text="Already verified. Subject Selection is available.",
-                        font=("Arial", 13, "bold"), text_color="#287A45"
+                        font=("Segoe UI", 13, "bold"), text_color="#287A45"
                     ).pack(anchor="w", padx=20, pady=10)
                     return
                 notes_entry = ctk.CTkEntry(
@@ -1692,7 +1695,7 @@ def open_enrollment_verification_window():
                     refresh_list()
                 create_styled_button(
                     detail, text="VERIFY ACADEMIC HISTORY",
-                    height=40, fg_color="#E5BD20", hover_color="#D4AC18",
+                    height=40, fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
                     text_color="#111111", command=verify
                 ).pack(anchor="e", padx=18, pady=(5, 16))
 
@@ -1773,23 +1776,23 @@ def open_subject_selection_window():
     selection_window.title("Program Chair - Subject Selection")
     selection_window.geometry("1000x700")
     selection_window.minsize(850, 600)
-    selection_window.configure(fg_color="#F6F3F8")
+    selection_window.configure(fg_color=COLORS["background"])
     selection_window.grab_set()
     bring_window_to_front(selection_window)
 
     heading = ctk.CTkLabel(
         selection_window,
         text="Subject Selection",
-        font=("Arial", 25, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 25, "bold"),
+        text_color=COLORS["purple"]
     )
     heading.pack(anchor="w", padx=25, pady=(20, 5))
 
     subtitle = ctk.CTkLabel(
         selection_window,
         text=f"Prepare subject enrollment for {program_code} students",
-        font=("Arial", 13),
-        text_color="#6B587D"
+        font=("Segoe UI", 13),
+        text_color=COLORS["purple_mid"]
     )
     subtitle.pack(anchor="w", padx=25, pady=(0, 15))
 
@@ -1822,34 +1825,34 @@ def open_subject_selection_window():
     ctk.CTkLabel(
         controls,
         text="Select Student",
-        font=("Arial", 12, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 12, "bold"),
+        text_color=COLORS["purple"]
     ).grid(row=0, column=0, sticky="w", padx=15, pady=(12, 4))
 
     student_menu = ctk.CTkOptionMenu(
         controls,
         values=student_labels,
         width=400,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     student_menu.grid(row=1, column=0, sticky="ew", padx=15, pady=(0, 12))
 
     ctk.CTkLabel(
         controls,
         text="Academic Period",
-        font=("Arial", 12, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 12, "bold"),
+        text_color=COLORS["purple"]
     ).grid(row=0, column=1, sticky="w", padx=15, pady=(12, 4))
 
     period_menu = ctk.CTkOptionMenu(
         controls,
         values=period_labels,
         width=300,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         button_color="#59436F",
-        button_hover_color="#49365F"
+        button_hover_color=COLORS["sidebar_hover"]
     )
     period_menu.grid(row=1, column=1, sticky="ew", padx=15, pady=(0, 12))
 
@@ -1879,16 +1882,16 @@ def open_subject_selection_window():
     recommendation_title = ctk.CTkLabel(
         recommendation_panel,
         text="Recommended Subjects",
-        font=("Arial", 17, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 17, "bold"),
+        text_color=COLORS["purple"]
     )
     recommendation_title.pack(anchor="w", padx=15, pady=(10, 2))
 
     recommendation_description = ctk.CTkLabel(
         recommendation_panel,
         text="Based on current year level, selected semester, passing grades (including unreleased previous grades), and prerequisites.",
-        font=("Arial", 11),
-        text_color="#6B587D",
+        font=("Segoe UI", 11),
+        text_color=COLORS["purple_mid"],
         wraplength=850,
         justify="left"
     )
@@ -1897,7 +1900,7 @@ def open_subject_selection_window():
     recommendation_list = ctk.CTkScrollableFrame(
         recommendation_panel,
         height=90,
-        fg_color="#F6F3F8",
+        fg_color=COLORS["background"],
         corner_radius=8
     )
     recommendation_list.pack(fill="x", padx=12, pady=(0, 8))
@@ -1905,7 +1908,7 @@ def open_subject_selection_window():
     recommendation_count_label = ctk.CTkLabel(
         recommendation_panel,
         text="0 recommended subjects",
-        font=("Arial", 11, "bold"),
+        font=("Segoe UI", 11, "bold"),
         text_color="#287A45"
     )
     recommendation_count_label.pack(anchor="w", padx=15, pady=(0, 5))
@@ -1914,7 +1917,7 @@ def open_subject_selection_window():
         selection_window,
         text="View All Curriculum Subjects",
         height=34,
-        fg_color="#6B587D",
+        fg_color=COLORS["purple_mid"],
         hover_color="#59436F"
     )
     all_subjects_button.pack(anchor="e", padx=25, pady=(0, 7))
@@ -1927,8 +1930,8 @@ def open_subject_selection_window():
     subject_heading = ctk.CTkLabel(
         all_subjects_panel,
         text="All Curriculum Subjects",
-        font=("Arial", 17, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 17, "bold"),
+        text_color=COLORS["purple"]
     )
     subject_heading.pack(anchor="w", padx=5, pady=(2, 7))
 
@@ -1948,8 +1951,8 @@ def open_subject_selection_window():
             "Curriculum Order", "Subject Code A-Z", "Subject Code Z-A",
             "Title A-Z", "Year Level"
         ],
-        height=34, width=175, fg_color="#352447",
-        button_color="#59436F", button_hover_color="#49365F"
+        height=34, width=175, fg_color=COLORS["purple"],
+        button_color="#59436F", button_hover_color=COLORS["sidebar_hover"]
     )
     subject_sort_menu.pack(side="right")
 
@@ -1963,8 +1966,8 @@ def open_subject_selection_window():
     selection_hint = ctk.CTkLabel(
         all_subjects_panel,
         text="You may also manually select other subjects. Completed subjects are shown but cannot be selected again.",
-        font=("Arial", 11),
-        text_color="#6B587D",
+        font=("Segoe UI", 11),
+        text_color=COLORS["purple_mid"],
         wraplength=900,
         justify="left"
     )
@@ -1993,8 +1996,8 @@ def open_subject_selection_window():
     total_units_label = ctk.CTkLabel(
         selection_window,
         text="Selected Units: 0",
-        font=("Arial", 13, "bold"),
-        text_color="#352447"
+        font=("Segoe UI", 13, "bold"),
+        text_color=COLORS["purple"]
     )
     total_units_label.pack(anchor="w", padx=25, pady=(0, 8))
 
@@ -2099,7 +2102,7 @@ def open_subject_selection_window():
                 subject_frame,
                 text=str(subjects),
                 text_color="#B00020",
-                font=("Arial", 13)
+                font=("Segoe UI", 13)
             ).pack(padx=15, pady=20)
             return
 
@@ -2107,8 +2110,8 @@ def open_subject_selection_window():
             ctk.CTkLabel(
                 subject_frame,
                 text="No curriculum subjects found.",
-                text_color="#6B587D",
-                font=("Arial", 13)
+                text_color=COLORS["purple_mid"],
+                font=("Segoe UI", 13)
             ).pack(padx=15, pady=20)
             return
 
@@ -2142,7 +2145,7 @@ def open_subject_selection_window():
                         f"✓  {subject['subject_code']} - {subject['subject_title']} "
                         f"({subject['units']} units)"
                     ),
-                    font=("Arial", 11),
+                    font=("Segoe UI", 11),
                     text_color="#287A45",
                     anchor="w"
                 ).pack(anchor="w", fill="x", padx=8, pady=3)
@@ -2150,8 +2153,8 @@ def open_subject_selection_window():
             ctk.CTkLabel(
                 recommendation_list,
                 text="No subjects currently meet all recommendation criteria.",
-                font=("Arial", 11),
-                text_color="#6B587D"
+                font=("Segoe UI", 11),
+                text_color=COLORS["purple_mid"]
             ).pack(anchor="w", padx=8, pady=8)
 
         recommendation_count_label.configure(
@@ -2200,9 +2203,9 @@ def open_subject_selection_window():
             checkbox = ctk.CTkCheckBox(
                 subject_frame,
                 text=label,
-                font=("Arial", 12),
-                text_color="#352447",
-                fg_color="#352447",
+                font=("Segoe UI", 12),
+                text_color=COLORS["purple"],
+                fg_color=COLORS["purple"],
                 hover_color="#59436F",
                 command=update_selected_units
             )
@@ -2216,7 +2219,7 @@ def open_subject_selection_window():
         recommendation_panel,
         text="Select Recommended Subjects",
         height=34,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         hover_color="#59436F",
         command=select_recommended_subjects
     )
@@ -2289,7 +2292,7 @@ def open_subject_selection_window():
         button_row,
         text="Save Subject Selection",
         height=40,
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         hover_color="#59436F",
         command=save_selection
     )
@@ -2299,7 +2302,7 @@ def open_subject_selection_window():
         button_row,
         text="Close",
         height=40,
-        fg_color="#777777",
+        fg_color=COLORS["muted"],
         hover_color="#5F5F5F",
         command=selection_window.destroy
     )
@@ -2357,23 +2360,23 @@ def bring_window_to_front(window):
 
 
 # Dashboard Window
-ctk.set_appearance_mode("light")
-ctk.set_default_color_theme("blue")
+apply_app_theme()
 
 app = ctk.CTk()
 
 app.title("MPC Enrollment System - Program Chair")
-app.geometry("1000x600")
-app.configure(fg_color="#F6F3F8")
+app.geometry("1366x820")
+app.minsize(1100, 700)
+app.configure(fg_color=COLORS["background"])
 
 
 
 # Sidebar
 sidebar = ctk.CTkFrame(
     app,
-    width=230,
+    width=250,
     corner_radius=0,
-    fg_color="#352447"
+    fg_color=COLORS["sidebar"]
 )
 
 sidebar.pack(side="left", fill="y")
@@ -2382,10 +2385,12 @@ sidebar.pack_propagate(False)
 
 
 # Main Content Area
-main_content = ctk.CTkFrame(
+main_content = ctk.CTkScrollableFrame(
     app,
     corner_radius=0,
-    fg_color="#F6F3F8"
+    fg_color=COLORS["background"],
+    scrollbar_button_color=COLORS["purple_mid"],
+    scrollbar_button_hover_color=COLORS["gold"]
 )
 
 main_content.pack(
@@ -2400,8 +2405,8 @@ main_content.pack(
 dashboard_title = ctk.CTkLabel(
     main_content,
     text="Program Chair Dashboard",
-    font=("Arial", 28, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 28, "bold"),
+    text_color=COLORS["purple"]
 )
 
 dashboard_title.pack(
@@ -2413,8 +2418,8 @@ dashboard_title.pack(
 dashboard_subtitle = ctk.CTkLabel(
     main_content,
     text=f"Welcome, {chair_name}!",
-    font=("Arial", 15),
-    text_color="#6B587D"
+    font=("Segoe UI", 15),
+    text_color=COLORS["purple_mid"]
 )
 
 dashboard_subtitle.pack(
@@ -2444,8 +2449,8 @@ total_students_card = ctk.CTkFrame(
     height=120,
     fg_color="#FFFFFF",
     corner_radius=12,
-    border_width=2,
-    border_color="#E5BD20"
+    border_width=1,
+    border_color=COLORS["border"]
 )
 
 total_students_card.pack(
@@ -2458,8 +2463,8 @@ total_students_card.pack_propagate(False)
 total_students_label = ctk.CTkLabel(
     total_students_card,
     text="Total Students",
-    font=("Arial", 15, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 15, "bold"),
+    text_color=COLORS["purple"]
 )
 
 total_students_label.pack(pady=(20, 5))
@@ -2467,8 +2472,8 @@ total_students_label.pack(pady=(20, 5))
 total_students_value = ctk.CTkLabel(
     total_students_card,
     text=str(total_students),
-    font=("Arial", 28, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 28, "bold"),
+    text_color=COLORS["purple"]
 )
 
 total_students_value.pack()
@@ -2481,8 +2486,8 @@ assessment_card = ctk.CTkFrame(
     height=120,
     fg_color="#FFFFFF",
     corner_radius=12,
-    border_width=2,
-    border_color="#E5BD20"
+    border_width=1,
+    border_color=COLORS["border"]
 )
 
 assessment_card.pack(
@@ -2495,8 +2500,8 @@ assessment_card.pack_propagate(False)
 assessment_label = ctk.CTkLabel(
     assessment_card,
     text="For Assessment",
-    font=("Arial", 15, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 15, "bold"),
+    text_color=COLORS["purple"]
 )
 
 assessment_label.pack(pady=(20, 5))
@@ -2504,8 +2509,8 @@ assessment_label.pack(pady=(20, 5))
 assessment_value = ctk.CTkLabel(
     assessment_card,
     text=str(for_assessment_count),
-    font=("Arial", 28, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 28, "bold"),
+    text_color=COLORS["purple"]
 )
 
 assessment_value.pack()
@@ -2519,8 +2524,8 @@ enrolled_card = ctk.CTkFrame(
     height=120,
     fg_color="#FFFFFF",
     corner_radius=12,
-    border_width=2,
-    border_color="#E5BD20"
+    border_width=1,
+    border_color=COLORS["border"]
 )
 
 enrolled_card.pack(
@@ -2533,8 +2538,8 @@ enrolled_card.pack_propagate(False)
 enrolled_label = ctk.CTkLabel(
     enrolled_card,
     text="Enrolled",
-    font=("Arial", 15, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 15, "bold"),
+    text_color=COLORS["purple"]
 )
 
 enrolled_label.pack(pady=(20, 5))
@@ -2542,8 +2547,8 @@ enrolled_label.pack(pady=(20, 5))
 enrolled_value = ctk.CTkLabel(
     enrolled_card,
     text=str(enrolled_count),
-    font=("Arial", 28, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 28, "bold"),
+    text_color=COLORS["purple"]
 )
 
 enrolled_value.pack()
@@ -2562,7 +2567,7 @@ recent_students_panel = ctk.CTkFrame(
     fg_color="#FFFFFF",
     corner_radius=12,
     border_width=1,
-    border_color="#E5BD20"
+    border_color=COLORS["border"]
 )
 recent_students_panel.pack(
     fill="both", expand=True, padx=30, pady=(18, 20)
@@ -2571,8 +2576,8 @@ recent_students_panel.pack(
 ctk.CTkLabel(
     recent_students_panel,
     text="10 MOST RECENTLY ENROLLED STUDENTS",
-    font=("Arial", 16, "bold"),
-    text_color="#352447"
+    font=("Segoe UI", 16, "bold"),
+    text_color=COLORS["purple"]
 ).pack(anchor="w", padx=16, pady=(14, 8))
 
 recent_students_table = ctk.CTkScrollableFrame(
@@ -2593,9 +2598,9 @@ for column_index, (heading, width) in enumerate(recent_student_columns):
         recent_students_table,
         text=heading,
         width=width,
-        font=("Arial", 11, "bold"),
+        font=("Segoe UI", 11, "bold"),
         text_color="#FFFFFF",
-        fg_color="#352447",
+        fg_color=COLORS["purple"],
         corner_radius=5
     ).grid(row=0, column=column_index, padx=3, pady=4, sticky="ew")
 
@@ -2606,7 +2611,7 @@ except Exception as error:
     ctk.CTkLabel(
         recent_students_table,
         text=f"Unable to load enrolled students: {error}",
-        font=("Arial", 12),
+        font=("Segoe UI", 12),
         text_color="#A33A3A",
         wraplength=760
     ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=14)
@@ -2615,8 +2620,8 @@ if not recent_students:
     ctk.CTkLabel(
         recent_students_table,
         text="No enrolled students found for your assigned program.",
-        font=("Arial", 12),
-        text_color="#6B587D"
+        font=("Segoe UI", 12),
+        text_color=COLORS["purple_mid"]
     ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=18)
 else:
     for row_index, student in enumerate(recent_students, start=1):
@@ -2625,9 +2630,9 @@ else:
                 recent_students_table,
                 text=str(value if value is not None else ""),
                 width=recent_student_columns[column_index][1],
-                font=("Arial", 11),
-                text_color="#352447",
-                fg_color="#F6F3F8" if row_index % 2 else "#FFFFFF",
+                font=("Segoe UI", 11),
+                text_color=COLORS["purple"],
+                fg_color=COLORS["background"] if row_index % 2 else "#FFFFFF",
                 anchor="w"
             ).grid(
                 row=row_index, column=column_index,
@@ -2639,8 +2644,8 @@ else:
 sidebarTitle = ctk.CTkLabel(
     sidebar,
     text="MPC ENROLLMENT\nSYSTEM",
-    font=("Arial", 22, "bold"),
-    text_color="#E5BD20",
+    font=("Segoe UI", 22, "bold"),
+    text_color=COLORS["gold"],
     justify="center"
 )
 
@@ -2650,7 +2655,7 @@ sidebarTitle.pack(pady=(35, 40))
 chairInfo = ctk.CTkLabel(
     sidebar,
     text=f"{chair_name}\n{program_code}",
-    font=("Arial", 14, "bold"),
+    font=("Segoe UI", 14, "bold"),
     text_color="#FFFFFF",
     justify="center"
 )
@@ -2659,8 +2664,11 @@ chairInfo.pack(pady=(0, 30))
 
 
 # Navigation Buttons
+sidebar_navigation = []
+
 navigation_buttons = [
     "Dashboard",
+    "Student List",
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
@@ -2676,10 +2684,12 @@ navigation_actions = {
 }
 
 for button_text in navigation_buttons:
-    nav_button = create_styled_button(
+    nav_button = create_sidebar_button(
         sidebar,
+        nav_registry=sidebar_navigation,
+        active=(button_text == "Dashboard"),
         text=button_text,
-        font=("Arial", 14, "bold"),
+        font=("Segoe UI", 14, "bold"),
         height=40,
         corner_radius=8,
         fg_color="transparent",
@@ -2699,7 +2709,7 @@ for button_text in navigation_buttons:
 changePasswordButton = create_styled_button(
     sidebar,
     text="Change Password",
-    font=("Arial", 13, "bold"),
+    font=("Segoe UI", 13, "bold"),
     height=40,
     corner_radius=8,
     fg_color="transparent",
@@ -2733,12 +2743,12 @@ def logout_user():
 logoutButton = create_styled_button(
     sidebar,
     text="Logout",
-    font=("Arial", 14, "bold"),
+    font=("Segoe UI", 14, "bold"),
     height=40,
     corner_radius=8,
-    fg_color="#8B3030",
-    hover_color="#702424",
-    text_color="#FFFFFF",
+    fg_color="transparent",
+    hover_color=COLORS["sidebar_hover"],
+    text_color=COLORS["white"],
     command=logout_user
 )
 logoutButton.pack(side="bottom", fill="x", padx=15, pady=20)

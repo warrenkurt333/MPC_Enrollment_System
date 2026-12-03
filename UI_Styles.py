@@ -108,21 +108,6 @@ def create_secondary_button(master, **kwargs):
     return customtkinter.CTkButton(master=master, **options)
 
 
-def create_sidebar_button(master, active=False, **kwargs):
-    """Consistent sidebar navigation button."""
-    options = {
-        "height": 42,
-        "corner_radius": 9,
-        "fg_color": COLORS["gold"] if active else "transparent",
-        "hover_color": COLORS["gold_hover"] if active else COLORS["sidebar_hover"],
-        "text_color": COLORS["text"] if active else COLORS["white"],
-        "font": FONTS["button"],
-        "anchor": "w",
-    }
-    options.update(kwargs)
-    return customtkinter.CTkButton(master=master, **options)
-
-
 def create_danger_button(master, **kwargs):
     """Red button for destructive actions."""
     options = {
@@ -137,59 +122,151 @@ def create_danger_button(master, **kwargs):
     return customtkinter.CTkButton(master=master, **options)
 
 
+
+def _resolve_button_variant(text, legacy_color=None, explicit_variant=None):
+    """Select a semantic style from an explicit variant or the action label."""
+    if explicit_variant in {"primary", "secondary", "neutral", "danger", "ghost"}:
+        return explicit_variant
+
+    label = str(text or "").strip().lower()
+    normalized = " ".join(label.replace("/", " ").replace("_", " ").split())
+
+    if any(word in normalized for word in (
+        "delete", "reject", "drop", "remove", "revoke", "suspend",
+        "deactivate", "discard", "withdraw"
+    )):
+        return "danger"
+    if normalized == "logout":
+        return "ghost"
+    if "save draft" in normalized or normalized in {
+        "cancel", "close", "back", "refresh", "load students",
+        "previous", "next", "view", "preview", "print", "export",
+        "search", "show password", "hide password"
+    }:
+        return "neutral"
+    if any(word in normalized for word in (
+        "save", "submit", "create", "add student", "approve", "verify",
+        "release", "assign", "confirm", "enroll", "continue", "apply", "update"
+    )):
+        return "primary"
+
+    color = str(legacy_color or "").strip().lower()
+    if color in {"#e7bd35", "#e5bd20", "#d4ac18", "#cda719", "#e5c12e"}:
+        return "primary"
+    if color in {"#c0392b", "#e74c3c", "#922b21", "#8b3030", "#a33a3a", "#812d2d"}:
+        return "danger"
+    if color in {"#777777", "#777080", "#666666", "#5f5f5f", "#626262"}:
+        return "neutral"
+    return "secondary"
+
+
 def create_styled_button(master=None, **kwargs):
-    """Backward-compatible button factory for existing dashboard modules.
-
-    Existing command, text, state, and layout arguments are retained. Legacy
-    color/font arguments are normalized to the common design system.
-    """
-    old_color = kwargs.pop("fg_color", None)
-    kwargs.pop("hover_color", None)
-    kwargs.pop("text_color", None)
+    """Create a consistently styled action button using semantic priority."""
+    legacy_color = kwargs.pop("fg_color", None)
+    legacy_hover = kwargs.pop("hover_color", None)
+    legacy_text_color = kwargs.pop("text_color", None)
     kwargs.pop("font", None)
-    kwargs.pop("corner_radius", None)
-    kwargs.pop("height", None)
+    legacy_corner_radius = kwargs.pop("corner_radius", None)
+    legacy_height = kwargs.pop("height", None)
+    variant = kwargs.pop("variant", None)
+    style = _resolve_button_variant(kwargs.get("text"), legacy_color, variant)
 
-    if old_color == "transparent":
-        options = {
-            "height": 42,
-            "corner_radius": 9,
-            "fg_color": "transparent",
-            "hover_color": COLORS["sidebar_hover"],
-            "text_color": COLORS["white"],
-            "font": FONTS["button"],
-        }
-    elif isinstance(old_color, str) and old_color.lower() in (
-        "#c0392b", "#e74c3c", "#922b21", "#8b3030"
-    ):
-        options = {
-            "height": 40,
-            "corner_radius": 9,
-            "fg_color": COLORS["danger"],
-            "hover_color": COLORS["danger_hover"],
-            "text_color": COLORS["white"],
-            "font": FONTS["button"],
-        }
-    elif isinstance(old_color, str) and old_color.lower() in (
-        "#e5bd20", "#e5c12e", "#cda719"
-    ):
-        options = {
-            "height": 40,
-            "corner_radius": 9,
+    styles = {
+        "primary": {
             "fg_color": COLORS["gold"],
             "hover_color": COLORS["gold_hover"],
             "text_color": COLORS["text"],
-            "font": FONTS["button"],
-        }
-    else:
-        options = {
-            "height": 40,
-            "corner_radius": 9,
+            "border_width": 0,
+        },
+        "secondary": {
             "fg_color": COLORS["purple"],
             "hover_color": COLORS["purple_hover"],
             "text_color": COLORS["white"],
-            "font": FONTS["button"],
-        }
+            "border_width": 0,
+        },
+        "neutral": {
+            "fg_color": COLORS["surface_alt"],
+            "hover_color": COLORS["purple_soft"],
+            "text_color": COLORS["purple"],
+            "border_width": 1,
+            "border_color": COLORS["border"],
+        },
+        "danger": {
+            "fg_color": COLORS["danger"],
+            "hover_color": COLORS["danger_hover"],
+            "text_color": COLORS["white"],
+            "border_width": 0,
+        },
+        "ghost": {
+            "fg_color": "transparent",
+            "hover_color": COLORS["purple_soft"],
+            "text_color": COLORS["purple"],
+            "border_width": 0,
+        },
+    }
+
+    options = {
+        "height": legacy_height or 40,
+        "corner_radius": legacy_corner_radius or 9,
+        "font": FONTS["button"],
+    }
+    options.update(styles[style])
+
+    if legacy_color == "transparent":
+        options["fg_color"] = "transparent"
+        options["hover_color"] = legacy_hover or COLORS["purple_soft"]
+        if str(legacy_text_color or "").lower() in {"#ffffff", "white"}:
+            options["text_color"] = COLORS["white"]
+            options["hover_color"] = COLORS["sidebar_hover"]
+        else:
+            options["text_color"] = COLORS["purple"]
 
     options.update(kwargs)
     return customtkinter.CTkButton(master=master, **options)
+
+
+def create_sidebar_button(
+    master=None, *, active=False, nav_registry=None, command=None, **kwargs
+):
+    """Create a sidebar navigation button that highlights the selected item."""
+    for legacy_key in (
+        "fg_color", "hover_color", "text_color", "font", "height",
+        "corner_radius"
+    ):
+        kwargs.pop(legacy_key, None)
+
+    button = customtkinter.CTkButton(
+        master=master,
+        height=42,
+        corner_radius=9,
+        fg_color=COLORS["gold"] if active else "transparent",
+        hover_color=COLORS["gold_hover"] if active else COLORS["sidebar_hover"],
+        text_color=COLORS["text"] if active else COLORS["white"],
+        font=FONTS["button"],
+        anchor="w",
+        **kwargs,
+    )
+
+    registry = nav_registry if nav_registry is not None else []
+    registry.append(button)
+
+    def handle_navigation():
+        if callable(command):
+            command()
+        for nav_button in registry:
+            try:
+                nav_button.configure(
+                    fg_color="transparent",
+                    hover_color=COLORS["sidebar_hover"],
+                    text_color=COLORS["white"],
+                )
+            except Exception:
+                continue
+        button.configure(
+            fg_color=COLORS["gold"],
+            hover_color=COLORS["gold_hover"],
+            text_color=COLORS["text"],
+        )
+
+    button.configure(command=handle_navigation)
+    return button
