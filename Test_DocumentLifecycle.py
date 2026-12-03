@@ -19,6 +19,7 @@ from BE_StudentDocuments import (
     review_student_document,
     get_student_document_history,
     get_document_storage_path,
+    get_student_document_requirements,
 )
 
 
@@ -50,7 +51,7 @@ class DocumentLifecycleTests(unittest.TestCase):
         self.registrar_id = cursor.lastrowid
         cursor.execute(
             "INSERT INTO students(user_id,student_id,program,year_level) VALUES (?,?,?,?)",
-            (self.student_user_id, "TEST-001", "BSCpE", "1st Year")
+            (self.student_user_id, "TEST-001", "BS CpE", "1st Year")
         )
         self.student_record_id = cursor.lastrowid
         cursor.execute("SELECT program_id FROM programs WHERE program_code='BSCpE'")
@@ -84,6 +85,21 @@ class DocumentLifecycleTests(unittest.TestCase):
         with open(path, "wb") as output:
             output.write(b"%PDF-1.4\nTest document\n%%EOF")
         return path
+
+
+    def test_legacy_program_spacing_still_matches_document_requirements(self):
+        ok, rows = get_student_document_requirements(
+            self.student_user_id, self.period_id
+        )
+        self.assertTrue(ok, rows)
+        self.assertEqual([row[0] for row in rows], [self.requirement_id])
+
+        document_path = self._make_pdf("legacy-program.pdf")
+        ok, document_id = submit_student_document(
+            self.student_user_id, self.requirement_id,
+            self.period_id, document_path
+        )
+        self.assertTrue(ok, document_id)
 
     def test_document_version_history_and_registrar_review(self):
         ok, document_id = submit_student_document(
@@ -132,7 +148,7 @@ class DocumentLifecycleTests(unittest.TestCase):
         other_user_id = cursor.lastrowid
         cursor.execute(
             "INSERT INTO students(user_id,student_id,program,year_level) VALUES (?,?,?,?)",
-            (other_user_id, "TEST-002", "BSCpE", "1st Year")
+            (other_user_id, "TEST-002", "BS CpE", "1st Year")
         )
         connection.commit()
         connection.close()

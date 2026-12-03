@@ -976,12 +976,12 @@ def submit_student_enrollment_request(
                   r.program_id IS NULL
                   OR r.program_id = (
                       SELECT p.program_id FROM programs p
-                      WHERE UPPER(p.program_code)=UPPER(?)
+                      WHERE UPPER(REPLACE(REPLACE(TRIM(p.program_code), ' ', ''), char(9), '')) = ?
                   )
               )
               AND (r.year_level IS NULL OR r.year_level=?)
               AND (r.academic_period_id IS NULL OR r.academic_period_id=?)
-        """, (student[1], student[2], current_period[0]))
+        """, (normalize_program_code(student[1]), student[2], current_period[0]))
         required_document_ids = [row[0] for row in cursor.fetchall()]
         for requirement_id in required_document_ids:
             cursor.execute("""

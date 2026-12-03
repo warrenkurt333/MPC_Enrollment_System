@@ -106,8 +106,8 @@ def create_document_requirement(admin_user_id, document_code, document_name,
         program_id = None
         if program_code:
             row = cursor.execute(
-                "SELECT program_id FROM programs WHERE UPPER(program_code)=UPPER(?)",
-                (str(program_code).strip(),)
+                "SELECT program_id FROM programs WHERE UPPER(REPLACE(REPLACE(TRIM(program_code), ' ', ''), char(9), '')) = ?",
+                (normalize_program_code(program_code),)
             ).fetchone()
             if not row:
                 return False, "Selected program does not exist."
@@ -142,8 +142,8 @@ def get_student_document_requirements(user_id, academic_period_id):
         if not student or student[4] != "Active":
             return False, "Active student account not found."
         program = cursor.execute(
-            "SELECT program_id FROM programs WHERE UPPER(program_code)=UPPER(?)",
-            (student[1],)
+            "SELECT program_id FROM programs WHERE UPPER(REPLACE(REPLACE(TRIM(program_code), ' ', ''), char(9), '')) = ?",
+            (normalize_program_code(student[1]),)
         ).fetchone()
         if not program:
             return False, "Student program is not configured."
@@ -190,8 +190,8 @@ def submit_student_document(user_id, requirement_id, academic_period_id, source_
         if not requirement or not requirement[4]:
             return False, "Document requirement is unavailable."
         program = cursor.execute(
-            "SELECT program_id FROM programs WHERE UPPER(program_code)=UPPER(?)",
-            (student[1],)
+            "SELECT program_id FROM programs WHERE UPPER(REPLACE(REPLACE(TRIM(program_code), ' ', ''), char(9), '')) = ?",
+            (normalize_program_code(student[1]),)
         ).fetchone()
         if (requirement[1] is not None and (not program or program[0] != requirement[1])) or (
             requirement[2] and requirement[2] != student[2]
