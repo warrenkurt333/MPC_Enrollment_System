@@ -11,7 +11,7 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.db_uri = f"file:pc_enrollment_edit_{id(self)}?mode=memory&cache=shared"
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
-            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL);
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL, account_status TEXT NOT NULL DEFAULT 'Active');
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY, program_code TEXT NOT NULL
             );
@@ -67,8 +67,8 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
                 is_released INTEGER DEFAULT 0
             );
 
-            INSERT INTO users VALUES (7, 'Program Chair');
-            INSERT INTO users VALUES (8, 'Student');
+            INSERT INTO users(user_id, role) VALUES (7, 'Program Chair');
+            INSERT INTO users(user_id, role) VALUES (8, 'Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'BSCpE', '1st Year');
