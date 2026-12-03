@@ -82,6 +82,7 @@ studentDashboard = customtkinter.CTk()
 studentDashboard.title("MPC Enrollment System - Student Portal")
 studentDashboard.geometry("1366x820")
 studentDashboard.minsize(1100, 700)
+studentDashboard.state("zoomed")
 studentDashboard.configure(fg_color=COLORS["background"])
 
 
