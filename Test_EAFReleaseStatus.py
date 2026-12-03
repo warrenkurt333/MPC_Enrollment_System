@@ -272,6 +272,33 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.assertEqual(request_status, "Grades Released")
         self.assertEqual(previous_grade_released, 1)
 
+    def test_inactive_admin_cannot_view_eaf_details(self):
+        self.anchor.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 1"
+        )
+        self.anchor.commit()
+
+        ok, message = eaf.get_eaf_details(1, 30)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Access denied.")
+
+    def test_inactive_student_cannot_read_released_eafs(self):
+        self.anchor.execute(
+            "INSERT INTO users(user_id, role, account_status) VALUES (2, 'Student', 'Inactive')"
+        )
+        self.anchor.execute(
+            "INSERT INTO students(student_record_id, user_id) VALUES (11, 2)"
+        )
+        self.anchor.commit()
+
+        ok, message = eaf.get_student_recent_released_eafs(2)
+        self.assertFalse(ok)
+        self.assertIn("inactive", message.lower())
+
+        ok, message = eaf.get_student_released_eaf(2)
+        self.assertFalse(ok)
+        self.assertIn("inactive", message.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
