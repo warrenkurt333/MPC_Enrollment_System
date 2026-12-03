@@ -12,9 +12,15 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL DEFAULT 'Student',
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL,
+                academic_status TEXT NOT NULL DEFAULT 'Continuing',
                 program TEXT NOT NULL,
                 year_level TEXT NOT NULL
             );
@@ -55,7 +61,9 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
                 previous_school_year TEXT,
                 previous_semester TEXT
             );
-            INSERT INTO students VALUES (10, 100, 'BSCpE', '1st Year');
+            INSERT INTO users (user_id, role) VALUES (100, 'Student');
+            INSERT INTO students (student_record_id, user_id, program, year_level)
+            VALUES (10, 100, 'BSCpE', '1st Year');
             INSERT INTO academic_periods VALUES (20, '2026-2027', 'First Semester');
         """)
 
@@ -235,7 +243,8 @@ class RegistrarRequestReviewScenarioTests(unittest.TestCase):
         self.connection.executescript("""
             CREATE TABLE users (
                 user_id INTEGER PRIMARY KEY,
-                role TEXT NOT NULL
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
             );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
