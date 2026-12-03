@@ -54,8 +54,8 @@ def get_program_chair_student_documents(chair_user_id, student_record_id, academ
     finally:
         connection.close()
 
-    checklist = get_student_curriculum_grades(user_id, program)
-    enrolled_date = get_student_enrolled_date(user_id)
+    checklist = get_student_curriculum_grades(user_id, program, allow_inactive=True)
+    enrolled_date = get_student_enrolled_date(user_id, allow_inactive=True)
     eaf_data = None
     if enrollment_id is not None:
         eaf_ok, eaf_result = get_eaf_details(chair_user_id, enrollment_id)
