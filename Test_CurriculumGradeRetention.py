@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from BE_Curriculum import get_student_curriculum_grades
+from BE_Curriculum import get_student_curriculum_grades, get_student_enrolled_date
 from BE_Grades import (
     set_student_subject_drop,
     save_and_release_student_subject_grade,
@@ -17,6 +17,12 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
         self.db_uri = f"file:curriculum_grade_retention_{id(self)}?mode=memory&cache=shared"
         self.connection = sqlite3.connect(self.db_uri, uri=True)
         self.connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY,
+                role TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'Active'
+            );
+            INSERT INTO users(user_id, role) VALUES (100, 'Student');
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL,
@@ -188,6 +194,15 @@ class CurriculumGradeRetentionTests(unittest.TestCase):
         rows = get_student_curriculum_grades(100, 'BSCpE')
 
         self.assertEqual(rows[0][9], '2.50')
+
+    def test_inactive_student_cannot_read_curriculum_grades_or_enrolled_date(self):
+        self.connection.execute(
+            "UPDATE users SET account_status = 'Inactive' WHERE user_id = 100"
+        )
+        self.connection.commit()
+
+        self.assertEqual(get_student_curriculum_grades(100, "BSCpE"), [])
+        self.assertEqual(get_student_enrolled_date(100), "Not yet enrolled")
 
 
 class SubjectDropBackendTests(unittest.TestCase):
