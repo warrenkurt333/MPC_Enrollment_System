@@ -1,6 +1,15 @@
 from DB_login import connect_db
 
 
+
+def _is_active_student(cursor, user_id):
+    cursor.execute("""
+        SELECT role, COALESCE(account_status, 'Active')
+        FROM users WHERE user_id = ?
+    """, (user_id,))
+    account = cursor.fetchone()
+    return bool(account and account[0] == "Student" and account[1] == "Active")
+
 def normalize_curriculum_year_level(value):
     """Normalize legacy and current year-level labels for curriculum matching."""
     raw = str(value or "").strip().casefold()
@@ -293,6 +302,9 @@ def get_student_curriculum_grades(user_id, program_code):
     cursor = connection.cursor()
 
     try:
+        if not _is_active_student(cursor, user_id):
+            return []
+
         cursor.execute("""
             SELECT
                 cs.curriculum_subject_id,
@@ -401,6 +413,9 @@ def get_student_enrolled_date(user_id):
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        if not _is_active_student(cursor, user_id):
+            return "Not yet enrolled"
+
         cursor.execute("""
             SELECT ea.released_at
             FROM students st
