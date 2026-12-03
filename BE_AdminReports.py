@@ -6,9 +6,12 @@ from DB_login import connect_db
 
 
 def _is_admin(cursor, admin_user_id):
-    cursor.execute("SELECT role FROM users WHERE user_id = ?", (admin_user_id,))
+    cursor.execute("""
+        SELECT role, COALESCE(account_status, 'Active')
+        FROM users WHERE user_id = ?
+    """, (admin_user_id,))
     row = cursor.fetchone()
-    return bool(row and row[0] == "Admin")
+    return bool(row and row[0] == "Admin" and row[1] == "Active")
 
 
 def _table_exists(cursor, table_name):
