@@ -218,6 +218,7 @@ def complete_first_login(user_id, new_password, question, answer):
                 must_change_password = 0
             WHERE user_id = ?
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+              AND COALESCE(account_status, 'Active') = 'Active'
               AND must_change_password = 1
         """, (
             password_hash,
@@ -367,6 +368,7 @@ def change_account_password(user_id, current_password, new_password):
             FROM users
             WHERE user_id = ?
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+              AND COALESCE(account_status, 'Active') = 'Active'
         """, (user_id,))
         account = cursor.fetchone()
 
@@ -386,6 +388,7 @@ def change_account_password(user_id, current_password, new_password):
             SET password = ?, must_change_password = 0
             WHERE user_id = ?
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
+              AND COALESCE(account_status, 'Active') = 'Active'
         """, (new_hash, user_id))
 
         if cursor.rowcount != 1:
