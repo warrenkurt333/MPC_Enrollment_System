@@ -52,25 +52,18 @@ def apply_app_theme():
 
 
 def maximize_window(window):
-    """Size a main application window to the screen before showing it.
+    """Set the full-screen window size before the Tk event loop starts.
 
-    Do not use the Windows-specific "zoomed" window state or delayed callbacks.
-    The root stays hidden until its screen-sized geometry has been applied, so
-    the configured smaller startup geometry is never displayed.
+    The window is never withdrawn or remapped. Its first visible frame uses
+    the screen-sized geometry, without the Windows-specific "zoomed" state.
     """
     try:
-        window.withdraw()
-        window.update_idletasks()
         screen_width = window.winfo_screenwidth()
         screen_height = window.winfo_screenheight()
         window.geometry(f"{screen_width}x{screen_height}+0+0")
-        window.update_idletasks()
-        window.deiconify()
     except (customtkinter.TclError, AttributeError):
-        try:
-            window.deiconify()
-        except (customtkinter.TclError, AttributeError):
-            pass
+        # Keep the original configured geometry if screen sizing is unavailable.
+        pass
 
 
 def create_page_header(master, title, subtitle=None, **kwargs):
