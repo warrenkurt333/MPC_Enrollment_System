@@ -523,13 +523,17 @@ APPROVED_GRADES = (
 
 def _validate_registrar(registrar_user_id, cursor):
     """Allow grade changes only from an account with the Registrar role."""
-    cursor.execute(
-        "SELECT role FROM users WHERE user_id = ?",
-        (registrar_user_id,)
-    )
+    cursor.execute("""
+        SELECT role, COALESCE(account_status, 'Active')
+        FROM users WHERE user_id = ?
+    """, (registrar_user_id,))
     user = cursor.fetchone()
 
-    return user is not None and user[0] in ("Registrar", "Admin")
+    return (
+        user is not None
+        and user[0] in ("Registrar", "Admin")
+        and user[1] == "Active"
+    )
 
 
 def _ensure_grade_correction_table(cursor):
