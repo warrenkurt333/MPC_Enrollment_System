@@ -232,7 +232,7 @@ def get_student_subject_approval(student_user_id):
     try:
         _ensure_subject_approval_tables(cursor)
         cursor.execute("""
-            SELECT s.student_record_id
+            SELECT s.student_record_id, COALESCE(u.account_status, 'Active')
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE s.user_id = ? AND u.role = 'Student'
@@ -240,6 +240,8 @@ def get_student_subject_approval(student_user_id):
         student = cursor.fetchone()
         if not student:
             return False, "Student record not found."
+        if student[1] != "Active":
+            return False, "Access denied. This student account is not active."
         cursor.execute("""
             SELECT esa.approval_id, esa.enrollment_id, esa.status,
                    esa.sent_at, esa.submitted_at, esa.section_name,
@@ -303,7 +305,7 @@ def submit_student_subject_approval(student_user_id, decisions):
     try:
         _ensure_subject_approval_tables(cursor)
         cursor.execute("""
-            SELECT s.student_record_id
+            SELECT s.student_record_id, COALESCE(u.account_status, 'Active')
             FROM students s
             JOIN users u ON u.user_id = s.user_id
             WHERE s.user_id = ? AND u.role = 'Student'
@@ -311,6 +313,8 @@ def submit_student_subject_approval(student_user_id, decisions):
         student = cursor.fetchone()
         if not student:
             return False, "Student record not found."
+        if student[1] != "Active":
+            return False, "Access denied. This student account is not active."
         cursor.execute("""
             SELECT esa.approval_id
             FROM enrollment_subject_approvals esa
