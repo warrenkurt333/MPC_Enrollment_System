@@ -257,3 +257,118 @@ class StudentClassificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CurriculumBasedClassificationTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.executescript("""
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY,
+                program TEXT NOT NULL
+            );
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT NOT NULL
+            );
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                subject_id INTEGER NOT NULL,
+                year_level TEXT NOT NULL,
+                semester TEXT,
+                display_order INTEGER DEFAULT 0,
+                is_required INTEGER DEFAULT 1,
+                is_active INTEGER DEFAULT 1
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER,
+                status TEXT DEFAULT 'Enrolled',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                status TEXT
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY,
+                request_id INTEGER NOT NULL,
+                subject_code TEXT,
+                previous_grade TEXT,
+                previous_grade_released INTEGER DEFAULT 0
+            );
+            INSERT INTO students VALUES (10, 'BSCpE');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO subjects VALUES
+                (1, 'Y1-A', 'Year 1 A'),
+                (2, 'Y1-B', 'Year 1 B'),
+                (3, 'Y2-A', 'Year 2 A'),
+                (4, 'Y2-B', 'Year 2 B'),
+                (5, 'Y3-A', 'Year 3 A');
+            INSERT INTO curriculum_subjects VALUES
+                (11, 1, 1, '1st Year', 'First Semester', 1, 1, 1),
+                (12, 1, 2, '1st Year', 'Second Semester', 2, 1, 1),
+                (21, 1, 3, '2nd Year', 'First Semester', 3, 1, 1),
+                (22, 1, 4, '2nd Year', 'Second Semester', 4, 1, 1),
+                (31, 1, 5, '3rd Year', 'First Semester', 5, 1, 1);
+        """)
+
+    def tearDown(self):
+        self.connection.close()
+
+    def add_grade(self, curriculum_subject_id, grade="2.00", released=1):
+        cur = self.connection.cursor()
+        cur.execute("""
+            INSERT INTO student_subjects
+                (student_record_id, curriculum_subject_id, academic_period_id, status)
+            VALUES (10, ?, 20, 'Enrolled')
+        """, (curriculum_subject_id,))
+        student_subject_id = cur.lastrowid
+        cur.execute("""
+            INSERT INTO grades (student_subject_id, final_grade, is_released)
+            VALUES (?, ?, ?)
+        """, (student_subject_id, grade, released))
+        self.connection.commit()
+
+    def classify(self, profile_year="1st Year"):
+        return workflow._determine_previous_term_classification(
+            self.connection.cursor(), 10, 20, profile_year
+        )
+
+    def test_full_first_year_with_released_passing_grades_means_second_year(self):
+        self.add_grade(11, "1.75")
+        self.add_grade(12, "3.00")
+        self.assertEqual(self.classify("1st Year"), ("2nd Year", True))
+
+    def test_failed_grade_does_not_count_as_completed_year(self):
+        self.add_grade(11, "2.00")
+        self.add_grade(12, "5.00")
+        self.assertEqual(self.classify("4th Year"), ("Irregular", True))
+
+    def test_unreleased_grade_does_not_count_toward_completion(self):
+        self.add_grade(11, "2.00")
+        self.add_grade(12, "2.25", released=0)
+        self.assertEqual(self.classify(), ("Irregular", True))
+
+    def test_completed_first_and_second_years_means_third_year(self):
+        for subject_id in (11, 12, 21, 22):
+            self.add_grade(subject_id, "2.00")
+        self.assertEqual(self.classify("1st Year"), ("3rd Year", True))
+
+    def test_no_grade_history_means_first_year_even_if_profile_differs(self):
+        self.assertEqual(self.classify("3rd Year"), ("1st Year", True))
