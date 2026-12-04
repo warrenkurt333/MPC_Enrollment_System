@@ -568,6 +568,26 @@ def release_eaf(user_id, enrollment_id):
             )
               AND previous_grade IS NOT NULL
         """, (student_record_id, period_id))
+
+        # Apply the selected classification only after EAF release succeeds.
+        cursor.execute("""
+            SELECT student_classification
+            FROM enrollment_requests
+            WHERE student_record_id = ? AND academic_period_id = ?
+            ORDER BY request_id DESC LIMIT 1
+        """, (student_record_id, period_id))
+        selected_classification = cursor.fetchone()
+        if selected_classification and selected_classification[0] in (
+            "1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"
+        ):
+            cursor.execute("""
+                UPDATE students SET year_level = ?
+                WHERE student_record_id = ?
+            """, (selected_classification[0], student_record_id))
+            if cursor.rowcount != 1:
+                raise sqlite3.Error(
+                    "Student classification could not be updated after EAF release."
+                )
         connection.commit()
         return True, {
             "status": "Enrolled",
