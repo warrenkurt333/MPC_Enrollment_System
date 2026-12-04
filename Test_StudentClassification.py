@@ -51,26 +51,31 @@ class StudentClassificationTests(unittest.TestCase):
             self.connection.cursor(), 10, 20, year_level
         )
 
-    def test_no_previous_enrollment_defaults_to_first_year_pending_history_verification(self):
-        self.assertEqual(
-            workflow._determine_previous_term_classification(
-                self.connection.cursor(), 10, 99
-            ),
-            ("1st Year", False),
+    def test_no_previous_enrollment_preserves_profile_year_for_registrar_routing(self):
+        # A 2nd Year student may report older 1st Year subjects. The absence
+        # of a previous enrolled record must not route the request to 1st Year.
+        classification = workflow._determine_previous_term_classification(
+            self.connection.cursor(), 10, 99, "2nd Year"
         )
+        self.assertEqual(classification, ("2nd Year", False))
+        self.assertEqual(
+            normalize_student_slot(classification[0], "2nd Year"),
+            "2nd Year",
+        )
+
         self.assertEqual(
             workflow._determine_previous_term_classification(
                 self.connection.cursor(), 10, 99, "4th Year"
             ),
-            ("1st Year", False),
+            ("4th Year", False),
         )
 
-    def test_no_previous_period_defaults_to_first_year(self):
+    def test_no_previous_period_preserves_profile_year(self):
         self.assertEqual(
             workflow._determine_previous_term_classification(
-                self.connection.cursor(), 10, None
+                self.connection.cursor(), 10, None, "2nd Year"
             ),
-            ("1st Year", False),
+            ("2nd Year", False),
         )
 
     def test_latest_enrolled_term_uses_school_year_not_period_id(self):
