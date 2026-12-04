@@ -71,7 +71,8 @@ class GradeManagementQueryTests(unittest.TestCase):
             INSERT INTO student_subjects VALUES
                 (100, 10, 101, 3, 'Instructor A', 'Enrolled'),
                 (101, 10, 102, 3, 'Instructor B', 'DROP');
-            INSERT INTO grades VALUES (1, 100, '2.50', 1);
+            INSERT INTO grades (grade_id, student_subject_id, final_grade, is_released)
+            VALUES (1, 100, '2.50', 1);
             INSERT INTO enrollments VALUES (400, 10, 3, 'For Assessment');
             INSERT INTO enrollment_assessments VALUES (500, 400, 'Pending');
             INSERT INTO enrollment_requests VALUES (300, 10, 3, 'Grades Encoded');
