@@ -9,7 +9,10 @@ if len(sys.argv) < 2:
 user_id = int(sys.argv[1])
 
 
-from BE_ProgramChair import (\n    get_program_chair_curriculum, get_program_enrollment_records,\n    _normalize_semester\n)
+from BE_ProgramChair import (
+    get_program_chair_curriculum, get_program_enrollment_records,
+    _normalize_semester
+)
 from BE_Curriculum import normalize_curriculum_year_level
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
