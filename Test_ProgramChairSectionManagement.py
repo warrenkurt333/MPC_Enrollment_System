@@ -337,7 +337,14 @@ class ProgramChairSectionManagementTests(unittest.TestCase):
         self.assertIn("Section not found", message)
 
     def test_update_section_rejects_duplicate_name(self):
-        ok, message = update_program_section(7, 401, "1")
+        self.connection.execute("""
+            INSERT INTO program_sections
+                (section_id, program_id, academic_period_id, year_level, section_name, created_by)
+            VALUES (404, 1, 3, 'First Year', '1-2', 7)
+        """)
+        self.connection.commit()
+
+        ok, message = update_program_section(7, 401, "2")
         self.assertFalse(ok)
         self.assertIn("already exists", message.lower())
 
