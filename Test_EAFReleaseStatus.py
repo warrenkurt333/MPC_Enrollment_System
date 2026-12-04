@@ -158,6 +158,34 @@ class EAFReleaseStatusTests(unittest.TestCase):
             )
         connection.close()
 
+    def test_eaf_draft_can_be_saved_while_request_is_subjects_assigned(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute(
+            "DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition"
+        )
+        connection.execute(
+            "UPDATE enrollment_requests SET status = 'Subjects Assigned' "
+            "WHERE request_id = 80"
+        )
+        connection.commit()
+        connection.close()
+
+        with patch.object(
+            eaf, "registrar_can_access_student", return_value=(True, "")
+        ):
+            saved, result = eaf.save_eaf_draft(
+                1, 30,
+                [{
+                    "category": "Tuition Fee",
+                    "description": "Tuition",
+                    "amount": "1000.00",
+                }],
+                upon_enrollment="500.00",
+            )
+
+        self.assertTrue(saved, result)
+        self.assertEqual(result["status"], "Draft")
+
     def test_eaf_release_completes_subjects_assigned_request_automatically(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
         connection.execute(
