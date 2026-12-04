@@ -56,6 +56,25 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
                 academic_period_id INTEGER NOT NULL,
                 status TEXT NOT NULL
             );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY,
+                request_id INTEGER NOT NULL,
+                subject_code TEXT,
+                previous_grade REAL,
+                previous_grade_released INTEGER DEFAULT 0
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                status TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade REAL,
+                is_released INTEGER DEFAULT 0
+            );
 
             INSERT INTO users(user_id, role, full_name) VALUES (7, 'Program Chair', 'Chair');
             INSERT INTO users(user_id, role, full_name) VALUES (8, 'Student', 'First Year Student');
@@ -75,6 +94,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO enrollment_requests VALUES (502, 102, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (503, 103, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (504, 104, 3, 'Pending Verification');
+            INSERT INTO student_subjects VALUES (801, 101, 201, 'Completed');
+            INSERT INTO grades VALUES (901, 801, 2.00, 1);
+            INSERT INTO enrollment_request_subjects VALUES (701, 502, 'MATH101', 2.25, 1);
         """)
 
         self.connection.execute("""
@@ -132,6 +154,16 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             "SELECT COUNT(*) FROM student_section_assignments"
         ).fetchone()[0]
         self.assertEqual(count, 0)
+
+    def test_student_without_any_released_grade_is_not_listed(self):
+        ok, rows = get_section_eligible_students(7, 401)
+        self.assertTrue(ok, rows)
+        self.assertNotIn(102, [row[0] for row in rows])
+
+    def test_assignment_rejects_student_without_released_grade(self):
+        ok, message = assign_student_to_section(7, 401, 102)
+        self.assertFalse(ok)
+        self.assertIn("released grade", message.lower())
 
     def test_assignment_rejects_student_from_different_year_level(self):
         ok, message = assign_student_to_section(7, 401, 102)
