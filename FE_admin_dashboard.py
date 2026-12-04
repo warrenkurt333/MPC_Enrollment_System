@@ -1956,7 +1956,8 @@ def show_password_reset_inbox_page():
                         return
                     messagebox.showinfo(
                         "Password Reset Complete",
-                        str(result) + f"\n\nRegistered email: {address}",
+                        str(result) + f"\n\nRegistered email: {address}"
+                        + f"\nTemporary password to send through Gmail: {temporary_password}",
                         parent=dialog
                     )
                     dialog.destroy()
