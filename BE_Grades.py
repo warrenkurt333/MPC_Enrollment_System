@@ -633,12 +633,12 @@ def save_and_release_student_subject_grade(
             return False, "Student subject record not found."
         if str(subject_scope[2] or "").strip().upper() == "DROP":
             return False, "This subject is marked as DROP and cannot receive a grade."
-        permitted, reason = registrar_can_access_student(
+        permitted, access_reason = registrar_can_access_student(
             cursor, registrar_user_id, subject_scope[0],
             academic_period_id=subject_scope[1]
         )
         if not permitted:
-            return False, reason
+            return False, access_reason
         if not _has_eligible_enrollment_request_for_subject(cursor, student_subject_id):
             return False, "This subject is not part of a verified enrollment request."
 
