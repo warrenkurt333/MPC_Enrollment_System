@@ -65,6 +65,16 @@ class PasswordResetInboxTests(unittest.TestCase):
         connection.close()
         self.assertEqual(count, 1)
 
+    def test_database_enforces_one_pending_request_per_user(self):
+        self.assertTrue(request_password_reset("student@mpc.edu.ph")[0])
+        connection = sqlite3.connect(self.path)
+        with self.assertRaises(sqlite3.IntegrityError):
+            connection.execute("""
+                INSERT INTO password_reset_requests (user_id, status)
+                VALUES (2, 'Pending')
+            """)
+        connection.close()
+
     def test_admin_reset_completes_request_and_starts_cooldown(self):
         self.assertTrue(request_password_reset("student@mpc.edu.ph")[0])
         ok, requests = get_password_reset_requests(1)
