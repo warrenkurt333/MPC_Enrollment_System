@@ -1365,10 +1365,15 @@ def get_enrollment_request_details(registrar_user_id, request_id):
         cursor.execute("""
             SELECT er.request_id, st.student_id, u.full_name,
                    CASE
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular'
+                           THEN 'Irregular'
+                       WHEN LOWER(TRIM(er.student_type)) = 'regular'
+                           THEN st.year_level
+                       WHEN LOWER(TRIM(er.student_type)) = 'transferee'
+                           THEN 'Transferee'
                        WHEN er.student_classification IN
                            ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
                            THEN er.student_classification
-                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
                        ELSE st.year_level
                    END AS student_classification,
                    er.status, er.verification_notes,
