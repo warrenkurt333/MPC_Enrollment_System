@@ -153,42 +153,57 @@ class EAFReleaseStatusTests(unittest.TestCase):
             )
         connection.close()
 
-    def test_eaf_release_rejects_request_that_has_not_reached_grade_finalization(self):
+    def test_eaf_release_completes_subjects_assigned_request_automatically(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
-        # Simulate a legacy/inconsistent row that predates the transition trigger.
         connection.execute(
-            "DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition"
+            "UPDATE enrollment_requests SET status = 'Subjects Assigned' "
+            "WHERE request_id = 80"
         )
-        connection.execute("""
-            UPDATE enrollment_requests
-            SET status = 'Subjects Assigned'
-            WHERE request_id = 80
-        """)
+        connection.commit()
+        connection.close()
+
+        released, result = eaf.release_eaf(1, 30)
+        self.assertTrue(released, result)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 80"
+            ).fetchone()[0],
+            "Grades Released",
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollment_assessments WHERE assessment_id = 50"
+            ).fetchone()[0],
+            "Released",
+        )
+        connection.close()
+
+    def test_eaf_release_requires_at_least_one_fee_item(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute(
+            "DELETE FROM enrollment_assessment_items WHERE assessment_id = 50"
+        )
         connection.commit()
         connection.close()
 
         released, message = eaf.release_eaf(1, 30)
-
         self.assertFalse(released)
-        self.assertIn("not ready for grade release", message)
+        self.assertIn("at least one valid EAF fee item", message)
+
         connection = sqlite3.connect(self.db_uri, uri=True)
         self.assertEqual(
             connection.execute(
-                "SELECT status FROM enrollments WHERE enrollment_id = 30"
+                "SELECT status FROM enrollment_requests WHERE request_id = 80"
             ).fetchone()[0],
-            "For Assessment",
+            "Grades Encoded",
         )
         self.assertEqual(
             connection.execute(
                 "SELECT status FROM enrollment_assessments WHERE assessment_id = 50"
             ).fetchone()[0],
             "Draft",
-        )
-        self.assertEqual(
-            connection.execute(
-                "SELECT status FROM enrollment_requests WHERE request_id = 80"
-            ).fetchone()[0],
-            "Subjects Assigned",
         )
         connection.close()
 
