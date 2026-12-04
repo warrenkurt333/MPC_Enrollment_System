@@ -100,6 +100,41 @@ def request_password_reset(email):
         connection.close()
 
 
+def get_password_reset_button_state(email):
+    """Return whether the login recovery button is available for this account."""
+    normalized_email = str(email or "").strip().lower()
+    if not normalized_email or "@" not in normalized_email:
+        return True, "Forgot Password?"
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT u.user_id, c.last_reset_at
+            FROM users u
+            LEFT JOIN password_reset_cooldowns c ON c.user_id = u.user_id
+            WHERE LOWER(TRIM(u.email)) = ?
+              AND u.role IN ('Student', 'Registrar', 'Program Chair')
+              AND COALESCE(u.account_status, 'Active') = 'Active'
+        """, (normalized_email,))
+        row = cursor.fetchone()
+        if not row or not row[1]:
+            return True, "Forgot Password?"
+        cursor.execute("""
+            SELECT (julianday(last_reset_at, '+14 days') - julianday('now')) * 86400
+            FROM password_reset_cooldowns WHERE user_id = ?
+        """, (row[0],))
+        remaining = cursor.fetchone()[0]
+        if remaining is None or remaining <= 0:
+            return True, "Forgot Password?"
+        days = max(1, int((remaining + 86399) // 86400))
+        return False, f"Available in {days} day(s)"
+    except sqlite3.Error:
+        # Fail open for display only; request_password_reset still enforces cooldown.
+        return True, "Forgot Password?"
+    finally:
+        connection.close()
+
+
 def get_password_reset_requests(admin_user_id):
     connection = connect_db()
     cursor = connection.cursor()
