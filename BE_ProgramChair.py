@@ -270,6 +270,116 @@ def prepare_subject_selection(
 
 
 
+def get_student_enrollment_warnings(
+    user_id,
+    student_record_id,
+    academic_period_id,
+    selected_curriculum_subject_ids
+):
+    """Preview curriculum warnings before the Chair confirms subject assignment."""
+    success, result = prepare_subject_selection(
+        user_id,
+        student_record_id,
+        selected_curriculum_subject_ids
+    )
+    if not success:
+        return False, result
+
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        _ensure_request_tables(cursor)
+
+        cursor.execute("""
+            SELECT p.program_code, st.program
+            FROM program_chairs pc
+            JOIN programs p ON p.program_id = pc.program_id
+            JOIN users chair
+              ON chair.user_id = pc.user_id
+             AND chair.role = 'Program Chair'
+             AND COALESCE(chair.account_status, 'Active') = 'Active'
+            JOIN students st ON st.student_record_id = ?
+            WHERE pc.user_id = ?
+        """, (student_record_id, user_id))
+        assignment = cursor.fetchone()
+        if assignment is None:
+            return False, "Program Chair or student not found!"
+        if normalize_program_code(assignment[0]) != normalize_program_code(assignment[1]):
+            return False, "Student does not belong to your assigned program!"
+
+        cursor.execute("""
+            SELECT semester
+            FROM academic_periods
+            WHERE academic_period_id = ?
+        """, (academic_period_id,))
+        period = cursor.fetchone()
+        if period is None:
+            return False, "Academic period not found!"
+
+        cursor.execute("""
+            SELECT request_id
+            FROM enrollment_requests
+            WHERE student_record_id = ?
+              AND academic_period_id = ?
+              AND LOWER(TRIM(status)) = 'program chair verified'
+            ORDER BY request_id DESC
+            LIMIT 1
+        """, (student_record_id, academic_period_id))
+        if cursor.fetchone() is None:
+            return False, (
+                "This student's academic history has not been verified by the Program Chair."
+            )
+
+        cursor.execute("""
+            SELECT enrollment_id
+            FROM enrollments
+            WHERE student_record_id = ?
+              AND academic_period_id = ?
+        """, (student_record_id, academic_period_id))
+        if cursor.fetchone() is not None:
+            return False, "Student already has an enrollment for this academic period!"
+
+        selected_subjects = result["selected_subjects"]
+        warnings = [
+            "Different semester: " + item
+            for item in _subject_semester_violations(
+                period[0], selected_subjects
+            )
+        ]
+
+        from BE_ProgramChairRules import (
+            _previously_passed_subject_violations,
+            _subject_rule_violations,
+        )
+        warnings.extend(
+            "Previously passed subject: " + item
+            for item in _previously_passed_subject_violations(
+                cursor, student_record_id, selected_subjects
+            )
+        )
+
+        curriculum_ok, curriculum = get_curriculum_with_prerequisites(
+            user_id, student_record_id
+        )
+        if not curriculum_ok:
+            return False, curriculum
+        selected_ids = {
+            subject["curriculum_subject_id"] for subject in selected_subjects
+        }
+        warnings.extend(
+            "Prerequisite/corequisite warning: " + item
+            for item in _subject_rule_violations(
+                cursor, student_record_id, selected_subjects,
+                curriculum, selected_ids
+            )
+        )
+        return True, sorted(set(warnings))
+    except sqlite3.Error as error:
+        return False, f"Database error: {error}"
+    finally:
+        connection.close()
+
+
 
 def save_student_enrollment(
     user_id,
