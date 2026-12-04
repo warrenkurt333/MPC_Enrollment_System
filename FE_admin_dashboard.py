@@ -43,6 +43,10 @@ from BE_Dashboard import (
     get_recent_students
 )
 
+from BE_PasswordResetRequests import (
+    get_password_reset_requests,
+    process_password_reset_request,
+)
 from BE_UserManagement import (
     get_program_chair_accounts,
     reset_program_chair_password,
@@ -1851,6 +1855,134 @@ def show_staff_accounts_page(staff_role):
 
 
 
+def show_password_reset_inbox_page():
+    """Admin-only inbox for user password reset requests."""
+    for widget in MainContent.winfo_children():
+        widget.destroy()
+
+    customtkinter.CTkLabel(
+        MainContent, text="PASSWORD RESET INBOX",
+        font=("Segoe UI", 27, "bold"), text_color=COLORS["purple"]
+    ).pack(anchor="w", padx=28, pady=(24, 5))
+    customtkinter.CTkLabel(
+        MainContent,
+        text="Review reset requests. Set a temporary password, then send it to the registered school email through Gmail.",
+        font=("Segoe UI", 13), text_color=COLORS["muted"],
+        wraplength=1000, justify="left"
+    ).pack(anchor="w", padx=28, pady=(0, 16))
+
+    list_frame = customtkinter.CTkScrollableFrame(
+        MainContent, fg_color="#FFFFFF", corner_radius=10
+    )
+    list_frame.pack(fill="both", expand=True, padx=24, pady=(0, 18))
+
+    def refresh_requests():
+        for child in list_frame.winfo_children():
+            child.destroy()
+        ok, requests = get_password_reset_requests(MANAGEMENT_USER_ID)
+        if not ok:
+            customtkinter.CTkLabel(
+                list_frame, text=str(requests), text_color="#B00020"
+            ).pack(anchor="w", padx=14, pady=14)
+            return
+        if not requests:
+            customtkinter.CTkLabel(
+                list_frame, text="No pending password reset requests.",
+                font=("Segoe UI", 14), text_color=COLORS["muted"]
+            ).pack(anchor="w", padx=14, pady=18)
+            return
+
+        for request in requests:
+            request_id, target_id, full_name, email, role, requested_at, status = request
+            card = customtkinter.CTkFrame(
+                list_frame, fg_color=COLORS["surface_alt"], corner_radius=10
+            )
+            card.pack(fill="x", padx=10, pady=7)
+            details = customtkinter.CTkLabel(
+                card,
+                text=(
+                    f"{full_name} ({role})\n"
+                    f"{email}\n"
+                    f"Requested: {requested_at}  •  Request #{request_id}"
+                ),
+                font=("Segoe UI", 13), text_color=COLORS["purple"],
+                justify="left", anchor="w"
+            )
+            details.pack(side="left", fill="x", expand=True, padx=14, pady=12)
+
+            def open_reset_form(req_id=request_id, name=full_name, address=email):
+                dialog = customtkinter.CTkToplevel(mainDashboard)
+                dialog.title("Reset User Password")
+                dialog.geometry("460x350")
+                dialog.resizable(False, False)
+                dialog.transient(mainDashboard)
+                dialog.grab_set()
+                customtkinter.CTkLabel(
+                    dialog, text="SET TEMPORARY PASSWORD",
+                    font=("Segoe UI", 19, "bold"),
+                    text_color=COLORS["purple"]
+                ).pack(anchor="w", padx=24, pady=(22, 8))
+                customtkinter.CTkLabel(
+                    dialog, text=f"User: {name}\nSend the temporary password to: {address}",
+                    font=("Segoe UI", 12), text_color=COLORS["muted"],
+                    justify="left", anchor="w", wraplength=400
+                ).pack(anchor="w", padx=24, pady=(0, 12))
+                password_entry = customtkinter.CTkEntry(
+                    dialog, placeholder_text="Temporary password",
+                    show="*", width=400, height=40
+                )
+                password_entry.pack(padx=24, pady=6)
+                confirm_entry = customtkinter.CTkEntry(
+                    dialog, placeholder_text="Confirm temporary password",
+                    show="*", width=400, height=40
+                )
+                confirm_entry.pack(padx=24, pady=6)
+                error_label = customtkinter.CTkLabel(
+                    dialog, text="", text_color="#B00020",
+                    font=("Segoe UI", 11), wraplength=400
+                )
+                error_label.pack(padx=20, pady=4)
+
+                def apply_reset():
+                    temporary_password = password_entry.get()
+                    if temporary_password != confirm_entry.get():
+                        error_label.configure(text="Passwords do not match.")
+                        return
+                    saved, result = process_password_reset_request(
+                        MANAGEMENT_USER_ID, req_id, temporary_password
+                    )
+                    if not saved:
+                        error_label.configure(text=str(result))
+                        return
+                    messagebox.showinfo(
+                        "Password Reset Complete",
+                        str(result) + f"\n\nRegistered email: {address}",
+                        parent=dialog
+                    )
+                    dialog.destroy()
+                    refresh_requests()
+
+                create_styled_button(
+                    dialog, text="RESET PASSWORD", width=400, height=42,
+                    fg_color=COLORS["purple"], hover_color="#59436F",
+                    text_color="white", command=apply_reset
+                ).pack(padx=24, pady=(10, 20))
+
+            create_styled_button(
+                card, text="RESET PASSWORD", width=145, height=38,
+                fg_color=COLORS["purple"], hover_color="#59436F",
+                text_color="white", command=open_reset_form
+            ).pack(side="right", padx=14, pady=12)
+
+    refresh_button = create_styled_button(
+        MainContent, text="REFRESH INBOX", width=150, height=36,
+        fg_color=COLORS["purple"], hover_color="#59436F",
+        text_color="white", command=refresh_requests
+    )
+    refresh_button.pack(anchor="e", padx=28, pady=(0, 10))
+    refresh_requests()
+
+
 def show_enrollment_requests_page():
     """Allow the assigned Registrar to review student-submitted enrollment requests."""
     for widget in MainContent.winfo_children():
@@ -2286,6 +2418,16 @@ StudentsButton.pack(
     pady=8,
     fill="x"
 )
+
+if IS_ADMIN:
+    PasswordResetInboxButton = create_sidebar_button(
+        master=Sidebar, nav_registry=sidebar_navigation,
+        text="Inbox - Password Resets", font=("Segoe UI", 13),
+        height=40, corner_radius=8, fg_color="transparent",
+        hover_color=COLORS["sidebar_hover"], text_color="white",
+        command=show_password_reset_inbox_page
+    )
+    PasswordResetInboxButton.pack(padx=15, pady=8, fill="x")
 
 if IS_ADMIN:
     StudentLifecycleButton = create_sidebar_button(
