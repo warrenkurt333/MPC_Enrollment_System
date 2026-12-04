@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import os
 import sqlite3
+from contextlib import closing
 
 import DB_login
 from DB_login import connect_db
@@ -24,7 +25,7 @@ def initialize_login_database():
         # tables, verify that the existing database is structurally readable.
         # Never silently recreate or overwrite a damaged database at startup.
         try:
-            with sqlite3.connect(database_path, timeout=15.0) as connection:
+            with closing(sqlite3.connect(database_path, timeout=15.0)) as connection:
                 result = connection.execute("PRAGMA quick_check").fetchone()
         except sqlite3.DatabaseError as error:
             raise RuntimeError(
