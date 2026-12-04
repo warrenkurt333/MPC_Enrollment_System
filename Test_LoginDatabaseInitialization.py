@@ -64,14 +64,14 @@ class LoginDatabaseInitializationTests(unittest.TestCase):
     def test_database_with_failed_integrity_check_is_not_modified(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database_path = os.path.join(temp_dir, "Enrollment.db")
-            with sqlite3.connect(database_path) as connection:
+            with contextlib.closing(sqlite3.connect(database_path)) as connection:
                 connection.execute("CREATE TABLE integrity_probe(value TEXT)")
                 connection.commit()
 
             with patch.object(DB_login, "DATABASE_PATH", database_path), patch(
                 "BE_Login.sqlite3.connect"
             ) as connect:
-                fake_connection = connect.return_value.__enter__.return_value
+                fake_connection = connect.return_value
                 fake_connection.execute.return_value.fetchone.return_value = (
                     "database disk image is malformed",
                 )
