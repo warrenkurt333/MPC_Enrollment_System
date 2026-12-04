@@ -1388,7 +1388,6 @@ def show_enrollment_page():
         text_color=COLORS["muted"], justify="left", anchor="w",
         wraplength=760
     )
-    classification_status.pack(anchor="w", pady=(5, 8))
 
     def update_classification_feedback(selected):
         selected = str(selected or "").strip()
@@ -1442,6 +1441,7 @@ def show_enrollment_page():
     )
     classification_menu.set(saved_classification)
     classification_menu.pack(anchor="w", pady=(0, 12))
+    classification_status.pack(anchor="w", pady=(5, 8))
     update_classification_feedback(saved_classification)
 
     # Make Registrar feedback visible beside the correction/resubmission form.
