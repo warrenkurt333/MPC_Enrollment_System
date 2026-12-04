@@ -715,6 +715,130 @@ def _find_student_curriculum_subject(cursor, program_code, subject_code):
     return cursor.fetchone()
 
 
+
+def _classification_year_rank(value):
+    normalized = normalize_year_level(value)
+    return {"1st Year": 1, "2nd Year": 2, "3rd Year": 3, "4th Year": 4}.get(normalized)
+
+
+def _get_classification_missing_subjects(cursor, user_id, classification):
+    """Check every required curriculum subject from earlier year levels."""
+    classification = str(classification or "").strip()
+    if classification == "Irregular":
+        return {"missing": [], "total": 0, "error": None}
+    target_rank = _classification_year_rank(classification)
+    if target_rank is None:
+        return {"missing": [], "total": 0, "error": "Select a valid year-level classification."}
+    if target_rank == 1:
+        return {"missing": [], "total": 0, "error": None}
+    cursor.execute("""
+        SELECT st.student_record_id, st.program
+        FROM students st JOIN users u ON u.user_id = st.user_id
+        WHERE st.user_id = ? AND u.role = 'Student'
+          AND COALESCE(u.account_status, 'Active') = 'Active'
+    """, (user_id,))
+    student = cursor.fetchone()
+    if not student:
+        return {"missing": [], "total": 0, "error": "Active student record not found."}
+
+    cursor.execute("PRAGMA table_info(curriculum_subjects)")
+    columns = {row[1] for row in cursor.fetchall()}
+    filters = []
+    if "is_required" in columns:
+        filters.append("COALESCE(cs.is_required, 1) = 1")
+    if "is_active" in columns:
+        filters.append("COALESCE(cs.is_active, 1) = 1")
+    curriculum_filter = (" AND " + " AND ".join(filters)) if filters else ""
+
+    cursor.execute(f"""
+        SELECT cs.curriculum_subject_id, cs.year_level, cs.semester,
+               s.subject_code, s.subject_title,
+               COALESCE(
+                   (
+                       SELECT g.final_grade
+                       FROM student_subjects ss
+                       JOIN grades g ON g.student_subject_id = ss.student_subject_id
+                       WHERE ss.student_record_id = ?
+                         AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                         AND g.is_released = 1
+                         AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+                       ORDER BY ss.created_at ASC, ss.student_subject_id DESC
+                       LIMIT 1
+                   ),
+                   (
+                       SELECT ers.previous_grade
+                       FROM enrollment_requests er
+                       JOIN enrollment_request_subjects ers ON ers.request_id = er.request_id
+                       WHERE er.student_record_id = ?
+                         AND er.status = 'Grades Released'
+                         AND COALESCE(ers.previous_grade_released, 0) = 1
+                         AND UPPER(TRIM(ers.subject_code)) = UPPER(TRIM(s.subject_code))
+                         AND NOT EXISTS (
+                             SELECT 1 FROM student_subjects ss_drop
+                             WHERE ss_drop.student_record_id = ?
+                               AND ss_drop.curriculum_subject_id = cs.curriculum_subject_id
+                               AND UPPER(TRIM(COALESCE(ss_drop.status, ''))) = 'DROP'
+                         )
+                       ORDER BY er.request_id DESC, ers.request_subject_id DESC
+                       LIMIT 1
+                   )
+               ) AS released_grade
+        FROM programs p
+        JOIN curriculum_subjects cs ON cs.program_id = p.program_id
+        JOIN subjects s ON s.subject_id = cs.subject_id
+        WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+              UPPER(REPLACE(TRIM(?), ' ', ''))
+        {curriculum_filter}
+        ORDER BY cs.display_order, s.subject_code
+    """, (student[0], student[0], student[0], student[1]))
+    rows = cursor.fetchall()
+
+    def year_rank(value):
+        return {
+            "1st year": 1, "first year": 1,
+            "2nd year": 2, "second year": 2,
+            "3rd year": 3, "third year": 3,
+            "4th year": 4, "fourth year": 4,
+        }.get(str(value or "").strip().casefold())
+
+    required = [
+        row for row in rows
+        if year_rank(row[1]) is not None and year_rank(row[1]) < target_rank
+    ]
+    if not required:
+        return {
+            "missing": [], "total": 0,
+            "error": "No required subjects were found in the earlier-year curriculum. Please contact the Registrar or Program Chair to verify the curriculum setup.",
+        }
+    missing = []
+    for row in required:
+        if not _is_released_passing_grade(row[5]):
+            missing.append({
+                "year_level": row[1], "semester": row[2],
+                "subject_code": row[3], "subject_title": row[4],
+                "grade": row[5],
+            })
+    return {"missing": missing, "total": len(required), "error": None}
+
+
+def get_student_classification_eligibility(user_id, classification):
+    """Return whether released passing grades support the requested classification."""
+    connection = connect_db()
+    cursor = connection.cursor()
+    try:
+        result = _get_classification_missing_subjects(cursor, user_id, classification)
+        connection.commit()
+        if result["error"] or result["missing"]:
+            return False, result
+        return True, result
+    except sqlite3.Error as error:
+        connection.rollback()
+        return False, {"missing": [], "total": 0,
+                       "error": f"Unable to validate curriculum grades: {error}"}
+    finally:
+        connection.close()
+
+
 def _determine_previous_term_classification(
     cursor, student_record_id, period_id, year_level=None
 ):
@@ -826,7 +950,7 @@ def get_student_enrollment_context(user_id):
 
         cursor.execute("""
             SELECT request_id, student_type, status, submitted_at,
-                   verification_notes
+                   verification_notes, student_classification
             FROM enrollment_requests
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student[0], current_period[0]))
@@ -834,10 +958,17 @@ def get_student_enrollment_context(user_id):
         is_correction_resubmission = bool(
             existing_request and existing_request[2] == "For Correction"
         )
-        enrollment_open = is_correction_resubmission or get_enrollment_control_status(
-            required_student_type if required_student_type != "Irregular"
-            else student[2]
-        )[0]
+        _ensure_enrollment_control_table(cursor)
+        cursor.execute("""
+            SELECT is_open, year_levels FROM enrollment_control WHERE control_id = 1
+        """)
+        control = cursor.fetchone()
+        open_year_levels = tuple(
+            value for value in (control[1] or "").split("|") if value
+        ) if control else ()
+        enrollment_open = is_correction_resubmission or bool(
+            control and control[0] and open_year_levels
+        )
 
         return True, {
             "student_record_id": student[0],
@@ -845,6 +976,7 @@ def get_student_enrollment_context(user_id):
             "current_period": current_period,
             "previous_period": previous_period,
             "enrollment_open": enrollment_open,
+            "open_year_levels": open_year_levels,
             "previous_subjects": previous_subjects,
             "has_previous_enrolled": has_previous_enrolled,
             "previous_enrollment_type": previous_enrollment_type,
@@ -1006,28 +1138,30 @@ def submit_student_enrollment_request(
         ):
             return False, "Enrollment is currently closed. Please wait for the Admin to open enrollment."
 
-        # Recompute classification during submission; do not trust the form.
-        required_student_type, has_previous_enrolled = (
-            _determine_previous_term_classification(
-                cursor, student[0], previous_period[0] if previous_period else None,
-                student[2]
-            )
-        )
-        if student_type != required_student_type:
+        # Validate the selected classification against required earlier-year
+        # curriculum subjects. All such subjects must have released passing grades.
+        eligibility = _get_classification_missing_subjects(cursor, user_id, student_type)
+        if eligibility["error"]:
+            return False, eligibility["error"]
+        if eligibility["missing"]:
+            first_missing = eligibility["missing"][0]
             return False, (
-                f"Your classification for this enrollment is "
-                f"{required_student_type}. Please follow the displayed classification."
+                f"Cannot select {student_type}. {len(eligibility['missing'])} "
+                f"required earlier-year subject(s) still need released passing grades. "
+                f"First missing: {first_missing['subject_code']} - "
+                f"{first_missing['subject_title']} "
+                f"({first_missing['year_level']}, {first_missing['semester']})."
             )
 
-        # Enrollment control follows the classification being submitted. An
-        # Irregular student remains under the year level saved in the profile.
         enrollment_year = (
-            required_student_type
-            if required_student_type != "Irregular"
+            student_type if student_type != "Irregular"
             else (normalize_year_level(student[2]) or str(student[2]).strip())
         )
         if not is_correction_resubmission and enrollment_year not in permitted_years:
-            return False, "Enrollment is not open for your current classification/year level."
+            return False, (
+                f"Enrollment is not open for {student_type}. "
+                "Please wait for the Admin to open the corresponding year level."
+            )
 
         # Keep the existing database values for backward compatibility and
         # Registrar routing: year-level classifications are stored as Regular.
@@ -1278,20 +1412,25 @@ def get_registrar_enrollment_requests(
                     WHEN LOWER(TRIM(er.student_type)) = 'transferee'
                         THEN 'Transferee'
                     WHEN LOWER(TRIM(er.student_type)) = 'regular' THEN
-                        CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
-                            WHEN '1styear' THEN '1st Year'
-                            WHEN 'firstyear' THEN '1st Year'
-                            WHEN '1year' THEN '1st Year'
-                            WHEN '2ndyear' THEN '2nd Year'
-                            WHEN 'secondyear' THEN '2nd Year'
-                            WHEN '2year' THEN '2nd Year'
-                            WHEN '3rdyear' THEN '3rd Year'
-                            WHEN 'thirdyear' THEN '3rd Year'
-                            WHEN '3year' THEN '3rd Year'
-                            WHEN '4thyear' THEN '4th Year'
-                            WHEN 'fourthyear' THEN '4th Year'
-                            WHEN '4year' THEN '4th Year'
-                            ELSE NULL
+                        CASE
+                            WHEN er.student_classification IN
+                                ('1st Year', '2nd Year', '3rd Year', '4th Year')
+                                THEN er.student_classification
+                            ELSE CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
+                                WHEN '1styear' THEN '1st Year'
+                                WHEN 'firstyear' THEN '1st Year'
+                                WHEN '1year' THEN '1st Year'
+                                WHEN '2ndyear' THEN '2nd Year'
+                                WHEN 'secondyear' THEN '2nd Year'
+                                WHEN '2year' THEN '2nd Year'
+                                WHEN '3rdyear' THEN '3rd Year'
+                                WHEN 'thirdyear' THEN '3rd Year'
+                                WHEN '3year' THEN '3rd Year'
+                                WHEN '4thyear' THEN '4th Year'
+                                WHEN 'fourthyear' THEN '4th Year'
+                                WHEN '4year' THEN '4th Year'
+                                ELSE NULL
+                            END
                         END
                     WHEN er.student_classification IN
                         ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
@@ -1320,7 +1459,7 @@ def get_registrar_enrollment_requests(
                        WHEN LOWER(TRIM(er.student_type)) = 'irregular'
                            THEN 'Irregular'
                        WHEN LOWER(TRIM(er.student_type)) = 'regular'
-                           THEN st.year_level
+                           THEN COALESCE(er.student_classification, st.year_level)
                        WHEN LOWER(TRIM(er.student_type)) = 'transferee'
                            THEN 'Transferee'
                        WHEN er.student_classification IN
@@ -1368,7 +1507,7 @@ def get_enrollment_request_details(registrar_user_id, request_id):
                        WHEN LOWER(TRIM(er.student_type)) = 'irregular'
                            THEN 'Irregular'
                        WHEN LOWER(TRIM(er.student_type)) = 'regular'
-                           THEN st.year_level
+                           THEN COALESCE(er.student_classification, st.year_level)
                        WHEN LOWER(TRIM(er.student_type)) = 'transferee'
                            THEN 'Transferee'
                        WHEN er.student_classification IN
