@@ -67,6 +67,7 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
                 student_subject_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
                 curriculum_subject_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
                 status TEXT
             );
             CREATE TABLE grades (
@@ -81,12 +82,14 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO users(user_id, role, full_name) VALUES (9, 'Student', 'Second Year Student');
             INSERT INTO users(user_id, role, full_name) VALUES (10, 'Student', 'Other Program Student');
             INSERT INTO users(user_id, role, full_name) VALUES (11, 'Student', 'Pending Verification Student');
+            INSERT INTO users(user_id, role, full_name) VALUES (12, 'Student', 'No Subjects Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'S-101', 'BSCpE', '1st Year');
             INSERT INTO students VALUES (102, 9, 'S-102', 'BSCpE', 'Second Year');
             INSERT INTO students VALUES (103, 10, 'S-103', 'BSIT', '1st Year');
             INSERT INTO students VALUES (104, 11, 'S-104', 'BSCpE', '1st Year');
+            INSERT INTO students VALUES (105, 12, 'S-105', 'BSCpE', '1st Year');
             INSERT INTO academic_periods VALUES (3, '2026-2027', 'First Semester');
             INSERT INTO curriculum_subjects VALUES (201, 1, 'First Year');
             INSERT INTO curriculum_subjects VALUES (202, 1, 'Second Year');
@@ -94,7 +97,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO enrollment_requests VALUES (502, 102, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (503, 103, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (504, 104, 3, 'Pending Verification');
-            INSERT INTO student_subjects VALUES (801, 101, 201, 'Completed');
+            INSERT INTO enrollment_requests VALUES (505, 105, 3, 'Program Chair Verified');
+            INSERT INTO student_subjects VALUES (801, 101, 201, 3, 'For Assessment');
+            INSERT INTO student_subjects VALUES (802, 102, 202, 3, 'For Assessment');
             INSERT INTO grades VALUES (901, 801, 2.00, 1);
             INSERT INTO enrollment_request_subjects VALUES (701, 502, 'MATH101', 2.25, 1);
         """)
@@ -155,15 +160,15 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(count, 0)
 
-    def test_student_without_any_released_grade_is_not_listed(self):
+    def test_student_without_assigned_subjects_is_not_listed(self):
         ok, rows = get_section_eligible_students(7, 401)
         self.assertTrue(ok, rows)
         self.assertNotIn(102, [row[0] for row in rows])
 
-    def test_assignment_rejects_student_without_released_grade(self):
-        ok, message = assign_student_to_section(7, 401, 102)
+    def test_assignment_rejects_student_without_assigned_subjects(self):
+        ok, message = assign_student_to_section(7, 401, 105)
         self.assertFalse(ok)
-        self.assertIn("released grade", message.lower())
+        self.assertIn("assigned subject", message.lower())
 
     def test_assignment_rejects_student_from_different_year_level(self):
         ok, message = assign_student_to_section(7, 401, 102)
