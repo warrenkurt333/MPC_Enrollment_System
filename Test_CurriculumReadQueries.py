@@ -71,8 +71,8 @@ class CurriculumReadQueryTests(unittest.TestCase):
         self.assertEqual(
             rows,
             [
-                (2, "BSECE", "Electronics Engineering"),
                 (1, "BSCpE", "Computer Engineering"),
+                (2, "BSECE", "Electronics Engineering"),
             ],
         )
 
