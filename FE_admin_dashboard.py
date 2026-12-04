@@ -1880,6 +1880,13 @@ def show_enrollment_requests_page():
     status_filter.pack(side="left")
     status_filter.set("Pending Verification")
 
+    refresh_button = create_styled_button(
+        controls, text="REFRESH REQUESTS", width=170, height=38,
+        fg_color=COLORS["purple"], hover_color="#59436F",
+        command=lambda: refresh_requests()
+    )
+    refresh_button.pack(side="right")
+
     page_state = {"value": 1}
     page_size = 10
     pagination = customtkinter.CTkFrame(MainContent, fg_color="transparent")
@@ -2181,7 +2188,28 @@ def show_enrollment_requests_page():
     status_filter.configure(
         command=lambda *_args: (page_state.update(value=1), refresh_requests())
     )
+
+    def refresh_requests_if_visible():
+        """Refresh the queue only while this page still exists."""
+        try:
+            if not request_list.winfo_exists():
+                return
+            refresh_requests()
+            schedule_request_refresh()
+        except tkinter.TclError:
+            # The user navigated away or closed the application.
+            return
+
+    def schedule_request_refresh():
+        """Keep an open Registrar queue current without requiring navigation."""
+        try:
+            if request_list.winfo_exists():
+                mainDashboard.after(30000, refresh_requests_if_visible)
+        except tkinter.TclError:
+            return
+
     refresh_requests()
+    schedule_request_refresh()
 
 
 def show_previous_grade_queue_page():
