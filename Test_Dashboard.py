@@ -121,7 +121,7 @@ class DashboardPublicFunctionTests(unittest.TestCase):
         self.assertEqual(total_students, 6)
         self.assertEqual(total_programs, 2)
         self.assertEqual(year_counts, {
-            "1st year": 4,
+            "1st year": 5,
             "2nd year": 1,
         })
 
