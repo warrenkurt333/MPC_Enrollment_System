@@ -1273,9 +1273,6 @@ def get_registrar_enrollment_requests(
 
             classification_slot = """
                 CASE
-                    WHEN er.student_classification IN
-                        ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
-                        THEN er.student_classification
                     WHEN LOWER(TRIM(er.student_type)) = 'irregular'
                         THEN 'Irregular'
                     WHEN LOWER(TRIM(er.student_type)) = 'transferee'
@@ -1296,6 +1293,9 @@ def get_registrar_enrollment_requests(
                             WHEN '4year' THEN '4th Year'
                             ELSE NULL
                         END
+                    WHEN er.student_classification IN
+                        ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
+                        THEN er.student_classification
                     ELSE NULL
                 END
             """
@@ -1317,10 +1317,15 @@ def get_registrar_enrollment_requests(
             SELECT er.request_id, st.student_record_id, st.student_id,
                    u.full_name, st.program, st.year_level,
                    CASE
+                       WHEN LOWER(TRIM(er.student_type)) = 'irregular'
+                           THEN 'Irregular'
+                       WHEN LOWER(TRIM(er.student_type)) = 'regular'
+                           THEN st.year_level
+                       WHEN LOWER(TRIM(er.student_type)) = 'transferee'
+                           THEN 'Transferee'
                        WHEN er.student_classification IN
                            ('1st Year', '2nd Year', '3rd Year', '4th Year', 'Irregular')
                            THEN er.student_classification
-                       WHEN LOWER(TRIM(er.student_type)) = 'irregular' THEN 'Irregular'
                        ELSE st.year_level
                    END AS student_classification,
                    ap.school_year, ap.semester,
