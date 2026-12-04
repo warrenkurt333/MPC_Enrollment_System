@@ -1968,7 +1968,7 @@ def open_subject_selection_window():
 
     selection_hint = ctk.CTkLabel(
         all_subjects_panel,
-        text="You may also manually select other subjects. Completed subjects are shown but cannot be selected again.",
+        text="You may select any curriculum subject. Year level, semester, completed-subject, and prerequisite/corequisite concerns will appear as warnings.",
         font=("Segoe UI", 11),
         text_color=COLORS["purple_mid"],
         wraplength=900,
@@ -2212,8 +2212,6 @@ def open_subject_selection_window():
                 hover_color="#59436F",
                 command=update_selected_units
             )
-            if is_completed or not matches_semester:
-                checkbox.configure(state="disabled")
             subject_checkboxes.append((subject, checkbox))
 
         filter_all_subjects()
@@ -2254,7 +2252,8 @@ def open_subject_selection_window():
         confirmed = messagebox.askyesno(
             "Confirm Enrollment",
             "Save the selected subjects and create this student's enrollment "
-            "with status 'For Assessment'?",
+            "with status 'For Assessment'? Any semester, year-level, completed-subject, "
+            "or prerequisite/corequisite concerns will be recorded as warnings.",
             parent=selection_window
         )
         if not confirmed:
@@ -2280,7 +2279,12 @@ def open_subject_selection_window():
             f"Enrollment #{result['enrollment_id']} created successfully.\n"
             f"Selected subjects: {len(result['selected_subjects'])}\n"
             f"Total units: {result['total_units']}\n"
-            f"Status: {result['status']}",
+            f"Status: {result['status']}\n\n"
+            + (
+                "WARNINGS:\n" + "\n".join(result.get("warnings", []))
+                if result.get("warnings")
+                else "No curriculum warnings."
+            ),
             parent=selection_window
         )
         selection_window.destroy()
