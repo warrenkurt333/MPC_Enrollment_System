@@ -721,7 +721,10 @@ def _determine_previous_term_classification(
     """Return year-level classification for new/regular students, or Irregular."""
     profile_year = normalize_year_level(year_level) or "Irregular"
     if not period_id:
-        return "1st Year", False
+        # No prior term is available to evaluate. Preserve the year level
+        # already recorded in the student's profile instead of resetting
+        # every student to 1st Year.
+        return profile_year, False
 
     cursor.execute("""
         SELECT enrollment_id
@@ -734,8 +737,9 @@ def _determine_previous_term_classification(
     """, (student_record_id, period_id))
     enrollment = cursor.fetchone()
     if not enrollment:
-        # No previous academic data: classify as a first-year student.
-        return "1st Year", False
+        # No enrolled record in the prior term means there is no grade history
+        # to classify. Use the authoritative profile year level as the fallback.
+        return profile_year, False
 
     cursor.execute("""
         SELECT ss.status, g.final_grade, g.is_released
