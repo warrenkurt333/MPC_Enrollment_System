@@ -767,6 +767,9 @@ def _get_classification_missing_subjects(cursor, user_id, classification):
                 JOIN subjects s
                   ON UPPER(REPLACE(TRIM(s.subject_code), ' ', '')) =
                      UPPER(REPLACE(TRIM(ers.subject_code), ' ', ''))
+                JOIN curriculum_subjects cs
+                  ON cs.program_id = p.program_id
+                 AND cs.subject_id = s.subject_id
                 WHERE er.student_record_id = ?
                   AND er.status = 'Grades Released'
                   AND COALESCE(ers.previous_grade_released, 0) = 1
