@@ -527,6 +527,12 @@ def refresh_password_reset_button(_event=None):
 schoolMail.bind("<FocusOut>", refresh_password_reset_button)
 login.bind("<FocusIn>", lambda _event: refresh_password_reset_button())
 
+def schedule_password_reset_button_refresh():
+    refresh_password_reset_button()
+    login.after(60000, schedule_password_reset_button_refresh)
+
+login.after(100, schedule_password_reset_button_refresh)
+
 login.bind("<Return>", lambda _event: handle_login())
 login.after(100, schoolMail.focus_set)
 maximize_window(login)
