@@ -61,17 +61,20 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO users(user_id, role, full_name) VALUES (8, 'Student', 'First Year Student');
             INSERT INTO users(user_id, role, full_name) VALUES (9, 'Student', 'Second Year Student');
             INSERT INTO users(user_id, role, full_name) VALUES (10, 'Student', 'Other Program Student');
+            INSERT INTO users(user_id, role, full_name) VALUES (11, 'Student', 'Pending Verification Student');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'S-101', 'BSCpE', '1st Year');
             INSERT INTO students VALUES (102, 9, 'S-102', 'BSCpE', 'Second Year');
             INSERT INTO students VALUES (103, 10, 'S-103', 'BSIT', '1st Year');
+            INSERT INTO students VALUES (104, 11, 'S-104', 'BSCpE', '1st Year');
             INSERT INTO academic_periods VALUES (3, '2026-2027', 'First Semester');
             INSERT INTO curriculum_subjects VALUES (201, 1, 'First Year');
             INSERT INTO curriculum_subjects VALUES (202, 1, 'Second Year');
             INSERT INTO enrollment_requests VALUES (501, 101, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (502, 102, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (503, 103, 3, 'Program Chair Verified');
+            INSERT INTO enrollment_requests VALUES (504, 104, 3, 'Pending Verification');
         """)
 
         self.connection.execute("""
@@ -115,6 +118,20 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertIsNone(self.connection.execute(
             "SELECT 1 FROM enrollments WHERE student_record_id = 101"
         ).fetchone())
+
+    def test_pending_verification_request_is_not_listed(self):
+        ok, rows = get_section_eligible_students(7, 401)
+        self.assertTrue(ok, rows)
+        self.assertNotIn(104, [row[0] for row in rows])
+
+    def test_assignment_rejects_request_not_verified_by_program_chair(self):
+        ok, message = assign_student_to_section(7, 401, 104)
+        self.assertFalse(ok)
+        self.assertIn("program chair verified", message.lower())
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM student_section_assignments"
+        ).fetchone()[0]
+        self.assertEqual(count, 0)
 
     def test_assignment_rejects_student_from_different_year_level(self):
         ok, message = assign_student_to_section(7, 401, 102)
