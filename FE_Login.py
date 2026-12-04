@@ -9,6 +9,7 @@ sys.path.append(os.path.abspath(
 
 from UI_Styles import create_styled_button, maximize_window
 from BE_Login import (
+from BE_PasswordResetRequests import request_password_reset
     login_user, complete_first_login,
     validate_password_strength, initialize_login_database
 )
@@ -159,34 +160,6 @@ def open_first_login_setup(user_data):
     )
     confirm_password.pack(fill="x", padx=38)
 
-    customtkinter.CTkLabel(
-        card, text="SECURITY QUESTION",
-        font=("Arial", 12, "bold"), text_color="#352447"
-    ).pack(anchor="w", padx=38, pady=(14, 5))
-
-    question_menu = customtkinter.CTkOptionMenu(
-        card,
-        values=SECURITY_QUESTIONS,
-        height=40,
-        fg_color="#352447",
-        button_color="#59436F",
-        button_hover_color="#49365F",
-        dropdown_fg_color="#FFFFFF",
-        dropdown_text_color="#352447"
-    )
-    question_menu.pack(fill="x", padx=38)
-
-    customtkinter.CTkLabel(
-        card, text="SECURITY ANSWER",
-        font=("Arial", 12, "bold"), text_color="#352447"
-    ).pack(anchor="w", padx=38, pady=(14, 5))
-
-    answer_entry = customtkinter.CTkEntry(
-        card, placeholder_text="Enter your answer",
-        height=42
-    )
-    answer_entry.pack(fill="x", padx=38)
-
     def toggle_password_visibility():
         show_value = "" if new_password.cget("show") == "*" else "*"
         new_password.configure(show=show_value)
@@ -209,13 +182,10 @@ def open_first_login_setup(user_data):
     def finish_setup():
         password = new_password.get()
         confirmation = confirm_password.get()
-        question = question_menu.get()
-        answer = answer_entry.get()
-
-        if not all([password, confirmation, question, answer.strip()]):
+        if not all([password, confirmation]):
             messagebox.showerror(
                 "Incomplete Information",
-                "Please complete all fields.",
+                "Please enter and confirm your new password.",
                 parent=setup_window
             )
             return
@@ -239,9 +209,7 @@ def open_first_login_setup(user_data):
 
         success, result = complete_first_login(
             user_data["user_id"],
-            password,
-            question,
-            answer
+            password
         )
 
         if not success:
@@ -252,7 +220,7 @@ def open_first_login_setup(user_data):
 
         messagebox.showinfo(
             "Account Secured",
-            "Your password and recovery question have been saved.",
+            "Your password has been saved.",
             parent=setup_window
         )
 
@@ -281,16 +249,18 @@ def open_first_login_setup(user_data):
 
 
 def open_forgot_password():
-    """Direct account recovery through an authorized administrator."""
-    messagebox.showinfo(
-        "Account Password Recovery",
-        "For account security, self-service security-question recovery is "
-        "unavailable. Please contact your school system administrator or "
-        "authorized IT personnel to request a password reset. After an "
-        "administrator resets your password, you will be asked to set a new "
-        "password when you sign in.",
-        parent=login
-    )
+    """Send a password reset request to the Admin Inbox."""
+    email = schoolMail.get().strip()
+    if not email:
+        show_login_error("Enter your registered school email before requesting a reset.")
+        schoolMail.focus_set()
+        return
+    ok, result = request_password_reset(email)
+    if ok:
+        messagebox.showinfo("Password Reset Request", str(result), parent=login)
+        show_login_error("")
+    else:
+        messagebox.showwarning("Password Reset Request", str(result), parent=login)
 
 
 def show_login_error(message, color="#C0392B"):
