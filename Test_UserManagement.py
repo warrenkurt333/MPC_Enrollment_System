@@ -88,15 +88,17 @@ class UserManagementTests(unittest.TestCase):
              "Student", "Active", 0, "Question", "AnswerHash"),
             (6, "Other User", "other@mpc.edu.ph", "hash",
              "Program Chair", "Active", 0, None, None),
+            (7, "Registrar Two", "registrar2@mpc.edu.ph", "hash",
+             "Registrar", "Active", 0, None, None),
         ])
         self.connection.execute(
             "INSERT INTO program_chairs(user_id, program_id) VALUES (4, 1)"
         )
         user_management.ensure_registrar_assignment_table(self.connection.cursor())
-        self.connection.execute("""
+        self.connection.executemany("""
             INSERT INTO registrar_assignments(user_id, program_id, slot)
-            VALUES (3, 1, '1st Year')
-        """)
+            VALUES (?, 1, ?)
+        """, [(3, "1st Year"), (7, "2nd Year")])
         self.connection.commit()
 
         self.connect_patcher = patch(
@@ -258,11 +260,10 @@ class UserManagementTests(unittest.TestCase):
         )
         self.assertFalse(ok)
         self.assertIn("slot is already assigned", message)
-        self.assertIsNone(self.rows(
-            "SELECT user_id FROM users WHERE email='another@mpc.edu.ph'"
-        )[0:1][0] if self.rows(
-            "SELECT user_id FROM users WHERE email='another@mpc.edu.ph'"
-        ) else None)
+        self.assertEqual(
+            self.rows("SELECT user_id FROM users WHERE email='another@mpc.edu.ph'"),
+            [],
+        )
 
     def test_update_registrar_profile_and_assignment(self):
         ok, message = user_management.update_staff_account(
