@@ -471,6 +471,12 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
             passed = False
 
 
+            matching_codes = [
+                subject_code
+                for curriculum_id, subject_code, _subject_title in curriculum_subjects
+                if curriculum_id in matching_ids
+            ]
+
             for matched_id in matching_ids:
                 cursor.execute("""
                     SELECT g.final_grade
@@ -492,6 +498,31 @@ def check_subject_prerequisites(student_record_id, curriculum_subject_id):
                 ):
                     passed = True
                     break
+
+            # Registrar-encoded previous academic-history grades are stored
+            # on enrollment request subjects, not student_subjects. They
+            # are released individually when saved and must satisfy the
+            # same prerequisite rule as released current-record grades.
+            if not passed and matching_codes:
+                placeholders = ", ".join("?" for _ in matching_codes)
+                cursor.execute(f"""
+                    SELECT ers.previous_grade
+                    FROM enrollment_requests er
+                    JOIN enrollment_request_subjects ers
+                      ON ers.request_id = er.request_id
+                    WHERE er.student_record_id = ?
+                      AND COALESCE(ers.previous_grade_released, 0) = 1
+                      AND UPPER(TRIM(ers.subject_code)) IN (
+                          {placeholders}
+                      )
+                """, (student_record_id, *[
+                    str(code).strip().upper() for code in matching_codes
+                ]))
+                historical_grade_rows = cursor.fetchall()
+                passed = any(
+                    _is_passing_grade(row[0])
+                    for row in historical_grade_rows
+                )
 
             results.append({
                 "prerequisite": prerequisite,
