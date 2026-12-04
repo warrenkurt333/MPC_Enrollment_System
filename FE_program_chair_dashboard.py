@@ -9,7 +9,7 @@ if len(sys.argv) < 2:
 user_id = int(sys.argv[1])
 
 
-from BE_ProgramChair import get_program_chair_curriculum, get_program_enrollment_records
+from BE_ProgramChair import (\n    get_program_chair_curriculum, get_program_enrollment_records,\n    _normalize_semester\n)
 from BE_Curriculum import normalize_curriculum_year_level
 from DB_login import connect_db
 from BE_RegistrarAssignments import normalize_program_code
@@ -2126,7 +2126,7 @@ def open_subject_selection_window():
             )
             is_completed = subject["curriculum_subject_id"] in completed_ids
             matches_year = normalize_curriculum_year_level(subject.get("year_level")).casefold() == normalize_curriculum_year_level(student_year_level).casefold()
-            matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
+            matches_semester = _normalize_semester(subject.get("semester")) == selected_semester
 
             if (
                 matches_year
