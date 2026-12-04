@@ -52,7 +52,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
     ).pack(anchor="w", padx=24, pady=(22, 4))
     ctk.CTkLabel(
         page,
-        text="Encode available previous-subject grades. Save partial entries while missing grades remain in Pending Grades; completed entries proceed to Program Chair verification.",
+        text="Encode available previous-subject grades. Saved previous grades are released immediately and appear in the student's Curriculum Checklist; missing grades remain in Pending Grades.",
         font=("Segoe UI", 13), text_color=MUTED, wraplength=1100, justify="left"
     ).pack(anchor="w", padx=24, pady=(0, 14))
     columns = ctk.CTkFrame(page, fg_color="transparent")
@@ -179,7 +179,7 @@ def build_previous_grade_queue_page(parent, registrar_user_id):
             return
         if not messagebox.askyesno(
             "Confirm Previous Grades",
-            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\nGrades entered now: {supplied_count}\nStill to follow: {len(subjects) - supplied_count}\n\nSave the available grades as UNRELEASED? Missing grades will remain in Pending Grades.",
+            f"Student: {request[3]} ({request[2]})\nPrevious subjects: {len(subjects)}\nGrades entered now: {supplied_count}\nStill to follow: {len(subjects) - supplied_count}\n\nSave and RELEASE the available grades now? Released grades will appear in the student's Curriculum Checklist. Missing grades will remain in Pending Grades.",
             parent=page
         ):
             return
