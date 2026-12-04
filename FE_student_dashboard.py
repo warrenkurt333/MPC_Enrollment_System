@@ -1263,6 +1263,7 @@ from BE_EnrollmentRequests import (
     submit_student_enrollment_request,
     get_student_enrollment_request_status,
     get_student_enrollment_history_grades,
+    get_student_classification_eligibility,
 )
 
 EnrollmentFrame = customtkinter.CTkFrame(
@@ -1351,6 +1352,97 @@ def show_enrollment_page():
         text=f"Current Academic Period: {current_period[1]} - {current_period[2]}",
         font=("Segoe UI", 15, "bold"), text_color=COLORS["purple"]
     ).pack(anchor="w", pady=(0, 12))
+
+    customtkinter.CTkLabel(
+        EnrollmentFrame, text="YEAR-LEVEL CLASSIFICATION",
+        font=("Segoe UI", 13, "bold"), text_color=COLORS["purple"]
+    ).pack(anchor="w", pady=(4, 5))
+    saved_classification = (
+        existing[5] if existing and len(existing) > 5 and existing[5]
+        else year_level
+    )
+    aliases = {
+        "first year": "1st Year", "1st year": "1st Year",
+        "second year": "2nd Year", "2nd year": "2nd Year",
+        "third year": "3rd Year", "3rd year": "3rd Year",
+        "fourth year": "4th Year", "4th year": "4th Year",
+        "irregular": "Irregular",
+    }
+    saved_classification = aliases.get(
+        str(saved_classification or "").strip().casefold(),
+        str(saved_classification or "").strip()
+    )
+    if saved_classification not in (
+        "1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"
+    ):
+        saved_classification = "1st Year"
+    if (
+        not (existing and existing[2] == "For Correction")
+        and context.get("open_year_levels")
+        and saved_classification not in context["open_year_levels"]
+    ):
+        saved_classification = context["open_year_levels"][0]
+
+    classification_status = customtkinter.CTkLabel(
+        EnrollmentFrame, text="", font=("Segoe UI", 12),
+        text_color=COLORS["muted"], justify="left", anchor="w",
+        wraplength=760
+    )
+    classification_status.pack(anchor="w", pady=(5, 8))
+
+    def update_classification_feedback(selected):
+        selected = str(selected or "").strip()
+        enrollment_year = year_level if selected == "Irregular" else selected
+        if (
+            not (existing and existing[2] == "For Correction")
+            and enrollment_year not in context.get("open_year_levels", ())
+        ):
+            classification_status.configure(
+                text=f"Enrollment is not currently open for {selected}. Choose a year level opened by the Admin.",
+                text_color="#B00020"
+            )
+            return
+        eligible, details = get_student_classification_eligibility(user_id, selected)
+        if not eligible:
+            missing = details.get("missing", [])
+            if details.get("error"):
+                message = details["error"]
+            else:
+                preview = "\n".join(
+                    f"• {item['subject_code']} - {item['subject_title']} "
+                    f"({item['year_level']}, {item['semester']})"
+                    for item in missing[:8]
+                )
+                extra = f"\n…and {len(missing) - 8} more subject(s)." if len(missing) > 8 else ""
+                message = (
+                    f"Not eligible yet: {len(missing)} required subject(s) "
+                    "do not have released passing grades.\n" + preview + extra
+                )
+            classification_status.configure(text=message, text_color="#B00020")
+            return
+        if selected == "Irregular":
+            message = (
+                "Irregular classification selected. Earlier-year completion "
+                "is not required; the Registrar will review your academic history."
+            )
+        elif details.get("total", 0):
+            message = (
+                "Eligible. All required subjects from earlier year levels "
+                f"have released passing grades ({details['total']} subject(s) checked)."
+            )
+        else:
+            message = "Eligible. No earlier-year subjects are required for this classification."
+        classification_status.configure(text=message, text_color="#287A45")
+
+    classification_menu = customtkinter.CTkOptionMenu(
+        EnrollmentFrame,
+        values=["1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"],
+        width=260, height=40, fg_color=COLORS["purple"],
+        button_color="#59436F", command=update_classification_feedback
+    )
+    classification_menu.set(saved_classification)
+    classification_menu.pack(anchor="w", pady=(0, 12))
+    update_classification_feedback(saved_classification)
 
     # Make Registrar feedback visible beside the correction/resubmission form.
     if existing and existing[2] in ("For Correction",):
@@ -1555,7 +1647,7 @@ def show_enrollment_page():
         if submission_in_progress:
             return
 
-        selected_type = context.get("required_student_type") or "1st Year"
+        selected_type = classification_menu.get().strip()
         entries = []
         for row in manual_rows:
             if "previous_student_subject_id" in row:
