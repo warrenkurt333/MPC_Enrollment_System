@@ -93,7 +93,7 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO academic_periods VALUES (3, '2026-2027', 'First Semester');
             INSERT INTO curriculum_subjects VALUES (201, 1, 'First Year');
             INSERT INTO curriculum_subjects VALUES (202, 1, 'Second Year');
-            INSERT INTO enrollment_requests VALUES (501, 101, 3, 'Program Chair Verified');
+            INSERT INTO enrollment_requests VALUES (501, 101, 3, 'Subjects Assigned');
             INSERT INTO enrollment_requests VALUES (502, 102, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (503, 103, 3, 'Program Chair Verified');
             INSERT INTO enrollment_requests VALUES (504, 104, 3, 'Pending Verification');
@@ -138,13 +138,16 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertTrue(ok, rows)
         self.assertEqual([row[0] for row in rows], [101])
 
-    def test_requesting_student_is_listed_even_without_enrollment_record(self):
+    def test_subjects_assigned_student_is_listed_even_without_enrollment_record(self):
         ok, rows = get_section_eligible_students(7, 401)
         self.assertTrue(ok, rows)
         self.assertEqual([row[0] for row in rows], [101])
         self.assertIsNone(self.connection.execute(
             "SELECT 1 FROM enrollments WHERE student_record_id = 101"
         ).fetchone())
+        self.assertEqual(self.connection.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 501"
+        ).fetchone()[0], "Subjects Assigned")
 
     def test_pending_verification_request_is_not_listed(self):
         ok, rows = get_section_eligible_students(7, 401)
