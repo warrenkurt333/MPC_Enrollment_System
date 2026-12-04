@@ -290,8 +290,9 @@ def _ensure_request_tables(cursor):
                 AND NEW.status = 'Subjects Assigned')
             OR (OLD.status = 'Subjects Assigned'
                 AND NEW.status = 'Grades Encoded')
-            OR (OLD.status IN ('Grades Encoded', 'Verified')
-                AND NEW.status = 'Grades Released')
+            OR (OLD.status IN (
+                'Subjects Assigned', 'Grades Encoded', 'Verified'
+                ) AND NEW.status = 'Grades Released')
             OR (OLD.status = 'For Subject Assignment'
                 AND NEW.status = 'Subjects Assigned')
             OR (OLD.status IN ('Pending Verification', 'For Correction',
