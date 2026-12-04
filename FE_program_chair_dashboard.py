@@ -1749,6 +1749,7 @@ def get_program_verified_periods(program_code):
 def open_subject_selection_window():
     from BE_ProgramChair import (
         get_curriculum_with_prerequisites,
+        get_student_enrollment_warnings,
         save_student_enrollment
     )
 
@@ -2088,7 +2089,7 @@ def open_subject_selection_window():
         selected_period = period_lookup[period_menu.get()]
         selected_semester = next(
             (
-                str(period[2]).strip().casefold()
+                _normalize_semester(period[2])
                 for period in periods
                 if period[0] == selected_period
             ),
@@ -2170,7 +2171,7 @@ def open_subject_selection_window():
             prerequisite_status = subject.get("prerequisite_status") or []
             is_completed = subject["curriculum_subject_id"] in completed_ids
             matches_year = normalize_curriculum_year_level(subject.get("year_level")).casefold() == normalize_curriculum_year_level(student_year_level).casefold()
-            matches_semester = str(subject.get("semester") or "").strip().casefold() == selected_semester
+            matches_semester = _normalize_semester(subject.get("semester")) == selected_semester
             unmet_prerequisites = [
                 item.get("prerequisite", "Unknown prerequisite")
                 for item in prerequisite_status
@@ -2249,15 +2250,109 @@ def open_subject_selection_window():
             )
             return
 
-        confirmed = messagebox.askyesno(
-            "Confirm Enrollment",
-            "Save the selected subjects and create this student's enrollment "
-            "with status 'For Assessment'? Any semester, year-level, completed-subject, "
-            "or prerequisite/corequisite concerns will be recorded as warnings.",
-            parent=selection_window
+        warning_ok, warnings = get_student_enrollment_warnings(
+            user_id,
+            student_record_id,
+            academic_period_id,
+            selected_ids
         )
-        if not confirmed:
+        if not warning_ok:
+            messagebox.showerror(
+                "Unable to Review Selection",
+                str(warnings),
+                parent=selection_window
+            )
             return
+
+        if warnings:
+            warning_dialog = ctk.CTkToplevel(selection_window)
+            warning_dialog.title("Review Subject Selection Warnings")
+            warning_dialog.geometry("680x480")
+            warning_dialog.minsize(560, 380)
+            warning_dialog.configure(fg_color=COLORS["background"])
+            warning_dialog.transient(selection_window)
+            warning_dialog.grab_set()
+            bring_window_to_front(warning_dialog)
+
+            ctk.CTkLabel(
+                warning_dialog,
+                text="Subject Selection Warnings",
+                font=("Segoe UI", 21, "bold"),
+                text_color="#A66A00"
+            ).pack(anchor="w", padx=22, pady=(20, 6))
+            ctk.CTkLabel(
+                warning_dialog,
+                text=(
+                    "Review the following concerns before proceeding. "
+                    "You may continue with this selection or cancel and make changes."
+                ),
+                font=("Segoe UI", 12),
+                text_color=COLORS["purple_mid"],
+                wraplength=620,
+                justify="left"
+            ).pack(anchor="w", padx=22, pady=(0, 12))
+
+            warning_list = ctk.CTkScrollableFrame(
+                warning_dialog,
+                fg_color="#FFFFFF",
+                corner_radius=9
+            )
+            warning_list.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+            for warning in warnings:
+                ctk.CTkLabel(
+                    warning_list,
+                    text="• " + str(warning),
+                    font=("Segoe UI", 12),
+                    text_color="#8A4B08",
+                    wraplength=590,
+                    justify="left",
+                    anchor="w"
+                ).pack(fill="x", padx=12, pady=7)
+
+            proceed_state = {"confirmed": False}
+            warning_buttons = ctk.CTkFrame(
+                warning_dialog, fg_color="transparent"
+            )
+            warning_buttons.pack(fill="x", padx=20, pady=(0, 18))
+
+            def cancel_warning_review():
+                proceed_state["confirmed"] = False
+                warning_dialog.destroy()
+
+            def proceed_with_warnings():
+                proceed_state["confirmed"] = True
+                warning_dialog.destroy()
+
+            create_styled_button(
+                warning_buttons,
+                text="Proceed",
+                height=38,
+                fg_color=COLORS["purple"],
+                hover_color="#59436F",
+                command=proceed_with_warnings
+            ).pack(side="right", padx=(8, 0))
+            create_styled_button(
+                warning_buttons,
+                text="Cancel",
+                height=38,
+                fg_color=COLORS["muted"],
+                hover_color="#5F5F5F",
+                command=cancel_warning_review
+            ).pack(side="right")
+
+            warning_dialog.protocol("WM_DELETE_WINDOW", cancel_warning_review)
+            selection_window.wait_window(warning_dialog)
+            if not proceed_state["confirmed"]:
+                return
+        else:
+            confirmed = messagebox.askyesno(
+                "Confirm Enrollment",
+                "No curriculum warnings were found. Proceed with saving "
+                "the selected subjects?",
+                parent=selection_window
+            )
+            if not confirmed:
+                return
 
         success, result = save_student_enrollment(
             user_id,
