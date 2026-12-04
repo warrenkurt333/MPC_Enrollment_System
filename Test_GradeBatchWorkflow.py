@@ -78,6 +78,14 @@ class BatchGradeWorkflowTests(unittest.TestCase):
         return grades.save_all_student_period_grades(10, 3, grade_map, 7)
 
     def _release(self):
+        # Batch release is only valid after the request reaches Grades Encoded.
+        self.anchor.execute("""
+            UPDATE enrollment_requests
+            SET status = 'Grades Encoded'
+            WHERE student_record_id = 10 AND academic_period_id = 3
+              AND status = 'Subjects Assigned'
+        """)
+        self.anchor.commit()
         return grades.release_all_student_period_grades(10, 3, 7)
 
     def _insert_grade(self, subject_id, value, released=0):
