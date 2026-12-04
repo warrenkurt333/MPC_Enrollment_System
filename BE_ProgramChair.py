@@ -8,6 +8,40 @@ from BE_Curriculum import get_full_curriculum
 from BE_Grades import check_subject_prerequisites
 from BE_StudentSubjectApproval import _ensure_subject_approval_tables
 
+def _normalize_semester(value):
+    """Normalize common academic-semester labels for strict term matching."""
+    normalized = "".join(
+        character for character in str(value or "").casefold()
+        if character.isalnum()
+    )
+    aliases = {
+        "1stsemester": "firstsemester",
+        "firstsem": "firstsemester",
+        "1stsem": "firstsemester",
+        "2ndsemester": "secondsemester",
+        "secondsem": "secondsemester",
+        "2ndsem": "secondsemester",
+    }
+    return aliases.get(normalized, normalized)
+
+
+def _subject_semester_violations(academic_period_semester, selected_subjects):
+    """Reject curriculum subjects that do not belong to the selected period."""
+    selected_semester = _normalize_semester(academic_period_semester)
+    if not selected_semester:
+        return ["The selected academic period has no valid semester configured."]
+
+    violations = []
+    for subject in selected_subjects:
+        subject_semester = _normalize_semester(subject.get("semester"))
+        if subject_semester != selected_semester:
+            violations.append(
+                f"{subject.get('subject_code', 'Subject')} "
+                f"({subject.get('semester') or 'Unspecified semester'})"
+            )
+    return violations
+
+
 def add_program_chair(admin_user_id, full_name, email, password, program_code):
 
     if not full_name or not email or not password or not program_code:
@@ -285,13 +319,25 @@ def save_student_enrollment(
 
         # Verify academic period
         cursor.execute("""
-            SELECT academic_period_id
+            SELECT semester
             FROM academic_periods
             WHERE academic_period_id = ?
         """, (academic_period_id,))
 
-        if cursor.fetchone() is None:
+        academic_period = cursor.fetchone()
+        if academic_period is None:
             return False, "Academic period not found!"
+
+        selected_subjects = result["selected_subjects"]
+        semester_violations = _subject_semester_violations(
+            academic_period[0], selected_subjects
+        )
+        if semester_violations:
+            return False, (
+                "Subject assignment blocked. Selected subjects must belong "
+                "to the semester of the chosen academic period. "
+                "Please remove: " + ", ".join(semester_violations)
+            )
 
         # Only students with a Registrar-verified request may be assigned subjects.
         cursor.execute("""
@@ -320,7 +366,6 @@ def save_student_enrollment(
         if cursor.fetchone() is not None:
             return False, "Student already has an enrollment for this academic period!"
 
-        selected_subjects = result["selected_subjects"]
         from BE_ProgramChairRules import (
             _previously_passed_subject_violations,
             _subject_rule_violations,
