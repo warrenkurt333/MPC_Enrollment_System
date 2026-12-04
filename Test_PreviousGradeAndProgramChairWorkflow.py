@@ -13,7 +13,8 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
         self.anchor = sqlite3.connect(self.db_uri, uri=True)
         self.anchor.executescript("""
             CREATE TABLE users (
-                user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT
+                user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT,
+                full_name TEXT
             );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY, user_id INTEGER,
@@ -42,8 +43,12 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
                 grade_encoded_by INTEGER, grade_encoded_at TEXT,
                 previous_grade_released INTEGER DEFAULT 0
             );
-            INSERT INTO users VALUES (1, 'Registrar', 'Active');
-            INSERT INTO users VALUES (2, 'Program Chair', 'Active');
+            INSERT INTO users (user_id, role, account_status, full_name)
+                VALUES (1, 'Registrar', 'Active', 'Sample Registrar');
+            INSERT INTO users (user_id, role, account_status, full_name)
+                VALUES (2, 'Program Chair', 'Active', 'Sample Chair');
+            INSERT INTO users (user_id, role, account_status, full_name)
+                VALUES (3, 'Student', 'Active', 'Sample Student');
             INSERT INTO students VALUES (10, 3, 'BSCpE', '2026-0001', '2nd Year');
             INSERT INTO academic_periods VALUES (20, '2026-2027', 'First Semester');
             INSERT INTO programs VALUES (30, 'BSCpE');
@@ -173,7 +178,7 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
             1, 40, {"100": "2.00", "101": "INC"}
         )
         self.assertTrue(ok)
-        self.assertIn("All 2 previous-subject grades", message)
+        self.assertIn("All 2 previous-subject grade(s) saved and released", message)
         status = self.anchor.execute(
             "SELECT status FROM enrollment_requests WHERE request_id=40"
         ).fetchone()[0]
