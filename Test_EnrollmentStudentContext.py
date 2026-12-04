@@ -262,6 +262,12 @@ class StudentEnrollmentCorrectionReadTests(unittest.TestCase):
                 academic_period_id INTEGER,
                 year_levels TEXT DEFAULT ''
             );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER,
+                academic_period_id INTEGER,
+                status TEXT
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER,
