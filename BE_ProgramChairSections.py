@@ -268,21 +268,12 @@ def get_section_eligible_students(chair_user_id, section_id):
             WHERE er.academic_period_id = ?
               AND LOWER(TRIM(COALESCE(er.status, ''))) = 'program chair verified'
               AND asa.assignment_id IS NULL
-              AND (
-                  EXISTS (
-                      SELECT 1 FROM student_subjects ss
-                      JOIN grades g ON g.student_subject_id = ss.student_subject_id
-                      WHERE ss.student_record_id = s.student_record_id
-                        AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
-                        AND g.is_released = 1 AND g.final_grade IS NOT NULL
-                  )
-                  OR EXISTS (
-                      SELECT 1 FROM enrollment_requests prev_er
-                      JOIN enrollment_request_subjects ers ON ers.request_id = prev_er.request_id
-                      WHERE prev_er.student_record_id = s.student_record_id
-                        AND COALESCE(ers.previous_grade_released, 0) = 1
-                        AND ers.previous_grade IS NOT NULL
-                  )
+              AND EXISTS (
+                  SELECT 1
+                  FROM student_subjects ss
+                  WHERE ss.student_record_id = s.student_record_id
+                    AND ss.academic_period_id = er.academic_period_id
+                    AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
               )
               AND LOWER(TRIM(u.role)) = 'student'
               AND COALESCE(u.account_status, 'Active') = 'Active'
@@ -331,21 +322,12 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
             WHERE s.student_record_id = ?
               AND LOWER(TRIM(er.status)) = 'program chair verified'
               AND LOWER(TRIM(u.role)) = 'student'
-              AND (
-                  EXISTS (
-                      SELECT 1 FROM student_subjects ss
-                      JOIN grades g ON g.student_subject_id = ss.student_subject_id
-                      WHERE ss.student_record_id = s.student_record_id
-                        AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
-                        AND g.is_released = 1 AND g.final_grade IS NOT NULL
-                  )
-                  OR EXISTS (
-                      SELECT 1 FROM enrollment_requests prev_er
-                      JOIN enrollment_request_subjects ers ON ers.request_id = prev_er.request_id
-                      WHERE prev_er.student_record_id = s.student_record_id
-                        AND COALESCE(ers.previous_grade_released, 0) = 1
-                        AND ers.previous_grade IS NOT NULL
-                  )
+              AND EXISTS (
+                  SELECT 1
+                  FROM student_subjects ss
+                  WHERE ss.student_record_id = s.student_record_id
+                    AND ss.academic_period_id = er.academic_period_id
+                    AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
               )
               AND COALESCE(u.account_status, 'Active') = 'Active'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
@@ -353,7 +335,7 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         """, (academic_period_id, student_record_id, program_code))
         student = cursor.fetchone()
         if student is None:
-            return False, "Only students with a Program Chair verified enrollment request and at least one released grade in your program for this academic period can be assigned."
+            return False, "Only students with a Program Chair verified enrollment request and at least one assigned subject for this academic period can be assigned."
 
         cursor.execute("""
             SELECT 1
