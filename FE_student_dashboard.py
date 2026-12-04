@@ -1359,7 +1359,7 @@ def show_enrollment_page():
     ).pack(anchor="w", pady=(4, 5))
     saved_classification = (
         existing[5] if existing and len(existing) > 5 and existing[5]
-        else year_level
+        else context.get("recommended_classification") or year_level
     )
     aliases = {
         "first year": "1st Year", "1st year": "1st Year",
