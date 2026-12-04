@@ -179,7 +179,7 @@ class UserManagementTests(unittest.TestCase):
     def test_create_registrar_normalizes_email_and_creates_assignment(self):
         ok, message = user_management.create_staff_account(
             1, "  New Registrar ", " NEW.REGISTRAR@MPC.EDU.PH ",
-            "StrongPass2026", "Registrar", "BSCpE", "2nd Year",
+            "StrongPass2026", "Registrar", "BSCpE", "3rd Year",
         )
         self.assertTrue(ok, message)
         user = self.rows(
@@ -192,7 +192,7 @@ class UserManagementTests(unittest.TestCase):
             "SELECT user_id FROM users WHERE email=?)",
             ("new.registrar@mpc.edu.ph",),
         )
-        self.assertEqual(assignment, [(1, "2nd Year")])
+        self.assertEqual(assignment, [(1, "3rd Year")])
 
     def test_create_program_chair_creates_program_assignment(self):
         ok, message = user_management.create_staff_account(
@@ -212,24 +212,24 @@ class UserManagementTests(unittest.TestCase):
 
     def test_create_staff_rejects_missing_fields_invalid_email_weak_password_and_role(self):
         cases = [
-            (1, "", "valid@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "3rd Year",
+            ((1, "", "valid@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "3rd Year"),
              "complete all required"),
-            (1, "Name", "person@gmail.com", "StrongPass2026", "Registrar", "BSCpE", "3rd Year",
+            ((1, "Name", "person@gmail.com", "StrongPass2026", "Registrar", "BSCpE", "3rd Year"),
              "@mpc.edu.ph"),
-            (1, "Name", "person@mpc.edu.ph", "weak", "Registrar", "BSCpE", "3rd Year",
+            ((1, "Name", "person@mpc.edu.ph", "weak", "Registrar", "BSCpE", "3rd Year"),
              "8 characters"),
-            (1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Student", "BSCpE", "3rd Year",
+            ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Student", "BSCpE", "3rd Year"),
              "Only Registrar"),
-            (1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "Invalid",
+            ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "Invalid"),
              "valid Registrar slot"),
-            (1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Program Chair", None, None,
+            ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Program Chair", None, None),
              "Select a program"),
         ]
-        for args in cases:
-            with self.subTest(args=args):
-                ok, message = user_management.create_staff_account(*args)
+        for function_args, expected_message in cases:
+            with self.subTest(args=function_args):
+                ok, message = user_management.create_staff_account(*function_args)
                 self.assertFalse(ok)
-                self.assertIn(args[-1], message)
+                self.assertIn(expected_message, message)
 
     def test_create_staff_rejects_unknown_program_and_non_admin(self):
         ok, message = user_management.create_staff_account(
