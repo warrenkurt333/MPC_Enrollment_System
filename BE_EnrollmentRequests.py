@@ -902,8 +902,32 @@ def _determine_previous_term_classification(
     """
     cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'students'")
     if not cursor.fetchone():
-        # Lightweight legacy callers/tests without the student catalog.
-        return normalize_year_level(year_level) or "1st Year", bool(period_id)
+        # Compatibility path for legacy/minimal database fixtures.
+        profile_year = normalize_year_level(year_level) or "Irregular"
+        if not period_id:
+            return profile_year, False
+        cursor.execute("""
+            SELECT enrollment_id FROM enrollments
+            WHERE student_record_id = ? AND academic_period_id = ?
+              AND status = 'Enrolled'
+            ORDER BY enrollment_id DESC LIMIT 1
+        """, (student_record_id, period_id))
+        if not cursor.fetchone():
+            return profile_year, False
+        cursor.execute("""
+            SELECT ss.status, g.final_grade, g.is_released
+            FROM student_subjects ss
+            LEFT JOIN grades g ON g.student_subject_id = ss.student_subject_id
+            WHERE ss.student_record_id = ? AND ss.academic_period_id = ?
+        """, (student_record_id, period_id))
+        subjects = cursor.fetchall()
+        completed = bool(subjects) and all(
+            str(status or "").strip().upper() != "DROP"
+            and bool(released)
+            and _is_released_passing_grade(grade)
+            for status, grade, released in subjects
+        )
+        return (profile_year if completed else "Irregular"), True
     cursor.execute("""
         SELECT program
         FROM students
