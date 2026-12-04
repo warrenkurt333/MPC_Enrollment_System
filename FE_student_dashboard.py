@@ -1815,12 +1815,54 @@ def show_enrollment_status_page():
                         parent=studentDashboard
                     )
                     return
-                if not messagebox.askyesno(
-                    "Submit Subject Approval",
-                    "Submit your final Accept/Reject decisions? "
-                    "You cannot change them after submission.",
-                    parent=studentDashboard
-                ):
+                confirm_dialog = customtkinter.CTkToplevel(studentDashboard)
+                confirm_dialog.title("Confirm Subject Decisions")
+                confirm_dialog.geometry("470x230")
+                confirm_dialog.resizable(False, False)
+                confirm_dialog.transient(studentDashboard)
+                confirm_dialog.grab_set()
+                customtkinter.CTkLabel(
+                    confirm_dialog,
+                    text="Proceed with your subject decisions?",
+                    font=("Segoe UI", 18, "bold"),
+                    text_color=COLORS["purple"]
+                ).pack(anchor="w", padx=24, pady=(24, 8))
+                customtkinter.CTkLabel(
+                    confirm_dialog,
+                    text=(
+                        "Your Accept/Reject decisions will be submitted as final. "
+                        "You cannot change them after proceeding."
+                    ),
+                    font=("Segoe UI", 12), text_color=COLORS["muted"],
+                    wraplength=420, justify="left"
+                ).pack(anchor="w", padx=24, pady=(0, 18))
+                confirmation = {"proceed": False}
+                decision_buttons = customtkinter.CTkFrame(
+                    confirm_dialog, fg_color="transparent"
+                )
+                decision_buttons.pack(fill="x", padx=24, pady=(0, 20))
+
+                def cancel_subject_submission():
+                    confirmation["proceed"] = False
+                    confirm_dialog.destroy()
+
+                def proceed_subject_submission():
+                    confirmation["proceed"] = True
+                    confirm_dialog.destroy()
+
+                create_styled_button(
+                    decision_buttons, text="PROCEED", width=150, height=40,
+                    fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
+                    text_color="#111111", command=proceed_subject_submission
+                ).pack(side="right", padx=(8, 0))
+                create_styled_button(
+                    decision_buttons, text="CANCEL", width=130, height=40,
+                    fg_color=COLORS["muted"], hover_color="#5F5F5F",
+                    text_color="white", command=cancel_subject_submission
+                ).pack(side="right")
+                confirm_dialog.protocol("WM_DELETE_WINDOW", cancel_subject_submission)
+                studentDashboard.wait_window(confirm_dialog)
+                if not confirmation["proceed"]:
                     return
                 saved, result = submit_student_subject_approval(
                     user_id, decisions
