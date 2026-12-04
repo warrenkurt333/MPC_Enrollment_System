@@ -50,6 +50,12 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
                 academic_period_id INTEGER NOT NULL,
                 status TEXT NOT NULL
             );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL
+            );
 
             INSERT INTO users(user_id, role, full_name) VALUES (7, 'Program Chair', 'Chair');
             INSERT INTO users(user_id, role, full_name) VALUES (8, 'Student', 'First Year Student');
@@ -63,9 +69,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             INSERT INTO academic_periods VALUES (3, '2026-2027', 'First Semester');
             INSERT INTO curriculum_subjects VALUES (201, 1, 'First Year');
             INSERT INTO curriculum_subjects VALUES (202, 1, 'Second Year');
-            INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment');
-            INSERT INTO enrollments VALUES (302, 102, 3, 'For Assessment');
-            INSERT INTO enrollments VALUES (303, 103, 3, 'For Assessment');
+            INSERT INTO enrollment_requests VALUES (501, 101, 3, 'Program Chair Verified');
+            INSERT INTO enrollment_requests VALUES (502, 102, 3, 'Program Chair Verified');
+            INSERT INTO enrollment_requests VALUES (503, 103, 3, 'Program Chair Verified');
         """)
 
         self.connection.execute("""
@@ -101,6 +107,14 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         ok, rows = get_section_eligible_students(7, 401)
         self.assertTrue(ok, rows)
         self.assertEqual([row[0] for row in rows], [101])
+
+    def test_requesting_student_is_listed_even_without_enrollment_record(self):
+        ok, rows = get_section_eligible_students(7, 401)
+        self.assertTrue(ok, rows)
+        self.assertEqual([row[0] for row in rows], [101])
+        self.assertIsNone(self.connection.execute(
+            "SELECT 1 FROM enrollments WHERE student_record_id = 101"
+        ).fetchone())
 
     def test_assignment_rejects_student_from_different_year_level(self):
         ok, message = assign_student_to_section(7, 401, 102)
