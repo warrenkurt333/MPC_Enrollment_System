@@ -2390,85 +2390,6 @@ enrolled_value.pack()
 
 
 
-# Latest enrolled students shown directly on the Dashboard
-recent_students_panel = ctk.CTkFrame(
-    main_content,
-    fg_color="#FFFFFF",
-    corner_radius=12,
-    border_width=1,
-    border_color=COLORS["border"]
-)
-recent_students_panel.pack(
-    fill="both", expand=True, padx=30, pady=(18, 20)
-)
-
-ctk.CTkLabel(
-    recent_students_panel,
-    text="10 MOST RECENTLY ENROLLED STUDENTS",
-    font=("Segoe UI", 16, "bold"),
-    text_color=COLORS["purple"]
-).pack(anchor="w", padx=16, pady=(14, 8))
-
-recent_students_table = ctk.CTkFrame(
-    recent_students_panel, fg_color="#FFFFFF", corner_radius=8
-)
-recent_students_table.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-
-recent_student_columns = [
-    ("Student ID", 130),
-    ("Full Name", 300),
-    ("Year Level", 150),
-    ("Classification", 170),
-    ("Enrollment Status", 150),
-]
-for column_index, (heading, width) in enumerate(recent_student_columns):
-    recent_students_table.grid_columnconfigure(column_index, weight=1, minsize=width)
-    ctk.CTkLabel(
-        recent_students_table,
-        text=heading,
-        width=width,
-        font=("Segoe UI", 11, "bold"),
-        text_color="#FFFFFF",
-        fg_color=COLORS["purple"],
-        corner_radius=5
-    ).grid(row=0, column=column_index, padx=3, pady=4, sticky="ew")
-
-try:
-    recent_students = get_program_students(program_code, user_id)
-except Exception as error:
-    recent_students = []
-    ctk.CTkLabel(
-        recent_students_table,
-        text=f"Unable to load enrolled students: {error}",
-        font=("Segoe UI", 12),
-        text_color="#A33A3A",
-        wraplength=760
-    ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=14)
-
-if not recent_students:
-    ctk.CTkLabel(
-        recent_students_table,
-        text="No enrolled students found for your assigned program.",
-        font=("Segoe UI", 12),
-        text_color=COLORS["purple_mid"]
-    ).grid(row=1, column=0, columnspan=len(recent_student_columns), padx=10, pady=18)
-else:
-    for row_index, student in enumerate(recent_students, start=1):
-        for column_index, value in enumerate(student):
-            ctk.CTkLabel(
-                recent_students_table,
-                text=str(value if value is not None else ""),
-                width=recent_student_columns[column_index][1],
-                font=("Segoe UI", 11),
-                text_color=COLORS["purple"],
-                fg_color=COLORS["background"] if row_index % 2 else "#FFFFFF",
-                anchor="w"
-            ).grid(
-                row=row_index, column=column_index,
-                padx=3, pady=3, sticky="ew"
-            )
-
-
 # Sidebar Title
 sidebarTitle = ctk.CTkLabel(
     sidebar,
@@ -2497,7 +2418,6 @@ sidebar_navigation = []
 
 navigation_buttons = [
     "Dashboard",
-    "Student List",
     "Enrollment Verification",
     "Subject Selection",
     "Enrollment Records",
@@ -2505,7 +2425,6 @@ navigation_buttons = [
 ]
 
 navigation_actions = {
-    "Student List": open_student_list_window,
     "Enrollment Verification": open_enrollment_verification_window,
     "Subject Selection": open_subject_selection_window,
     "Enrollment Records": open_enrollment_records_window,
