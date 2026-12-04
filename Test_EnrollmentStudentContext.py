@@ -61,6 +61,7 @@ class StudentEnrollmentContextReadTests(unittest.TestCase):
             );
             CREATE TABLE curriculum_subjects (
                 curriculum_subject_id INTEGER PRIMARY KEY,
+                subject_id INTEGER,
                 display_order INTEGER
             );
             CREATE TABLE subjects (
@@ -106,7 +107,9 @@ class StudentEnrollmentContextReadTests(unittest.TestCase):
             """, (request_type,))
         if with_subject:
             self.anchor.executescript("""
-                INSERT INTO curriculum_subjects VALUES (30, 1);
+                INSERT INTO curriculum_subjects
+                    (curriculum_subject_id, subject_id, display_order)
+                VALUES (30, 40, 1);
                 INSERT INTO subjects VALUES (40, 'MATH101', 'College Algebra');
                 INSERT INTO student_subjects
                     (student_subject_id, student_record_id, academic_period_id,
