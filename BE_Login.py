@@ -187,60 +187,41 @@ def login_user(email, password):
         connection.close()
 
 
-def complete_first_login(user_id, new_password, question, answer):
-    if not all([
-        str(user_id).strip(),
-        new_password,
-        question and question.strip(),
-        answer and answer.strip()
-    ]):
-        return False, "Please complete all first-login setup fields."
+def complete_first_login(user_id, new_password, question=None, answer=None):
+    """Complete first-login password setup; security questions are no longer used."""
+    if not str(user_id).strip() or not new_password:
+        return False, "Please enter and confirm your new password."
 
     password_ok, password_message = validate_password_strength(new_password)
     if not password_ok:
         return False, password_message
 
-    if len(answer.strip()) < 2:
-        return False, "Your security answer must contain at least 2 characters."
-
     password_hash = hash_password(new_password)
-    answer_hash = hash_security_answer(answer)
-
     connection = connect_db()
     cursor = connection.cursor()
-
     try:
         cursor.execute("""
             UPDATE users
             SET password = ?,
-                security_question = ?,
-                security_answer_hash = ?,
+                security_question = NULL,
+                security_answer_hash = NULL,
                 must_change_password = 0
             WHERE user_id = ?
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
               AND COALESCE(account_status, 'Active') = 'Active'
               AND must_change_password = 1
-        """, (
-            password_hash,
-            question.strip(),
-            answer_hash,
-            user_id
-        ))
-
+        """, (password_hash, user_id))
         if cursor.rowcount != 1:
             connection.rollback()
             return False, (
                 "First-login setup is not pending for this account. "
                 "Please sign in again."
             )
-
         connection.commit()
-        return True, "Password and account recovery setup completed."
-
-    except Exception as error:
+        return True, "Password updated successfully."
+    except Exception:
         connection.rollback()
-        return False, f"Unable to complete account setup: {error}"
-
+        return False, "Unable to complete first-login password setup."
     finally:
         connection.close()
 
