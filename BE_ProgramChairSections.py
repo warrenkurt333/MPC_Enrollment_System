@@ -259,15 +259,17 @@ def get_section_eligible_students(chair_user_id, section_id):
         placeholders = ", ".join("?" for _ in matching_year_labels)
         cursor.execute(f"""
             SELECT s.student_record_id, s.student_id, u.full_name, s.year_level
-            FROM enrollments e
-            JOIN students s ON s.student_record_id = e.student_record_id
+            FROM enrollment_requests er
+            JOIN students s ON s.student_record_id = er.student_record_id
             JOIN users u ON u.user_id = s.user_id
             LEFT JOIN student_section_assignments asa
                 ON asa.student_record_id = s.student_record_id
-               AND asa.academic_period_id = e.academic_period_id
-            WHERE e.academic_period_id = ?
+               AND asa.academic_period_id = er.academic_period_id
+            WHERE er.academic_period_id = ?
+              AND LOWER(TRIM(COALESCE(er.status, ''))) NOT IN ('rejected', 'abandoned')
               AND asa.assignment_id IS NULL
               AND LOWER(TRIM(u.role)) = 'student'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
               AND LOWER(TRIM(s.year_level)) IN ({placeholders})
@@ -307,16 +309,19 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
             SELECT s.year_level
             FROM students s
             JOIN users u ON u.user_id = s.user_id
-            JOIN enrollments e ON e.student_record_id = s.student_record_id
+            JOIN enrollment_requests er
+              ON er.student_record_id = s.student_record_id
+             AND er.academic_period_id = ?
             WHERE s.student_record_id = ?
-              AND e.academic_period_id = ?
+              AND LOWER(TRIM(er.status)) NOT IN ('rejected', 'abandoned')
               AND LOWER(TRIM(u.role)) = 'student'
+              AND COALESCE(u.account_status, 'Active') = 'Active'
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
-        """, (student_record_id, academic_period_id, program_code))
+        """, (academic_period_id, student_record_id, program_code))
         student = cursor.fetchone()
         if student is None:
-            return False, "Only students enrolled in your program for this academic period can be assigned."
+            return False, "Only students with an active enrollment request in your program for this academic period can be assigned."
 
         cursor.execute("""
             SELECT 1
