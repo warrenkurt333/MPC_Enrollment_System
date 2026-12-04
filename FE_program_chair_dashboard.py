@@ -2209,7 +2209,7 @@ def open_subject_selection_window():
                 hover_color="#59436F",
                 command=update_selected_units
             )
-            if is_completed:
+            if is_completed or not matches_semester:
                 checkbox.configure(state="disabled")
             subject_checkboxes.append((subject, checkbox))
 
