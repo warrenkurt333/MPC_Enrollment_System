@@ -65,7 +65,7 @@ class AddStudentTests(unittest.TestCase):
         self.connect_patch.stop()
         self.anchor.close()
 
-    def _add(self, student_id="DEMO-001", full_name="Demo Student",
+    def _add(self, student_id="100001", full_name="Demo Student",
              email="demo@mpc.edu.ph", program="BSCpE",
              year_level="1st Year", password="StrongPass2026"):
         return add_student(
@@ -75,13 +75,13 @@ class AddStudentTests(unittest.TestCase):
     def test_rejects_non_admin_account_without_creating_student(self):
         self.anchor.execute("INSERT INTO users (full_name, email, password, role) VALUES ('Student', 'student@mpc.edu.ph', 'x', 'Student')")
         self.anchor.commit()
-        success, message = add_student(2, 'DEMO-002', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
+        success, message = add_student(2, '100002', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
         self.assertFalse(success)
         self.assertEqual(message, 'Admin authorization required.')
         self.assertEqual(self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0], 0)
 
     def test_rejects_missing_admin_without_creating_student(self):
-        success, message = add_student(999, 'DEMO-003', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
+        success, message = add_student(999, '100003', 'Demo Student', 'demo@mpc.edu.ph', 'BSCpE', '1st Year', 'StrongPass2026')
         self.assertFalse(success)
         self.assertEqual(message, 'Admin authorization required.')
         self.assertEqual(self.anchor.execute("SELECT COUNT(*) FROM students").fetchone()[0], 0)
@@ -97,7 +97,7 @@ class AddStudentTests(unittest.TestCase):
 
     def test_creates_student_and_normalizes_saved_fields(self):
         success, message = self._add(
-            student_id="  DEMO-001  ",
+            student_id="  100001  ",
             full_name="  Demo Student  ",
             email="  DEMO@MPC.EDU.PH  ",
             program="CPE",
@@ -112,13 +112,13 @@ class AddStudentTests(unittest.TestCase):
         student = self.anchor.execute("""
             SELECT student_id, program, year_level FROM students
             WHERE student_id = ?
-        """, ("DEMO-001",)).fetchone()
+        """, ("100001",)).fetchone()
 
         self.assertEqual(user[:4], (
             "Demo Student", "demo@mpc.edu.ph", "Student", 1
         ))
         self.assertTrue(verify_password("StrongPass2026", user[4]))
-        self.assertEqual(student, ("DEMO-001", "BSCpE", "2nd Year"))
+        self.assertEqual(student, ("100001", "BSCpE", "2nd Year"))
 
     def test_accepts_all_supported_program_aliases_and_year_levels(self):
         cases = (
@@ -131,7 +131,7 @@ class AddStudentTests(unittest.TestCase):
         for index, (program, year_level, expected_program) in enumerate(cases):
             with self.subTest(program=program, year_level=year_level):
                 success, message = self._add(
-                    student_id=f"DEMO-{index:03d}",
+                    student_id=f"{100100 + index}",
                     email=f"demo{index}@mpc.edu.ph",
                     program=program,
                     year_level=year_level,
@@ -140,13 +140,13 @@ class AddStudentTests(unittest.TestCase):
                 saved = self.anchor.execute(
                     "SELECT program, year_level FROM students "
                     "WHERE student_id = ?",
-                    (f"DEMO-{index:03d}",),
+                    (f"{100100 + index}",),
                 ).fetchone()
                 self.assertEqual(saved, (expected_program, year_level))
 
     def test_rejects_each_missing_required_field_without_database_access(self):
         valid = {
-            "student_id": "DEMO-001",
+            "student_id": "100001",
             "full_name": "Demo Student",
             "email": "demo@mpc.edu.ph",
             "program": "BSCpE",
@@ -162,6 +162,13 @@ class AddStudentTests(unittest.TestCase):
                 self.assertFalse(success)
                 self.assertEqual(message, "Please complete all fields.")
                 connect.assert_not_called()
+
+    def test_rejects_non_numeric_student_id_without_database_access(self):
+        with patch("BE_AddStudent.connect_db") as connect:
+            success, message = self._add(student_id="ABC-123")
+        self.assertFalse(success)
+        self.assertEqual(message, "Student ID must contain numbers only.")
+        connect.assert_not_called()
 
     def test_rejects_non_mpc_email_without_database_access(self):
         with patch("BE_AddStudent.connect_db") as connect:
@@ -188,7 +195,7 @@ class AddStudentTests(unittest.TestCase):
         self.assertTrue(success, message)
         saved = self.anchor.execute(
             "SELECT program FROM students WHERE student_id = ?",
-            ("DEMO-001",),
+            ("100001",),
         ).fetchone()
         self.assertEqual(saved, ("BSIT",))
 
@@ -211,7 +218,7 @@ class AddStudentTests(unittest.TestCase):
     def test_duplicate_email_returns_integrity_error_message(self):
         self.assertTrue(self._add()[0])
         success, message = self._add(
-            student_id="DEMO-002", full_name="Another Student"
+            student_id="100002", full_name="Another Student"
         )
         self.assertFalse(success)
         self.assertEqual(message, "Email or Student ID already exists.")
@@ -222,7 +229,7 @@ class AddStudentTests(unittest.TestCase):
     def test_duplicate_student_id_rolls_back_new_user(self):
         self.assertTrue(self._add()[0])
         success, message = self._add(
-            student_id="DEMO-001",
+            student_id="100001",
             full_name="Another Student",
             email="another@mpc.edu.ph",
         )
