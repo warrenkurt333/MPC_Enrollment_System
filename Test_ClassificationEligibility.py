@@ -43,13 +43,15 @@ class ClassificationEligibilityTests(unittest.TestCase):
                 (2, 'ENG101', 'English 1'),
                 (3, 'MATH201', 'Mathematics 2'),
                 (4, 'ENG201', 'English 2'),
-                (5, 'OPTIONAL', 'Optional Subject');
+                (5, 'OPTIONAL', 'Optional Subject'),
+                (6, 'CPE301', 'Computer Engineering 3');
             INSERT INTO curriculum_subjects VALUES
                 (101, 1, 1, 'First Year', 'First Semester', 1, 1, 1),
                 (102, 1, 2, 'First Year', 'Second Semester', 2, 1, 1),
                 (201, 1, 3, 'Second Year', 'First Semester', 3, 1, 1),
                 (202, 1, 4, 'Second Year', 'Second Semester', 4, 1, 1),
-                (999, 1, 5, 'First Year', 'First Semester', 5, 1, 0);
+                (301, 1, 6, 'Third Year', 'First Semester', 5, 1, 1),
+                (999, 1, 5, 'First Year', 'First Semester', 6, 1, 0);
         """)
 
     def tearDown(self):
@@ -87,6 +89,16 @@ class ClassificationEligibilityTests(unittest.TestCase):
         result = self.eligibility('3rd Year')
         self.assertEqual(result['total'], 4)
         self.assertEqual([row['subject_code'] for row in result['missing']], ['ENG201'])
+
+    def test_fourth_year_requires_all_first_second_and_third_year_subjects(self):
+        for curriculum_id in (101, 102, 201, 202):
+            self.add_grade(curriculum_id)
+        result = self.eligibility('4th Year')
+        self.assertEqual(result['total'], 5)
+        self.assertEqual(
+            [row['subject_code'] for row in result['missing']],
+            ['CPE301'],
+        )
 
     def test_unreleased_failed_and_dropped_subjects_do_not_qualify(self):
         self.add_grade(101)
