@@ -104,6 +104,16 @@ class ClassificationEligibilityTests(unittest.TestCase):
             ['ENG101'],
         )
 
+
+    def test_dropped_required_subject_does_not_qualify(self):
+        self.add_grade(101)
+        self.add_grade(102, status='DROP')
+        result = self.eligibility('2nd Year')
+        self.assertEqual(
+            [row['subject_code'] for row in result['missing']],
+            ['ENG101'],
+        )
+
     def test_optional_subject_is_not_required_for_progression(self):
         self.add_grade(101)
         self.add_grade(102)
