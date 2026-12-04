@@ -724,13 +724,10 @@ def _classification_year_rank(value):
 def _get_classification_missing_subjects(cursor, user_id, classification):
     """Check every required curriculum subject from earlier year levels."""
     classification = str(classification or "").strip()
-    if classification == "Irregular":
-        return {"missing": [], "total": 0, "error": None}
+    is_irregular = classification == "Irregular"
     target_rank = _classification_year_rank(classification)
-    if target_rank is None:
+    if not is_irregular and target_rank is None:
         return {"missing": [], "total": 0, "error": "Select a valid year-level classification."}
-    if target_rank == 1:
-        return {"missing": [], "total": 0, "error": None}
     cursor.execute("""
         SELECT st.student_record_id, st.program
         FROM students st JOIN users u ON u.user_id = st.user_id
@@ -740,6 +737,58 @@ def _get_classification_missing_subjects(cursor, user_id, classification):
     student = cursor.fetchone()
     if not student:
         return {"missing": [], "total": 0, "error": "Active student record not found."}
+
+    # A student with any released grade mapped to this program's curriculum
+    # cannot restart as a new 1st Year student or bypass progression as Irregular.
+    if is_irregular or target_rank == 1:
+        cursor.execute("""
+            SELECT COUNT(DISTINCT subject_code)
+            FROM (
+                SELECT s.subject_code AS subject_code
+                FROM student_subjects ss
+                JOIN grades g ON g.student_subject_id = ss.student_subject_id
+                JOIN curriculum_subjects cs
+                  ON cs.curriculum_subject_id = ss.curriculum_subject_id
+                JOIN programs p ON p.program_id = cs.program_id
+                JOIN subjects s ON s.subject_id = cs.subject_id
+                WHERE ss.student_record_id = ?
+                  AND UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+                      UPPER(REPLACE(TRIM(?), ' ', ''))
+                  AND g.is_released = 1
+                  AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+                UNION
+                SELECT s.subject_code AS subject_code
+                FROM enrollment_requests er
+                JOIN enrollment_request_subjects ers
+                  ON ers.request_id = er.request_id
+                JOIN programs p
+                  ON UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+                     UPPER(REPLACE(TRIM(?), ' ', ''))
+                JOIN subjects s
+                  ON UPPER(REPLACE(TRIM(s.subject_code), ' ', '')) =
+                     UPPER(REPLACE(TRIM(ers.subject_code), ' ', ''))
+                WHERE er.student_record_id = ?
+                  AND er.status = 'Grades Released'
+                  AND COALESCE(ers.previous_grade_released, 0) = 1
+            ) released_history
+        """, (student[0], student[1], student[1], student[0]))
+        released_grade_count = int(cursor.fetchone()[0] or 0)
+        if released_grade_count:
+            return {
+                "missing": [], "total": released_grade_count,
+                "existing_released_grades": released_grade_count,
+                "error": (
+                    f"Cannot select {classification}. We found "
+                    f"{released_grade_count} subject(s) with released grades "
+                    "in your curriculum. Choose the year level supported by "
+                    "your completed curriculum subjects, or ask the Registrar "
+                    "to review your academic records."
+                ),
+            }
+        return {
+            "missing": [], "total": 0,
+            "existing_released_grades": 0, "error": None,
+        }
 
     cursor.execute("PRAGMA table_info(curriculum_subjects)")
     columns = {row[1] for row in cursor.fetchall()}
