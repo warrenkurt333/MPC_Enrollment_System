@@ -25,6 +25,21 @@ def hash_password(password):
     return salt.hex() + "$" + password_hash.hex()
 
 
+
+def _record_password_reset_cooldown(cursor, target_user_id):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_cooldowns (
+            user_id INTEGER PRIMARY KEY,
+            last_reset_at TEXT NOT NULL
+        )
+    """)
+    cursor.execute("""
+        INSERT INTO password_reset_cooldowns (user_id, last_reset_at)
+        VALUES (?, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id) DO UPDATE SET last_reset_at = CURRENT_TIMESTAMP
+    """, (target_user_id,))
+
+
 def get_program_chair_accounts(admin_user_id):
     connection = connect_db()
     cursor = connection.cursor()
@@ -98,6 +113,7 @@ def reset_program_chair_password(
               AND role = 'Program Chair'
         """, (password_hash, program_chair_user_id))
 
+        _record_password_reset_cooldown(cursor, program_chair_user_id)
         connection.commit()
         return True, "Program Chair password reset successfully!"
 
@@ -154,6 +170,7 @@ def reset_user_password(admin_user_id, target_user_id, new_password):
             connection.rollback()
             return False, "Password reset could not be completed."
 
+        _record_password_reset_cooldown(cursor, target_user_id)
         connection.commit()
         return True, (
             f"{target[0]} password reset successfully. "
