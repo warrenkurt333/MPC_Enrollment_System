@@ -28,17 +28,17 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
     requested_program = program.strip()
     allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"}
 
-    if not str(student_id or "").strip().isdigit():
-        return False, "Student ID must contain numbers only."
     if not all([
-        str(student_id).strip(),
-        full_name.strip(),
-        email.strip(),
-        program.strip(),
-        year_level.strip(),
+        str(student_id or "").strip(),
+        str(full_name or "").strip(),
+        str(email or "").strip(),
+        str(program or "").strip(),
+        str(year_level or "").strip(),
         password
     ]):
         return False, "Please complete all fields."
+    if not str(student_id).strip().isdigit():
+        return False, "Student ID must contain numbers only."
     normalized_email = normalize_mpc_email(email)
     if normalized_email is None:
         return False, "Please use an @mpc.edu.ph school email address."
