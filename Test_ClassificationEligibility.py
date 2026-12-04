@@ -137,6 +137,19 @@ class ClassificationEligibilityTests(unittest.TestCase):
         self.assertEqual(self.eligibility('1st Year')['total'], 0)
         self.assertEqual(self.eligibility('Irregular')['missing'], [])
 
+    def test_first_year_and_irregular_are_blocked_when_released_grades_exist(self):
+        self.add_grade(101, grade='5.00', released=1)
+        for classification in ('1st Year', 'Irregular'):
+            with self.subTest(classification=classification):
+                result = self.eligibility(classification)
+                self.assertIn('released grades', result['error'])
+                self.assertEqual(result['existing_released_grades'], 1)
+
+    def test_unreleased_grade_does_not_block_first_year_or_irregular(self):
+        self.add_grade(101, released=0)
+        self.assertIsNone(self.eligibility('1st Year')['error'])
+        self.assertIsNone(self.eligibility('Irregular')['error'])
+
 
 if __name__ == '__main__':
     unittest.main()
