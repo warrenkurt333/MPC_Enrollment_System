@@ -894,45 +894,106 @@ def get_student_classification_eligibility(user_id, classification):
 def _determine_previous_term_classification(
     cursor, student_record_id, period_id, year_level=None
 ):
-    """Return year-level classification for new/regular students, or Irregular."""
-    profile_year = normalize_year_level(year_level) or "Irregular"
-    if not period_id:
-        # No prior term is available to evaluate. Preserve the year level
-        # already recorded in the student's profile instead of resetting
-        # every student to 1st Year.
-        return profile_year, False
+    """Derive classification from completed required curriculum years.
 
+    Only released passing grades (1.00-3.00) count. A year is completed
+    when every active/required subject in that curriculum year has such a
+    grade, regardless of the term in which the grade was earned.
+    """
     cursor.execute("""
-        SELECT enrollment_id
-        FROM enrollments
+        SELECT program
+        FROM students
         WHERE student_record_id = ?
-          AND academic_period_id = ?
-          AND status = 'Enrolled'
-        ORDER BY enrollment_id DESC
-        LIMIT 1
-    """, (student_record_id, period_id))
-    enrollment = cursor.fetchone()
-    if not enrollment:
-        # No enrolled record in the prior term means there is no grade history
-        # to classify. Use the authoritative profile year level as the fallback.
-        return profile_year, False
+    """, (student_record_id,))
+    student = cursor.fetchone()
+    if not student or not student[0]:
+        return "1st Year", bool(period_id)
 
-    cursor.execute("""
-        SELECT ss.status, g.final_grade, g.is_released
-        FROM student_subjects ss
-        LEFT JOIN grades g
-            ON g.student_subject_id = ss.student_subject_id
-        WHERE ss.student_record_id = ?
-          AND ss.academic_period_id = ?
-    """, (student_record_id, period_id))
-    subjects = cursor.fetchall()
-    completed_all = bool(subjects) and all(
-        str(status or "").strip().upper() != "DROP"
-        and bool(is_released)
-        and _is_released_passing_grade(grade)
-        for status, grade, is_released in subjects
-    )
-    return (profile_year if completed_all else "Irregular"), True
+    program_code = student[0]
+    cursor.execute("PRAGMA table_info(curriculum_subjects)")
+    curriculum_columns = {row[1] for row in cursor.fetchall()}
+    if not curriculum_columns:
+        return normalize_year_level(year_level) or "1st Year", bool(period_id)
+
+    filters = []
+    if "is_required" in curriculum_columns:
+        filters.append("COALESCE(cs.is_required, 1) = 1")
+    if "is_active" in curriculum_columns:
+        filters.append("COALESCE(cs.is_active, 1) = 1")
+    curriculum_filter = (" AND " + " AND ".join(filters)) if filters else ""
+
+    cursor.execute(f"""
+        SELECT cs.year_level, cs.curriculum_subject_id,
+               COALESCE(
+                   (
+                       SELECT g.final_grade
+                       FROM student_subjects ss
+                       JOIN grades g ON g.student_subject_id = ss.student_subject_id
+                       WHERE ss.student_record_id = ?
+                         AND ss.curriculum_subject_id = cs.curriculum_subject_id
+                         AND g.is_released = 1
+                         AND UPPER(TRIM(COALESCE(ss.status, ''))) <> 'DROP'
+                       ORDER BY ss.student_subject_id DESC
+                       LIMIT 1
+                   ),
+                   (
+                       SELECT ers.previous_grade
+                       FROM enrollment_requests er
+                       JOIN enrollment_request_subjects ers
+                         ON ers.request_id = er.request_id
+                       JOIN subjects prior_subject
+                         ON UPPER(REPLACE(TRIM(prior_subject.subject_code), ' ', '')) =
+                            UPPER(REPLACE(TRIM(ers.subject_code), ' ', ''))
+                       WHERE er.student_record_id = ?
+                         AND er.status = 'Grades Released'
+                         AND COALESCE(ers.previous_grade_released, 0) = 1
+                         AND prior_subject.subject_id = cs.subject_id
+                       ORDER BY er.request_id DESC, ers.request_subject_id DESC
+                       LIMIT 1
+                   )
+               ) AS released_grade
+        FROM programs p
+        JOIN curriculum_subjects cs ON cs.program_id = p.program_id
+        WHERE UPPER(REPLACE(TRIM(p.program_code), ' ', '')) =
+              UPPER(REPLACE(TRIM(?), ' ', ''))
+        {curriculum_filter}
+    """, (student_record_id, student_record_id, program_code))
+    rows = cursor.fetchall()
+
+    def rank(value):
+        return {
+            "1st year": 1, "first year": 1,
+            "2nd year": 2, "second year": 2,
+            "3rd year": 3, "third year": 3,
+            "4th year": 4, "fourth year": 4,
+        }.get(str(value or "").strip().casefold())
+
+    year_subjects = {1: [], 2: [], 3: [], 4: []}
+    has_any_released_grade = False
+    for year_value, _curriculum_subject_id, grade in rows:
+        year = rank(year_value)
+        if year is None:
+            continue
+        year_subjects[year].append(grade)
+        if grade is not None:
+            has_any_released_grade = True
+
+    # No released grade history means the student is starting the curriculum.
+    if not has_any_released_grade:
+        return "1st Year", bool(period_id)
+
+    completed_years = 0
+    for year in range(1, 5):
+        subjects = year_subjects[year]
+        if not subjects or not all(_is_released_passing_grade(g) for g in subjects):
+            break
+        completed_years = year
+
+    if completed_years == 0:
+        return "Irregular", bool(period_id)
+    if completed_years >= 4:
+        return "4th Year", bool(period_id)
+    return ("2nd Year", "3rd Year", "4th Year")[completed_years - 1], bool(period_id)
 
 
 def get_student_enrollment_context(user_id):
