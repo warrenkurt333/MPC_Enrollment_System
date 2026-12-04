@@ -28,8 +28,10 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
     requested_program = program.strip()
     allowed_year_levels = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"}
 
+    if not str(student_id or "").strip().isdigit():
+        return False, "Student ID must contain numbers only."
     if not all([
-        student_id.strip(),
+        str(student_id).strip(),
         full_name.strip(),
         email.strip(),
         program.strip(),
