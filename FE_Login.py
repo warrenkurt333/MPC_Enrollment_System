@@ -38,15 +38,6 @@ except Exception as error:
 customtkinter.set_appearance_mode("light")
 customtkinter.set_default_color_theme("blue")
 
-SECURITY_QUESTIONS = [
-    "What was the name of your first school?",
-    "What is the name of your favorite teacher?",
-    "What city were you born in?",
-    "What is the name of your childhood best friend?",
-    "What was your favorite subject in school?"
-]
-
-
 
 
 def open_dashboard(user_data):
@@ -131,8 +122,7 @@ def open_first_login_setup(user_data):
     customtkinter.CTkLabel(
         card,
         text=(
-            "Before opening your dashboard, you must set a new "
-            "password and choose a security question for account recovery."
+            "Before opening your dashboard, you must set a new password."
         ),
         font=("Arial", 13),
         text_color="#666666",
