@@ -38,6 +38,22 @@ def _record_password_reset_cooldown(cursor, target_user_id):
         VALUES (?, CURRENT_TIMESTAMP)
         ON CONFLICT(user_id) DO UPDATE SET last_reset_at = CURRENT_TIMESTAMP
     """, (target_user_id,))
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_requests (
+            request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            status TEXT NOT NULL DEFAULT 'Pending',
+            processed_at TEXT,
+            reset_at TEXT
+        )
+    """)
+    cursor.execute("""
+        UPDATE password_reset_requests
+        SET status = 'Completed', processed_at = CURRENT_TIMESTAMP,
+            reset_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND status = 'Pending'
+    """, (target_user_id,))
 
 
 def get_program_chair_accounts(admin_user_id):
