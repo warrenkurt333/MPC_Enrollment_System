@@ -354,6 +354,7 @@ class GradeManagementQueryTests(unittest.TestCase):
         ).fetchone()[0], 0)
 
     def test_grade_correction_history_returns_authorized_audit_rows(self):
+        grades._ensure_grade_correction_table(self.db.cursor())
         self.db.execute("""
             INSERT INTO grade_correction_history
             (grade_id, student_subject_id, previous_grade, corrected_grade,
