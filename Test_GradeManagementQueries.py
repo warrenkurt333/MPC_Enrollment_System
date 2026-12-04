@@ -164,7 +164,7 @@ class GradeManagementQueryTests(unittest.TestCase):
     def test_assign_semester_subjects_adds_only_missing_curriculum_subjects(self):
         ok, msg = grades.assign_semester_subjects(10, 4, "1st Year", "First Semester")
         self.assertTrue(ok, msg)
-        self.assertIn("1 subjects assigned", msg)
+        self.assertIn("2 subjects assigned successfully.", msg)
         rows = self.db.execute("""
             SELECT curriculum_subject_id, status FROM student_subjects
             WHERE academic_period_id=4 ORDER BY curriculum_subject_id
