@@ -143,7 +143,13 @@ class EAFReleaseStatusTests(unittest.TestCase):
         ).fetchone()[0]
         connection.close()
         self.assertEqual(assessment, (0.0, 0.0))
-        self.assertEqual(item_count, 0)
+        # A rejected draft update must preserve the previously saved fee items.
+        self.assertEqual(item_count, 1)
+        existing_item = connection.execute(
+            "SELECT amount FROM enrollment_assessment_items "
+            "WHERE assessment_id = 50"
+        ).fetchone()
+        self.assertEqual(existing_item, (1000.0,))
 
     def test_invalid_enrollment_and_request_status_transitions_are_rejected(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
