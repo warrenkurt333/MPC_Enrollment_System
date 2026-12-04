@@ -136,37 +136,48 @@ def get_student_routing_details(cursor, student_record_id,
     if not student:
         return None
 
-    student_type = None
     _ensure_student_classification_column(cursor)
-    has_classification_column = False
     cursor.execute("PRAGMA table_info(enrollment_requests)")
     has_classification_column = any(
         row[1] == "student_classification" for row in cursor.fetchall()
     )
-    selected_classification = (
-        "COALESCE(student_classification, student_type)"
-        if has_classification_column else "student_type"
+    selected_columns = (
+        "student_type, student_classification"
+        if has_classification_column else "student_type, NULL"
     )
     if request_id is not None:
         cursor.execute(f"""
-            SELECT {selected_classification}
+            SELECT {selected_columns}
             FROM enrollment_requests
             WHERE request_id = ? AND student_record_id = ?
         """, (request_id, student_record_id))
-        request = cursor.fetchone()
-        if request:
-            student_type = request[0]
     elif academic_period_id is not None:
         cursor.execute(f"""
-            SELECT {selected_classification}
+            SELECT {selected_columns}
             FROM enrollment_requests
             WHERE student_record_id = ? AND academic_period_id = ?
             ORDER BY request_id DESC
             LIMIT 1
         """, (student_record_id, academic_period_id))
-        request = cursor.fetchone()
-        if request:
-            student_type = request[0]
+    else:
+        return None
+    request = cursor.fetchone()
+    if not request:
+        return None
+
+    legacy_type, saved_classification = request
+    normalized_type = str(legacy_type or "").strip().casefold()
+    if normalized_type == "regular":
+        # Regular requests are routed by the student's saved year level.
+        # This also repairs legacy requests misclassified as 1st Year when
+        # no previous-term enrollment existed.
+        student_type = normalize_year_level(student[1])
+    elif normalized_type == "irregular":
+        student_type = "Irregular"
+    elif normalized_type == "transferee":
+        student_type = "Transferee"
+    else:
+        student_type = saved_classification or legacy_type
 
     if not student_type:
         return None
