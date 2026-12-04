@@ -181,6 +181,11 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_student_released_eaf_returns_none_when_student_has_no_released_eaf(self):
+        self.anchor.execute(
+            "UPDATE enrollment_assessments SET status = 'Draft' WHERE assessment_id = 40"
+        )
+        self.anchor.commit()
+
         ok, result = eaf.get_student_released_eaf(4)
         self.assertTrue(ok, result)
         self.assertIsNone(result)
