@@ -132,13 +132,17 @@ def create_program_section(chair_user_id, academic_period_id, year_level, sectio
             return False, "Selected academic period does not exist."
 
         cursor.execute("""
-            SELECT 1 FROM curriculum_subjects
+            SELECT DISTINCT year_level
+            FROM curriculum_subjects
             WHERE program_id = ?
-              AND LOWER(TRIM(year_level)) = LOWER(TRIM(?))
               AND LOWER(TRIM(year_level)) <> 'mid-year'
-            LIMIT 1
-        """, (program_id, year_level))
-        if cursor.fetchone() is None:
+        """, (program_id,))
+        curriculum_years = [row[0] for row in cursor.fetchall()]
+        requested_year = normalize_curriculum_year_level(year_level).casefold()
+        if not any(
+            normalize_curriculum_year_level(curriculum_year).casefold() == requested_year
+            for curriculum_year in curriculum_years
+        ):
             return False, "Selected year level is not part of your assigned program's curriculum."
 
         cursor.execute("""
