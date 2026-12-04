@@ -160,7 +160,12 @@ class GradePrerequisiteTests(unittest.TestCase):
             INSERT INTO subjects VALUES (4, 'CPE103', 'Shared Subject')
         """)
         self.connection.execute("""
-            INSERT INTO curriculum_subjects VALUES (103, 1, 4, NULL)
+            INSERT INTO subjects VALUES (5, 'CPE104', 'Shared Subject')
+        """)
+        self.connection.execute("""
+            INSERT INTO curriculum_subjects VALUES
+                (103, 1, 4, NULL),
+                (104, 1, 5, NULL)
         """)
         self.connection.commit()
 
