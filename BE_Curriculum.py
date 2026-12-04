@@ -358,7 +358,6 @@ def get_student_curriculum_grades(user_id, program_code, *, allow_inactive=False
                         JOIN enrollment_request_subjects ers
                             ON ers.request_id = er.request_id
                         WHERE er.student_record_id = st.student_record_id
-                          AND er.status = 'Grades Released'
                           AND COALESCE(ers.previous_grade_released, 0) = 1
                           AND NOT EXISTS (
                               SELECT 1
