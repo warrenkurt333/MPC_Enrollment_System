@@ -24,6 +24,12 @@ def _ensure_reset_tables(cursor):
         CREATE INDEX IF NOT EXISTS idx_password_reset_requests_status
         ON password_reset_requests(status, requested_at)
     """)
+    # Enforce one pending request per user even when two clients submit at once.
+    cursor.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_password_reset_one_pending_per_user
+        ON password_reset_requests(user_id)
+        WHERE status = 'Pending'
+    """)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS password_reset_cooldowns (
             user_id INTEGER PRIMARY KEY,
@@ -93,6 +99,19 @@ def request_password_reset(email):
         """, (user_id,))
         connection.commit()
         return True, "Your password reset request was sent to the Admin Inbox."
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        try:
+            cursor.execute("""
+                SELECT request_id FROM password_reset_requests
+                WHERE user_id = ? AND status = 'Pending'
+                ORDER BY request_id DESC LIMIT 1
+            """, (user_id,))
+            if cursor.fetchone():
+                return True, "Your password reset request is already in the Admin Inbox."
+        except sqlite3.Error:
+            pass
+        return False, "Unable to submit password reset request because of a database integrity conflict."
     except Exception as error:
         connection.rollback()
         return False, f"Unable to submit password reset request: {error}"
