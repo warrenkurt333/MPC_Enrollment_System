@@ -524,6 +524,14 @@ def release_eaf(user_id, enrollment_id):
                 "Enrollment cannot be finalized because the linked enrollment "
                 "request is Rejected or Abandoned."
             )
+        if any(
+            status not in ("Subjects Assigned", "Grades Encoded")
+            for _request_id, status in linked_requests
+        ):
+            return False, (
+                "The linked enrollment request must be Subjects Assigned or "
+                "Grades Encoded before EAF release."
+            )
         cursor.execute("""
             SELECT COUNT(*) FROM enrollment_assessment_items
             WHERE assessment_id = ?
@@ -547,11 +555,25 @@ def release_eaf(user_id, enrollment_id):
         if cursor.rowcount != 1:
             raise sqlite3.Error("Enrollment status could not be updated.")
 
+        # Preserve the required grade-encoding stage even when the EAF
+        # release action completes the workflow in one atomic transaction.
+        for request_id, request_status in linked_requests:
+            if request_status == "Subjects Assigned":
+                cursor.execute("""
+                    UPDATE enrollment_requests
+                    SET status = 'Grades Encoded'
+                    WHERE request_id = ? AND status = 'Subjects Assigned'
+                """, (request_id,))
+                if cursor.rowcount != 1:
+                    raise sqlite3.Error(
+                        "Linked enrollment request could not enter Grades Encoded."
+                    )
+
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status NOT IN ('Grades Released', 'Rejected', 'Abandoned')
+              AND status = 'Grades Encoded'
         """, (student_record_id, period_id))
         if cursor.rowcount != len(linked_requests):
             raise sqlite3.Error("Linked enrollment request could not be marked as completed.")
