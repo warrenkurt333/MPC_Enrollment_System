@@ -772,7 +772,7 @@ def build_enrollment_control_page(parent, admin_user_id):
         font=("Segoe UI", 12, "bold"), text_color=DARK
     ).pack(anchor="w", pady=(0, 6))
     year_level_vars = {}
-    for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year"):
+    for year_level in ("1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"):
         variable = ctk.BooleanVar(value=False)
         year_level_vars[year_level] = variable
         ctk.CTkCheckBox(
