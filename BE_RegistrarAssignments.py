@@ -168,10 +168,13 @@ def get_student_routing_details(cursor, student_record_id,
     legacy_type, saved_classification = request
     normalized_type = str(legacy_type or "").strip().casefold()
     if normalized_type == "regular":
-        # Regular requests are routed by the student's saved year level.
-        # This also repairs legacy requests misclassified as 1st Year when
-        # no previous-term enrollment existed.
-        student_type = normalize_year_level(student[1])
+        # Use the submitted classification until EAF release applies it to
+        # the permanent student profile.
+        student_type = (
+            saved_classification
+            if normalize_year_level(saved_classification)
+            else normalize_year_level(student[1])
+        )
     elif normalized_type == "irregular":
         student_type = "Irregular"
     elif normalized_type == "transferee":
