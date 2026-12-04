@@ -111,8 +111,7 @@ def login_user(email, password):
         cursor.execute("""
             SELECT
                 user_id, full_name, password, role, email,
-                must_change_password, security_question,
-                security_answer_hash, COALESCE(account_status, 'Active')
+                must_change_password, COALESCE(account_status, 'Active')
             FROM users
             WHERE email = ? COLLATE NOCASE
               AND role IN ('Student', 'Registrar', 'Program Chair', 'Admin')
@@ -125,8 +124,7 @@ def login_user(email, password):
 
         (
             user_id, full_name, stored_hash, role, user_email,
-            must_change_password, security_question,
-            security_answer_hash, account_status
+            must_change_password, account_status
         ) = user
 
         if account_status != "Active":
@@ -143,9 +141,6 @@ def login_user(email, password):
             "program_id": None,
             "program_code": None,
             "must_change_password": bool(must_change_password),
-            "recovery_setup_complete": bool(
-                security_question and security_answer_hash
-            )
         }
 
         if role == "Student":
