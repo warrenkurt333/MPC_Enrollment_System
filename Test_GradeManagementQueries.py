@@ -38,7 +38,8 @@ class GradeManagementQueryTests(unittest.TestCase):
             );
             CREATE TABLE grades (
                 grade_id INTEGER PRIMARY KEY, student_subject_id INTEGER,
-                final_grade TEXT, is_released INTEGER
+                final_grade TEXT, is_released INTEGER,
+                encoded_by INTEGER, encoded_at TEXT
             );
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY, student_record_id INTEGER,
@@ -229,6 +230,7 @@ class GradeManagementQueryTests(unittest.TestCase):
 
 
     def test_set_drop_handles_update_that_changes_no_rows(self):
+        self.db.execute("DELETE FROM grades")
         self.db.execute("""
             CREATE TRIGGER ignore_drop_update
             BEFORE UPDATE ON student_subjects
@@ -242,6 +244,7 @@ class GradeManagementQueryTests(unittest.TestCase):
         self.assertIn("status was not updated", msg)
 
     def test_set_drop_rolls_back_when_update_raises_database_error(self):
+        self.db.execute("DELETE FROM grades")
         self.db.execute("""
             CREATE TRIGGER fail_drop_update
             BEFORE UPDATE ON student_subjects
