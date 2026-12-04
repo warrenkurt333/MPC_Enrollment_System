@@ -1470,8 +1470,8 @@ def get_registrar_enrollment_requests(
                         THEN 'Transferee'
                     WHEN LOWER(TRIM(er.student_type)) = 'regular' THEN
                         CASE
-                            WHEN er.student_classification IN
-                                ('1st Year', '2nd Year', '3rd Year', '4th Year')
+                            WHEN LOWER(REPLACE(TRIM(er.student_classification), ' ', '')) =
+                                 LOWER(REPLACE(TRIM(st.year_level), ' ', ''))
                                 THEN er.student_classification
                             ELSE CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
                                 WHEN '1styear' THEN '1st Year'
