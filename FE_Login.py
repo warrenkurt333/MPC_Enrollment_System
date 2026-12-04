@@ -9,7 +9,9 @@ sys.path.append(os.path.abspath(
 
 from UI_Styles import create_styled_button, maximize_window
 from BE_Login import (
-from BE_PasswordResetRequests import request_password_reset
+from BE_PasswordResetRequests import (
+    request_password_reset, get_password_reset_button_state
+)
     login_user, complete_first_login,
     validate_password_strength, initialize_login_database
 )
@@ -261,6 +263,7 @@ def open_forgot_password():
         show_login_error("")
     else:
         messagebox.showwarning("Password Reset Request", str(result), parent=login)
+    refresh_password_reset_button()
 
 
 def show_login_error(message, color="#C0392B"):
@@ -523,6 +526,16 @@ ForgotPasswordButton.place(
     relx=0.5, rely=0.91, relwidth=0.75,
     relheight=0.06, anchor=tkinter.CENTER
 )
+
+def refresh_password_reset_button(_event=None):
+    available, label = get_password_reset_button_state(schoolMail.get())
+    ForgotPasswordButton.configure(
+        text=label,
+        state="normal" if available else "disabled"
+    )
+
+schoolMail.bind("<FocusOut>", refresh_password_reset_button)
+login.bind("<FocusIn>", lambda _event: refresh_password_reset_button())
 
 login.bind("<Return>", lambda _event: handle_login())
 login.after(100, schoolMail.focus_set)
