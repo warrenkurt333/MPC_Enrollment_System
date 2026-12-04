@@ -266,7 +266,7 @@ def get_section_eligible_students(chair_user_id, section_id):
                 ON asa.student_record_id = s.student_record_id
                AND asa.academic_period_id = er.academic_period_id
             WHERE er.academic_period_id = ?
-              AND LOWER(TRIM(COALESCE(er.status, ''))) = 'program chair verified'
+              AND LOWER(TRIM(COALESCE(er.status, ''))) IN ('program chair verified', 'subjects assigned')
               AND asa.assignment_id IS NULL
               AND EXISTS (
                   SELECT 1
@@ -320,7 +320,7 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
               ON er.student_record_id = s.student_record_id
              AND er.academic_period_id = ?
             WHERE s.student_record_id = ?
-              AND LOWER(TRIM(er.status)) = 'program chair verified'
+              AND LOWER(TRIM(COALESCE(er.status, ''))) IN ('program chair verified', 'subjects assigned')
               AND LOWER(TRIM(u.role)) = 'student'
               AND EXISTS (
                   SELECT 1
@@ -335,7 +335,7 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         """, (academic_period_id, student_record_id, program_code))
         student = cursor.fetchone()
         if student is None:
-            return False, "Only students with a Program Chair verified enrollment request and at least one assigned subject for this academic period can be assigned."
+            return False, "Only students with a verified or Subjects Assigned enrollment request and at least one assigned subject for this academic period can be assigned."
 
         cursor.execute("""
             SELECT 1
