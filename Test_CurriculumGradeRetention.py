@@ -620,7 +620,8 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
                 program TEXT NOT NULL
             );
             CREATE TABLE academic_periods (
-                academic_period_id INTEGER PRIMARY KEY
+                academic_period_id INTEGER PRIMARY KEY,
+                semester TEXT NOT NULL DEFAULT 'First Semester'
             );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY,
@@ -670,6 +671,7 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
                     "selected_subjects": [{
                         "curriculum_subject_id": 101,
                         "subject_code": "CPE101",
+                        "semester": "First Semester",
                         "units": 3,
                     }],
                     "total_units": 3,
