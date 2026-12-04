@@ -19,13 +19,41 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL,
-                academic_status TEXT NOT NULL DEFAULT 'Continuing'
+                academic_status TEXT NOT NULL DEFAULT 'Continuing',
+                program TEXT NOT NULL DEFAULT 'BSCpE',
+                year_level TEXT NOT NULL DEFAULT '1st Year'
             );
             INSERT INTO users (user_id, role) VALUES (100, 'Student');
             INSERT INTO students (student_record_id, user_id) VALUES (10, 100);
             CREATE TABLE programs (
                 program_id INTEGER PRIMARY KEY,
                 program_code TEXT NOT NULL
+            );
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                subject_id INTEGER NOT NULL,
+                year_level TEXT,
+                semester TEXT,
+                display_order INTEGER
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                status TEXT,
+                created_at TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE document_requirements (
                 requirement_id INTEGER PRIMARY KEY,

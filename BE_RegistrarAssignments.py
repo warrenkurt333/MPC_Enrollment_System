@@ -168,13 +168,9 @@ def get_student_routing_details(cursor, student_record_id,
     legacy_type, saved_classification = request
     normalized_type = str(legacy_type or "").strip().casefold()
     if normalized_type == "regular":
-        # Use the submitted classification until EAF release applies it to
-        # the permanent student profile.
-        student_type = (
-            saved_classification
-            if normalize_year_level(saved_classification)
-            else normalize_year_level(student[1])
-        )
+        # The student's profile year is authoritative for Regular routing.
+        # Older requests may contain a stale submitted classification.
+        student_type = normalize_year_level(student[1]) or saved_classification
     elif normalized_type == "irregular":
         student_type = "Irregular"
     elif normalized_type == "transferee":
@@ -254,7 +250,11 @@ def get_assignment_reassignment_blockers(cursor, program_id, slot=None):
         _ensure_student_classification_column(cursor)
         cursor.execute("""
             SELECT er.request_id,
-                   COALESCE(er.student_classification, er.student_type) AS classification,
+                   CASE
+                       WHEN LOWER(TRIM(er.student_type)) = 'regular'
+                           THEN er.student_type
+                       ELSE COALESCE(er.student_classification, er.student_type)
+                   END AS classification,
                    er.status,
                    st.program, st.year_level
             FROM enrollment_requests er

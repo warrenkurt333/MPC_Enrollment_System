@@ -290,9 +290,8 @@ def _ensure_request_tables(cursor):
                 AND NEW.status = 'Subjects Assigned')
             OR (OLD.status = 'Subjects Assigned'
                 AND NEW.status = 'Grades Encoded')
-            OR (OLD.status IN (
-                'Subjects Assigned', 'Grades Encoded', 'Verified'
-                ) AND NEW.status = 'Grades Released')
+            OR (OLD.status = 'Grades Encoded'
+                AND NEW.status = 'Grades Released')
             OR (OLD.status = 'For Subject Assignment'
                 AND NEW.status = 'Subjects Assigned')
             OR (OLD.status IN ('Pending Verification', 'For Correction',
@@ -1178,6 +1177,11 @@ def submit_student_enrollment_request(
             WHERE student_record_id = ? AND academic_period_id = ?
         """, (student[0], current_period[0]))
         existing = cursor.fetchone()
+        if existing and existing[1] != "For Correction":
+            return False, (
+                "An enrollment request already exists for this academic period. "
+                "Duplicate enrollment submissions are not allowed."
+            )
         is_correction_resubmission = bool(
             existing and existing[1] == "For Correction"
         )
@@ -1466,8 +1470,8 @@ def get_registrar_enrollment_requests(
                         THEN 'Transferee'
                     WHEN LOWER(TRIM(er.student_type)) = 'regular' THEN
                         CASE
-                            WHEN er.student_classification IN
-                                ('1st Year', '2nd Year', '3rd Year', '4th Year')
+                            WHEN LOWER(REPLACE(TRIM(er.student_classification), ' ', '')) =
+                                 LOWER(REPLACE(TRIM(st.year_level), ' ', ''))
                                 THEN er.student_classification
                             ELSE CASE LOWER(REPLACE(REPLACE(TRIM(st.year_level), ' ', ''), char(9), ''))
                                 WHEN '1styear' THEN '1st Year'

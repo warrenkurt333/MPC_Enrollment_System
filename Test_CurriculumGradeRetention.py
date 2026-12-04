@@ -653,7 +653,8 @@ class IndividualAssignmentRequestSelectionTests(unittest.TestCase):
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (10, 8, 'BSCpE');
-            INSERT INTO academic_periods VALUES (3);
+            INSERT INTO academic_periods (academic_period_id, semester)
+            VALUES (3, 'First Semester');
             INSERT INTO enrollment_requests VALUES
                 (299, 10, 3, 'Program Chair Verified'),
                 (300, 10, 3, 'program chair verified');

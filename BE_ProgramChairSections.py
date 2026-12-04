@@ -335,7 +335,7 @@ def assign_student_to_section(chair_user_id, section_id, student_record_id):
         """, (academic_period_id, student_record_id, program_code))
         student = cursor.fetchone()
         if student is None:
-            return False, "Only students with a verified or Subjects Assigned enrollment request and at least one assigned subject for this academic period can be assigned."
+            return False, "The enrollment request must be Program Chair Verified and have at least one assigned subject for this academic period before the student can be assigned to a section."
 
         cursor.execute("""
             SELECT 1

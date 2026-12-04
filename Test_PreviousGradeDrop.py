@@ -44,12 +44,13 @@ class PreviousGradeDropTests(unittest.TestCase):
                 request_id INTEGER NOT NULL,
                 previous_grade TEXT,
                 grade_encoded_by INTEGER,
-                grade_encoded_at TEXT
+                grade_encoded_at TEXT,
+                previous_grade_released INTEGER NOT NULL DEFAULT 0
             );
             INSERT INTO users(user_id, role) VALUES (7, 'Registrar');
             INSERT INTO enrollment_requests VALUES (20, 30, 'Pending Grades');
-            INSERT INTO enrollment_request_subjects VALUES (101, 20, NULL, NULL, NULL);
-            INSERT INTO enrollment_request_subjects VALUES (102, 20, NULL, NULL, NULL);
+            INSERT INTO enrollment_request_subjects VALUES (101, 20, NULL, NULL, NULL, 0);
+            INSERT INTO enrollment_request_subjects VALUES (102, 20, NULL, NULL, NULL, 0);
         """)
         self.connection_proxy = _OpenConnection(self.connection)
 

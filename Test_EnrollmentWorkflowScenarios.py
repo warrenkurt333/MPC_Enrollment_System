@@ -46,6 +46,32 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
                 year_level TEXT,
                 academic_period_id INTEGER
             );
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT NOT NULL,
+                subject_title TEXT NOT NULL
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER NOT NULL,
+                subject_id INTEGER NOT NULL,
+                year_level TEXT,
+                semester TEXT,
+                display_order INTEGER
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER NOT NULL,
+                curriculum_subject_id INTEGER NOT NULL,
+                status TEXT,
+                created_at TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY,
+                student_subject_id INTEGER NOT NULL,
+                final_grade TEXT,
+                is_released INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE enrollment_requests (
                 request_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 student_record_id INTEGER NOT NULL,
@@ -71,7 +97,9 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
                 subject_title TEXT NOT NULL,
                 student_reported_instructor TEXT,
                 previous_school_year TEXT,
-                previous_semester TEXT
+                previous_semester TEXT,
+                previous_grade TEXT,
+                previous_grade_released INTEGER NOT NULL DEFAULT 0
             );
             INSERT INTO users (user_id, role) VALUES (100, 'Student');
             INSERT INTO students (student_record_id, user_id, program, year_level)
