@@ -1998,11 +1998,18 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         changed_count = 0
         for subject_id, grade in supplied.items():
             if current_grades.get(subject_id) == grade:
+                cursor.execute("""
+                    UPDATE enrollment_request_subjects
+                    SET previous_grade_released = 1
+                    WHERE request_subject_id = ? AND request_id = ?
+                      AND previous_grade = ?
+                """, (int(subject_id), request_id, grade))
                 continue
             cursor.execute("""
                 UPDATE enrollment_request_subjects
                 SET previous_grade = ?, grade_encoded_by = ?,
-                    grade_encoded_at = CURRENT_TIMESTAMP
+                    grade_encoded_at = CURRENT_TIMESTAMP,
+                    previous_grade_released = 1
                 WHERE request_subject_id = ? AND request_id = ?
             """, (grade, registrar_user_id, int(subject_id), request_id))
             changed_count += cursor.rowcount
@@ -2031,10 +2038,10 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             )
         if pending_count:
             return True, (
-                f"{changed_count} grade(s) saved. {pending_count} subject(s) "
+                f"{changed_count} grade(s) saved and released. {pending_count} subject(s) "
                 "remain in Pending Grades; the request stays in the Registrar queue."
             )
-        return True, f"All {len(subjects)} previous-subject grade(s) saved as UNRELEASED. Request advanced for Program Chair verification."
+        return True, f"All {len(subjects)} previous-subject grade(s) saved and released. Request advanced for Program Chair verification."
     except sqlite3.Error as error:
         connection.rollback()
         return False, f"Database error: {error}"
