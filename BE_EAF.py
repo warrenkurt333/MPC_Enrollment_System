@@ -386,13 +386,8 @@ def save_eaf_draft(user_id, enrollment_id, fee_items, upon_enrollment=0):
                 "EAF processing is blocked because no linked enrollment request "
                 "was found for this student and academic period."
             )
-        if any(
-            status not in ("Grades Encoded", "Verified") for status in linked_statuses
-        ):
-            return False, (
-                "EAF processing is blocked until the linked enrollment request "
-                "completes the required workflow steps."
-            )
+        # Request completion is finalized atomically during EAF release.
+        # Saving a Draft must not require the request to have reached Grades Encoded.
 
         cursor.execute("""
             SELECT esa.approval_id
@@ -511,9 +506,8 @@ def release_eaf(user_id, enrollment_id):
         if cursor.fetchone()[0] == 0:
             return False, "No student-approved subjects were found. EAF cannot be released."
 
-        # A linked enrollment request may only be finalized from a state
-        # that the enrollment workflow explicitly permits to become Grades Released.
-        # Reject inconsistent intermediate states before changing either record.
+        # EAF release is the final confirmation point. Complete the linked
+        # request in this same transaction after checking the EAF is releasable.
         cursor.execute("""
             SELECT request_id, status
             FROM enrollment_requests
@@ -525,16 +519,17 @@ def release_eaf(user_id, enrollment_id):
                 "Enrollment cannot be finalized because its linked enrollment "
                 "request could not be found."
             )
-        invalid_requests = [
-            status for _request_id, status in linked_requests
-            if status not in ("Grades Encoded", "Verified")
-        ]
-        if invalid_requests:
+        if any(status in ("Rejected", "Abandoned") for _request_id, status in linked_requests):
             return False, (
-                "Enrollment cannot be finalized because its linked enrollment "
-                "request is not ready for grade release. Complete the required "
-                "workflow steps first."
+                "Enrollment cannot be finalized because the linked enrollment "
+                "request is Rejected or Abandoned."
             )
+        cursor.execute("""
+            SELECT COUNT(*) FROM enrollment_assessment_items
+            WHERE assessment_id = ?
+        """, (assessment_id,))
+        if cursor.fetchone()[0] == 0:
+            return False, "Add at least one valid EAF fee item before releasing the assessment."
 
         cursor.execute("""
             UPDATE enrollment_assessments
@@ -556,8 +551,10 @@ def release_eaf(user_id, enrollment_id):
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status IN ('Grades Encoded', 'Verified')
+              AND status NOT IN ('Grades Released', 'Rejected', 'Abandoned')
         """, (student_record_id, period_id))
+        if cursor.rowcount != len(linked_requests):
+            raise sqlite3.Error("Linked enrollment request could not be marked as completed.")
         cursor.execute("""
             UPDATE enrollment_request_subjects
             SET previous_grade_released = 1
