@@ -426,7 +426,7 @@ def open_section_management_window():
     ).pack(anchor="w", padx=24, pady=(20, 5))
     ctk.CTkLabel(
         window,
-        text="Create sections for an academic period and assign students who have submitted an enrollment request.",
+        text="Assign only students whose enrollment requests have been verified by the Program Chair.",
         font=("Segoe UI", 13), text_color=COLORS["purple_mid"], wraplength=1000
     ).pack(anchor="w", padx=24, pady=(0, 14))
 
@@ -658,7 +658,7 @@ def open_section_students_window(section_id, section_name):
     }
     eligible_values = list(eligible_labels.keys())
     student_menu = ctk.CTkOptionMenu(
-        controls, values=eligible_values or ["No students with enrollment requests"],
+        controls, values=eligible_values or ["No Program Chair verified students"],
         height=36, width=420, fg_color=COLORS["purple"],
         button_color="#59436F", button_hover_color=COLORS["sidebar_hover"],
         state="normal" if eligible_values else "disabled"
@@ -702,7 +702,7 @@ def open_section_students_window(section_id, section_name):
             eligible_labels.pop(selected, None)
             remaining = list(eligible_labels.keys())
             student_menu.configure(
-                values=remaining or ["No students with enrollment requests"],
+                values=remaining or ["No Program Chair verified students"],
                 state="normal" if remaining else "disabled"
             )
             if remaining:
