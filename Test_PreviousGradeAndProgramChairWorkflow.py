@@ -88,8 +88,12 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
         self.anchor.close()
 
     def _request_status(self, status):
+        # Keep this fixture active: the real queue archives requests whose
+        # last activity is older than the 30-day abandonment threshold.
         self.anchor.execute(
-            "UPDATE enrollment_requests SET status = ? WHERE request_id = 40",
+            "UPDATE enrollment_requests "
+            "SET status = ?, submitted_at = CURRENT_TIMESTAMP, "
+            "last_activity_at = CURRENT_TIMESTAMP WHERE request_id = 40",
             (status,),
         )
         self.anchor.commit()
