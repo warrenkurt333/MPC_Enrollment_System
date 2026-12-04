@@ -42,6 +42,7 @@ class RegistrarAssignmentTests(unittest.TestCase):
                 student_record_id INTEGER NOT NULL,
                 academic_period_id INTEGER NOT NULL,
                 student_type TEXT NOT NULL,
+                student_classification TEXT,
                 status TEXT NOT NULL
             );
             CREATE TABLE enrollments (
@@ -83,12 +84,14 @@ class RegistrarAssignmentTests(unittest.TestCase):
         self.cursor.executemany("""
             INSERT INTO enrollment_requests(
                 request_id, student_record_id, academic_period_id,
-                student_type, status
-            ) VALUES (?, ?, ?, ?, ?)
+                student_type, student_classification, status
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """, [
-            (100, 10, 1, "Regular", "Pending Verification"),
-            (101, 11, 1, "Irregular", "Grades Released"),
-            (102, 12, 1, "Regular", "For Correction"),
+            # Legacy request was incorrectly saved as 1st Year, although
+            # the student's authoritative profile year is 2nd Year.
+            (100, 10, 1, "Regular", "1st Year", "Pending Verification"),
+            (101, 11, 1, "Irregular", "Irregular", "Grades Released"),
+            (102, 12, 1, "Regular", "2nd Year", "For Correction"),
         ])
 
         ensure_registrar_assignment_table(self.cursor)
@@ -111,11 +114,18 @@ class RegistrarAssignmentTests(unittest.TestCase):
         self.assertEqual(normalize_year_level("2nd year"), "2nd Year")
         self.assertEqual(normalize_year_level("4th Year"), "4th Year")
 
-    def test_classification_routes_to_exact_registrar_slot(self):
-        allowed, _ = registrar_can_access_student(
+    def test_legacy_regular_request_with_stale_first_year_classification_routes_by_profile_year(self):
+        # The student's submitted subjects may be from First Year, but a
+        # Regular request must route to the 2nd Year Registrar based on profile.
+        allowed, reason = registrar_can_access_student(
             self.cursor, 2, 10, request_id=100
         )
-        self.assertTrue(allowed)
+        self.assertTrue(allowed, reason)
+
+        allowed, reason = registrar_can_access_student(
+            self.cursor, 3, 10, request_id=100
+        )
+        self.assertFalse(allowed)
 
         allowed, _ = registrar_can_access_student(
             self.cursor, 3, 11, request_id=101
