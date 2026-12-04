@@ -228,5 +228,159 @@ class GradeManagementQueryTests(unittest.TestCase):
         self.assertEqual(grades.get_registrar_academic_periods(), [])
 
 
+    def test_set_drop_handles_update_that_changes_no_rows(self):
+        self.db.execute("""
+            CREATE TRIGGER ignore_drop_update
+            BEFORE UPDATE ON student_subjects
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+        """)
+        self.db.commit()
+        ok, msg = grades.set_student_subject_drop(100, 7)
+        self.assertFalse(ok)
+        self.assertIn("status was not updated", msg)
+
+    def test_set_drop_rolls_back_when_update_raises_database_error(self):
+        self.db.execute("""
+            CREATE TRIGGER fail_drop_update
+            BEFORE UPDATE ON student_subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'forced drop failure');
+            END;
+        """)
+        self.db.commit()
+        ok, msg = grades.set_student_subject_drop(100, 7)
+        self.assertFalse(ok)
+        self.assertIn("forced drop failure", msg)
+        self.assertEqual(self.db.execute(
+            "SELECT status FROM student_subjects WHERE student_subject_id=100"
+        ).fetchone()[0], "Enrolled")
+
+    def test_assign_semester_subjects_rolls_back_on_insert_error(self):
+        self.db.execute("""
+            CREATE TRIGGER fail_subject_insert
+            BEFORE INSERT ON student_subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'forced assignment failure');
+            END;
+        """)
+        self.db.commit()
+        ok, msg = grades.assign_semester_subjects(
+            10, 4, "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("forced assignment failure", msg)
+        self.assertEqual(self.db.execute(
+            "SELECT COUNT(*) FROM student_subjects WHERE academic_period_id=4"
+        ).fetchone()[0], 0)
+
+    def test_prerequisite_matches_unique_subject_title(self):
+        self.db.execute("""
+            UPDATE curriculum_subjects
+            SET prerequisite='Computing'
+            WHERE curriculum_subject_id=102
+        """)
+        self.db.commit()
+        result = grades.check_subject_prerequisites(10, 102)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["prerequisite"], "Computing")
+        self.assertTrue(result[0]["satisfied"])
+
+    def test_prerequisite_query_error_returns_validation_error(self):
+        self.db.execute("DROP TABLE curriculum_subjects")
+        self.db.commit()
+        result = grades.check_subject_prerequisites(10, 102)
+        self.assertEqual(result[0]["prerequisite"], "Validation error")
+        self.assertFalse(result[0]["satisfied"])
+
+    def test_eligible_enrollment_request_helper_checks_status(self):
+        connection = sqlite3.connect(self.uri, uri=True)
+        try:
+            cursor = connection.cursor()
+            self.assertTrue(
+                grades._has_eligible_enrollment_request_for_subject(cursor, 100)
+            )
+            connection.execute(
+                "UPDATE enrollment_requests SET status='Draft' WHERE request_id=300"
+            )
+            connection.commit()
+            self.assertFalse(
+                grades._has_eligible_enrollment_request_for_subject(cursor, 100)
+            )
+        finally:
+            connection.close()
+
+    def test_individual_grade_release_rejects_missing_subject(self):
+        ok, msg = grades.save_and_release_student_subject_grade(999, "2.00", 7)
+        self.assertFalse(ok)
+        self.assertIn("Student subject record not found", msg)
+
+    def test_batch_grade_save_rolls_back_on_database_error(self):
+        self.db.execute("DELETE FROM grades")
+        self.db.execute("""
+            CREATE TRIGGER fail_grade_insert
+            BEFORE INSERT ON grades
+            BEGIN
+                SELECT RAISE(ABORT, 'forced grade save failure');
+            END;
+        """)
+        self.db.commit()
+        ok, msg = grades.save_all_student_period_grades(
+            10, 3, {"100": "2.00", "101": ""}, 7
+        )
+        self.assertFalse(ok)
+        self.assertIn("forced grade save failure", msg)
+        self.assertEqual(self.db.execute(
+            "SELECT COUNT(*) FROM grades"
+        ).fetchone()[0], 0)
+
+    def test_batch_grade_release_rolls_back_on_database_error(self):
+        self.db.execute("UPDATE enrollments SET status='Enrolled'")
+        self.db.execute("UPDATE grades SET is_released=0")
+        self.db.execute("""
+            CREATE TRIGGER fail_grade_release
+            BEFORE UPDATE ON grades
+            BEGIN
+                SELECT RAISE(ABORT, 'forced grade release failure');
+            END;
+        """)
+        self.db.commit()
+        ok, msg = grades.release_all_student_period_grades(10, 3, 7)
+        self.assertFalse(ok)
+        self.assertIn("forced grade release failure", msg)
+        self.assertEqual(self.db.execute(
+            "SELECT is_released FROM grades WHERE grade_id=1"
+        ).fetchone()[0], 0)
+
+    def test_grade_correction_history_returns_authorized_audit_rows(self):
+        self.db.execute("""
+            INSERT INTO grade_correction_history
+            (grade_id, student_subject_id, previous_grade, corrected_grade,
+             correction_reason, changed_by)
+            VALUES (1, 100, '2.75', '2.50', 'Verified transcript', 7)
+        """)
+        self.db.commit()
+        rows = grades.get_grade_correction_history(100, 7)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][:4], (
+            "2.75", "2.50", "Verified transcript", "Registrar One"
+        ))
+
+    def test_is_registrar_account_handles_database_error(self):
+        self.db.execute("DROP TABLE users")
+        self.db.commit()
+        self.assertFalse(grades.is_registrar_account(7))
+
+    def test_get_registrar_students_handles_database_error(self):
+        self.db.execute("DROP TABLE enrollment_requests")
+        self.db.commit()
+        self.assertEqual(
+            grades.get_registrar_students(
+                academic_period_id=3, registrar_user_id=7
+            ),
+            []
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
