@@ -329,15 +329,11 @@ def save_student_enrollment(
             return False, "Academic period not found!"
 
         selected_subjects = result["selected_subjects"]
+        warnings = []
         semester_violations = _subject_semester_violations(
             academic_period[0], selected_subjects
         )
-        if semester_violations:
-            return False, (
-                "Subject assignment blocked. Selected subjects must belong "
-                "to the semester of the chosen academic period. "
-                "Please remove: " + ", ".join(semester_violations)
-            )
+        warnings.extend("Different semester: " + item for item in semester_violations)
 
         # Only students with a Registrar-verified request may be assigned subjects.
         cursor.execute("""
@@ -373,11 +369,10 @@ def save_student_enrollment(
         completed_subject_violations = _previously_passed_subject_violations(
             cursor, student_record_id, selected_subjects
         )
-        if completed_subject_violations:
-            return False, (
-                "Subject assignment blocked. " +
-                "; ".join(completed_subject_violations)
-            )
+        warnings.extend(
+            "Previously passed subject: " + item
+            for item in completed_subject_violations
+        )
 
         curriculum_ok, curriculum = get_curriculum_with_prerequisites(
             user_id, student_record_id
@@ -390,11 +385,10 @@ def save_student_enrollment(
         rule_violations = _subject_rule_violations(
             cursor, student_record_id, selected_subjects, curriculum, selected_ids
         )
-        if rule_violations:
-            return False, (
-                "Subject assignment blocked. Resolve prerequisite/corequisite "
-                "requirements first: " + "; ".join(rule_violations)
-            )
+        warnings.extend(
+            "Prerequisite/corequisite warning: " + item
+            for item in rule_violations
+        )
 
         # Prevent duplicate subject assignments
         for subject in selected_subjects:
@@ -469,7 +463,8 @@ def save_student_enrollment(
             "enrollment_id": enrollment_id,
             "status": "For Assessment",
             "selected_subjects": selected_subjects,
-            "total_units": result["total_units"]
+            "total_units": result["total_units"],
+            "warnings": warnings
         }
 
     except sqlite3.Error as error:
