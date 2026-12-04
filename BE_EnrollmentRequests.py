@@ -1081,11 +1081,14 @@ def get_student_enrollment_context(user_id):
                     """, (student[0], previous_period[0]))
                     previous_subjects = cursor.fetchall()
 
-        required_student_type, has_previous_enrolled = (
+        recommended_classification, has_previous_enrolled = (
             _determine_previous_term_classification(
                 cursor, student[0], previous_period[0] if previous_period else None,
                 student[2]
             )
+        )
+        required_student_type = (
+            "Irregular" if recommended_classification == "Irregular" else "Regular"
         )
         allowed_student_types = (required_student_type,)
 
@@ -1123,6 +1126,7 @@ def get_student_enrollment_context(user_id):
             "previous_enrollment_type": previous_enrollment_type,
             "required_student_type": required_student_type,
             "allowed_student_types": allowed_student_types,
+            "recommended_classification": recommended_classification,
             "requires_manual_subject_history": not bool(previous_subjects),
             "existing_request": existing_request,
         }
