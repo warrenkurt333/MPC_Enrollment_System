@@ -9,11 +9,11 @@ sys.path.append(os.path.abspath(
 
 from UI_Styles import create_styled_button, maximize_window
 from BE_Login import (
-from BE_PasswordResetRequests import (
-    request_password_reset, get_password_reset_button_state
-)
     login_user, complete_first_login,
     validate_password_strength, initialize_login_database
+)
+from BE_PasswordResetRequests import (
+    request_password_reset, get_password_reset_button_state
 )
 
 import customtkinter
