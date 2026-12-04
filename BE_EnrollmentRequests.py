@@ -657,7 +657,7 @@ def set_enrollment_control(admin_user_id, is_open, academic_period_id=None, year
             """, (academic_period_id,))
             if not cursor.fetchone():
                 return False, "The selected academic period does not exist."
-            allowed_years = {"1st Year", "2nd Year", "3rd Year", "4th Year"}
+            allowed_years = {"1st Year", "2nd Year", "3rd Year", "4th Year", "Irregular"}
             selected_years = tuple(dict.fromkeys(str(value).strip() for value in (year_levels or ())))
             if not selected_years or any(value not in allowed_years for value in selected_years):
                 return False, "Select at least one valid year level before opening enrollment."
