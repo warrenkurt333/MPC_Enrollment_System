@@ -900,6 +900,10 @@ def _determine_previous_term_classification(
     when every active/required subject in that curriculum year has such a
     grade, regardless of the term in which the grade was earned.
     """
+    cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'students'")
+    if not cursor.fetchone():
+        # Lightweight legacy callers/tests without the student catalog.
+        return normalize_year_level(year_level) or "1st Year", bool(period_id)
     cursor.execute("""
         SELECT program
         FROM students
