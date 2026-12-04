@@ -24,6 +24,19 @@ def _ensure_reset_tables(cursor):
         CREATE INDEX IF NOT EXISTS idx_password_reset_requests_status
         ON password_reset_requests(status, requested_at)
     """)
+    # Preserve older duplicate requests as history while keeping only the
+    # earliest request pending before the unique index is installed.
+    cursor.execute("""
+        UPDATE password_reset_requests
+        SET status = 'Superseded', processed_at = CURRENT_TIMESTAMP
+        WHERE status = 'Pending'
+          AND request_id NOT IN (
+              SELECT MIN(request_id)
+              FROM password_reset_requests
+              WHERE status = 'Pending'
+              GROUP BY user_id
+          )
+    """)
     # Enforce one pending request per user even when two clients submit at once.
     cursor.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS uq_password_reset_one_pending_per_user
