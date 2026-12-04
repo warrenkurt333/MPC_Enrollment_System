@@ -314,6 +314,207 @@ class StudentEnrollmentSubmissionScenarioTests(unittest.TestCase):
         )
 
 
+
+    def _valid_submission(self, entries=None):
+        self._open_enrollment()
+        with patch(
+            "BE_EnrollmentRequests._get_classification_missing_subjects",
+            return_value={"missing": [], "total": 0, "error": None},
+        ):
+            return workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry() if entries is None else entries
+            )
+
+    def test_rejects_unknown_student_type_before_opening_database(self):
+        ok, message = workflow.submit_student_enrollment_request(100, "Graduate", [])
+        self.assertFalse(ok)
+        self.assertIn("Select 1st Year", message)
+
+    def test_rejects_non_list_subject_entries(self):
+        ok, message = workflow.submit_student_enrollment_request(100, "1st Year", "MATH101")
+        self.assertFalse(ok)
+        self.assertIn("list is invalid", message)
+
+    def test_rejects_non_dictionary_subject_entry(self):
+        ok, message = workflow.submit_student_enrollment_request(100, "1st Year", ["MATH101"])
+        self.assertFalse(ok)
+        self.assertIn("valid form entry", message)
+
+    def test_rejects_missing_student_record(self):
+        with patch("BE_EnrollmentRequests._get_student_and_period",
+                   return_value=(None, None, None)):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", [])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student record not found.")
+
+    def test_rejects_inactive_account(self):
+        self.connection.execute("UPDATE users SET account_status='Inactive' WHERE user_id=100")
+        self.connection.commit()
+        ok, message = self._valid_submission()
+        self.assertFalse(ok)
+        self.assertIn("inactive or suspended", message)
+
+    def test_rejects_non_continuing_academic_status(self):
+        self.connection.execute("UPDATE students SET academic_status='Dismissed' WHERE user_id=100")
+        self.connection.commit()
+        ok, message = self._valid_submission()
+        self.assertFalse(ok)
+        self.assertIn("academic status is Dismissed", message)
+
+    def test_rejects_missing_current_academic_period(self):
+        with patch("BE_EnrollmentRequests._get_student_and_period",
+                   return_value=((10, "BSCpE", "1st Year"), None, None)):
+            ok, message = self._valid_submission()
+        self.assertFalse(ok)
+        self.assertEqual(message, "No academic period is configured.")
+
+    def test_rejects_classification_eligibility_error(self):
+        self._open_enrollment()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": "Classification is unsupported."}):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry()
+            )
+        self.assertFalse(ok)
+        self.assertEqual(message, "Classification is unsupported.")
+
+    def test_rejects_classification_with_missing_earlier_subjects(self):
+        self._open_enrollment()
+        missing = [{"subject_code": "ENG101", "subject_title": "English",
+                    "year_level": "1st Year", "semester": "First Semester"}]
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": missing, "total": 1, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "2nd Year", self._subject_entry()
+            )
+        self.assertFalse(ok)
+        self.assertIn("ENG101 - English", message)
+
+    def test_rejects_year_level_not_open_for_student(self):
+        self.connection.execute("INSERT INTO enrollment_control VALUES (1, 1, '2nd Year')")
+        self.connection.commit()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry()
+            )
+        self.assertFalse(ok)
+        self.assertIn("not open for 1st Year", message)
+
+    def test_rejects_empty_subject_list_when_no_previous_enrollment(self):
+        self._open_enrollment()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", [])
+        self.assertFalse(ok)
+        self.assertIn("Add at least one subject", message)
+
+    def test_rejects_non_text_subject_fields(self):
+        self._open_enrollment()
+        entry = self._subject_entry()
+        entry[0]["instructor"] = 123
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertFalse(ok)
+        self.assertIn("valid text", message)
+
+    def test_rejects_incomplete_subject_details(self):
+        self._open_enrollment()
+        entry = self._subject_entry()
+        entry[0]["instructor"] = " "
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertFalse(ok)
+        self.assertIn("Complete the subject code", message)
+
+    def test_rejects_invalid_school_year_range(self):
+        self._open_enrollment()
+        entry = self._subject_entry()
+        entry[0]["school_year_end"] = "2026"
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertFalse(ok)
+        self.assertIn("valid School Year range", message)
+
+    def test_rejects_non_numeric_school_year(self):
+        self._open_enrollment()
+        entry = self._subject_entry()
+        entry[0]["school_year_start"] = "20AB"
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertFalse(ok)
+        self.assertIn("valid School Year range", message)
+
+    def test_rejects_invalid_previous_subject_semester(self):
+        self._open_enrollment()
+        entry = self._subject_entry()
+        entry[0]["semester"] = "Midyear"
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertFalse(ok)
+        self.assertIn("valid semester", message)
+
+    def test_rejects_subject_not_in_student_curriculum(self):
+        self._open_enrollment()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}), patch(
+            "BE_EnrollmentRequests._find_student_curriculum_subject", return_value=None
+        ):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry()
+            )
+        self.assertFalse(ok)
+        self.assertIn("Invalid subject code: MATH101", message)
+
+    def test_accepts_legacy_school_year_field(self):
+        self._open_enrollment()
+        entry = [{"subject_code": " math 101 ", "instructor": " Instructor A ",
+                  "school_year": "2024 - 2025", "semester": "First Semester"}]
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, result = workflow.submit_student_enrollment_request(100, "1st Year", entry)
+        self.assertTrue(ok, result)
+        self.assertEqual(result["subject_count"], 1)
+        saved = self.connection.execute(
+            "SELECT subject_code, student_reported_instructor, previous_school_year "
+            "FROM enrollment_request_subjects"
+        ).fetchone()
+        self.assertEqual(saved, ("MATH101", "Instructor A", "2024-2025"))
+
+    def test_rejects_existing_enrollment_record(self):
+        self._open_enrollment()
+        self.connection.execute(
+            "INSERT INTO enrollments (student_record_id, academic_period_id) VALUES (10, 20)"
+        )
+        self.connection.commit()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", self._subject_entry()
+            )
+        self.assertFalse(ok)
+        self.assertIn("enrollment record already exists", message)
+
+    def test_successful_irregular_submission_stores_legacy_type_and_classification(self):
+        self.connection.execute("INSERT INTO enrollment_control VALUES (1, 1, '1st Year')")
+        self.connection.commit()
+        with patch("BE_EnrollmentRequests._get_classification_missing_subjects",
+                   return_value={"missing": [], "total": 0, "error": None}):
+            ok, result = workflow.submit_student_enrollment_request(
+                100, "Irregular", self._subject_entry()
+            )
+        self.assertTrue(ok, result)
+        row = self.connection.execute(
+            "SELECT student_type, student_classification, status FROM enrollment_requests"
+        ).fetchone()
+        self.assertEqual(row, ("Irregular", "Irregular", "Pending Verification"))
+
+
 class RegistrarRequestReviewScenarioTests(unittest.TestCase):
     def setUp(self):
         self.db_uri = f"file:registrar_review_{id(self)}?mode=memory&cache=shared"
