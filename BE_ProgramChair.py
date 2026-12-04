@@ -647,6 +647,18 @@ def get_program_enrollment_records(user_id):
                   SELECT 1
                   FROM enrollment_subject_approvals esa
                   WHERE esa.enrollment_id = e.enrollment_id
+                    AND LOWER(TRIM(COALESCE(esa.status, ''))) = 'submitted'
+                    AND EXISTS (
+                        SELECT 1
+                        FROM enrollment_subject_approval_items accepted_item
+                        WHERE accepted_item.approval_id = esa.approval_id
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM enrollment_subject_approval_items undecided_item
+                        WHERE undecided_item.approval_id = esa.approval_id
+                          AND LOWER(TRIM(COALESCE(undecided_item.decision, ''))) <> 'accepted'
+                    )
               )
             GROUP BY
                 e.enrollment_id,
