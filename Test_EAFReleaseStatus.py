@@ -71,6 +71,11 @@ class EAFReleaseStatusTests(unittest.TestCase):
             VALUES (50, 30, 'Draft', 1)
         """)
         cursor.execute("""
+            INSERT INTO enrollment_assessment_items
+                (assessment_id, fee_category, description, amount, display_order)
+            VALUES (50, 'Tuition Fee', 'Tuition', 1000, 0)
+        """)
+        cursor.execute("""
             INSERT INTO enrollment_subject_approvals
                 (approval_id, enrollment_id, status, sent_by)
             VALUES (60, 30, 'Submitted', 1)
@@ -155,6 +160,9 @@ class EAFReleaseStatusTests(unittest.TestCase):
 
     def test_eaf_release_completes_subjects_assigned_request_automatically(self):
         connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute(
+            "DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition"
+        )
         connection.execute(
             "UPDATE enrollment_requests SET status = 'Subjects Assigned' "
             "WHERE request_id = 80"
