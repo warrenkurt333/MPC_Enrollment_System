@@ -660,9 +660,13 @@ def show_students_page():
             ).pack(anchor="w", padx=45, pady=(8, 3))
 
         add_field_label("STUDENT ID")
+        student_id_validator = CreateWindow.register(
+            lambda value: value == "" or value.isdigit()
+        )
         StudentIDEntry = customtkinter.CTkEntry(
-            CreateScrollFrame, placeholder_text="Enter student ID",
-            width=410, height=40
+            CreateScrollFrame, placeholder_text="Enter numeric student ID",
+            width=410, height=40, validate="key",
+            validatecommand=(student_id_validator, "%P")
         )
         StudentIDEntry.pack(pady=(0, 3))
 
