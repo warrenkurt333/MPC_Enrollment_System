@@ -46,6 +46,7 @@ def request_password_reset(email):
 
     connection = connect_db()
     cursor = connection.cursor()
+    user_id = None
     try:
         _ensure_reset_tables(cursor)
         cursor.execute("""
@@ -102,13 +103,14 @@ def request_password_reset(email):
     except sqlite3.IntegrityError:
         connection.rollback()
         try:
-            cursor.execute("""
-                SELECT request_id FROM password_reset_requests
-                WHERE user_id = ? AND status = 'Pending'
-                ORDER BY request_id DESC LIMIT 1
-            """, (user_id,))
-            if cursor.fetchone():
-                return True, "Your password reset request is already in the Admin Inbox."
+            if user_id is not None:
+                cursor.execute("""
+                    SELECT request_id FROM password_reset_requests
+                    WHERE user_id = ? AND status = 'Pending'
+                    ORDER BY request_id DESC LIMIT 1
+                """, (user_id,))
+                if cursor.fetchone():
+                    return True, "Your password reset request is already in the Admin Inbox."
         except sqlite3.Error:
             pass
         return False, "Unable to submit password reset request because of a database integrity conflict."
