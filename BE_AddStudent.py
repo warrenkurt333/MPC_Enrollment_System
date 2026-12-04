@@ -37,11 +37,11 @@ def add_student(admin_user_id, student_id, full_name, email, program, year_level
         password
     ]):
         return False, "Please complete all fields."
-    if not str(student_id).strip().isdigit():
-        return False, "Student ID must contain numbers only."
     normalized_email = normalize_mpc_email(email)
     if normalized_email is None:
         return False, "Please use an @mpc.edu.ph school email address."
+    if not str(student_id).strip().isdigit():
+        return False, "Student ID must contain numbers only."
     if year_level.strip() not in allowed_year_levels:
         return False, "Select a valid year level or classification."
 
