@@ -83,6 +83,10 @@ class HypothesisGradePrerequisiteTests(unittest.TestCase):
         self.connection.close()
 
     def _add_grade(self, grade, released, status):
+        # Hypothesis reuses this unittest instance across generated examples.
+        # Reset the attempt so each example starts with a clean database state.
+        self.connection.execute("DELETE FROM grades")
+        self.connection.execute("DELETE FROM student_subjects")
         self.connection.execute("""
             INSERT INTO student_subjects
                 (student_subject_id, student_record_id,
