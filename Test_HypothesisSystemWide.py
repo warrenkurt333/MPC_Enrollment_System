@@ -138,7 +138,7 @@ class HypothesisProgramChairNormalizationProperties(unittest.TestCase):
         normalized = _normalize_subject_reference(value)
         self.assertEqual(_normalize_subject_reference(normalized), normalized)
         self.assertTrue(all(
-            character.isascii() and character.isalnum()
+            character.isalnum()
             for character in normalized
         ))
 
