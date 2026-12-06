@@ -302,6 +302,9 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
         self.connection.execute(
             "ALTER TABLE student_subjects ADD COLUMN instructor_name TEXT"
         )
+        self.connection.execute(
+            "ALTER TABLE student_subjects ADD COLUMN academic_period_id INTEGER"
+        )
         self.connection.execute("""
             INSERT INTO subjects(subject_id, subject_code, subject_title)
             VALUES (1, 'OLD101', 'Old Subject')
@@ -314,8 +317,8 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
         self.connection.execute("""
             INSERT INTO student_subjects
                 (student_subject_id, student_record_id, curriculum_subject_id,
-                 status, created_at, instructor_name)
-            VALUES (700, 10, 1, 'Enrolled', CURRENT_TIMESTAMP, 'Original Instructor')
+                 academic_period_id, status, created_at, instructor_name)
+            VALUES (700, 10, 1, 19, 'Enrolled', CURRENT_TIMESTAMP, 'Original Instructor')
         """)
         self.connection.commit()
 
