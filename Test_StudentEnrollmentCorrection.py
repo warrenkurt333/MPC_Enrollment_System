@@ -399,5 +399,56 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
                     self.assertIn(expected, message)
 
 
+    def test_new_request_insert_maps_duplicate_integrity_conflict(self):
+        self.connection.execute("DELETE FROM enrollment_requests WHERE request_id=501")
+        self.connection.commit()
+        self.connection.execute("""
+            CREATE TRIGGER duplicate_request_conflict
+            BEFORE INSERT ON enrollment_requests
+            BEGIN
+                SELECT RAISE(ABORT, 'UNIQUE constraint failed: enrollment_requests.student_record_id');
+            END
+        """)
+        self.connection.commit()
+        with patch(
+            "BE_EnrollmentRequests._get_classification_missing_subjects",
+            return_value={"error": None, "missing": [], "total": 0},
+        ):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", [{
+                    "subject_code": "MATH101", "instructor": "Professor",
+                    "school_year_start": "2024", "school_year_end": "2025",
+                    "semester": "First Semester",
+                }],
+            )
+        self.assertFalse(ok)
+        self.assertIn("Duplicate enrollment submissions are not allowed", message)
+
+    def test_new_request_subject_write_reports_operational_database_error(self):
+        self.connection.execute("DELETE FROM enrollment_requests WHERE request_id=501")
+        self.connection.commit()
+        self.connection.execute("""
+            CREATE TRIGGER fail_request_subject_insert
+            BEFORE INSERT ON enrollment_request_subjects
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        with patch(
+            "BE_EnrollmentRequests._get_classification_missing_subjects",
+            return_value={"error": None, "missing": [], "total": 0},
+        ):
+            ok, message = workflow.submit_student_enrollment_request(
+                100, "1st Year", [{
+                    "subject_code": "MATH101", "instructor": "Professor",
+                    "school_year_start": "2024", "school_year_end": "2025",
+                    "semester": "First Semester",
+                }],
+            )
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
