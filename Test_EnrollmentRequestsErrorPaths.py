@@ -356,5 +356,50 @@ class EnrollmentRequestEdgeCaseTests(unittest.TestCase):
         complete.close()
 
 
+    def test_classification_helper_reports_missing_earlier_curriculum_rows(self):
+        class EmptyCurriculumCursor:
+            def execute(self, *_args, **_kwargs):
+                return self
+            def fetchone(self):
+                return (70, "BSCpE")
+            def fetchall(self):
+                return []
+
+        result = workflow._get_classification_missing_subjects(
+            EmptyCurriculumCursor(), 7, "2nd Year"
+        )
+        self.assertEqual(result["total"], 0)
+        self.assertEqual(result["missing"], [])
+        self.assertIn("No required subjects were found", result["error"])
+
+    def test_public_classification_eligibility_returns_each_result_state(self):
+        class FakeConnection:
+            def cursor(self):
+                return object()
+            def commit(self):
+                pass
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+
+        for result, expected_ok in (
+            ({"error": None, "missing": [], "total": 2}, True),
+            ({"error": "Curriculum is unavailable.", "missing": [], "total": 0}, False),
+            ({"error": None, "missing": [{"subject_code": "CPE101"}], "total": 1}, False),
+        ):
+            with self.subTest(expected_ok=expected_ok), patch(
+                "BE_EnrollmentRequests.connect_db", return_value=FakeConnection()
+            ), patch(
+                "BE_EnrollmentRequests._get_classification_missing_subjects",
+                return_value=result,
+            ):
+                ok, returned = workflow.get_student_classification_eligibility(
+                    7, "2nd Year"
+                )
+                self.assertEqual(ok, expected_ok)
+                self.assertEqual(returned, result)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
