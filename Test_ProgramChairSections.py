@@ -328,14 +328,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("not found", message)
 
-        self.connection.execute("""
-            CREATE TABLE student_section_assignments (
-                assignment_id INTEGER PRIMARY KEY, section_id INTEGER,
-                student_record_id INTEGER, academic_period_id INTEGER
-            )
-        """)
         self.connection.execute(
-            "INSERT INTO student_section_assignments VALUES (1, 401, 101, 3)"
+            "INSERT INTO student_section_assignments(section_id, student_record_id, academic_period_id) "
+            "VALUES (401, 101, 3)"
         )
         self.connection.commit()
         ok, message = delete_program_section(7, 401)
