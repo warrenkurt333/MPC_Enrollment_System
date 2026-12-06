@@ -360,5 +360,28 @@ class StudentEnrollmentCorrectionReadTests(unittest.TestCase):
         )
 
 
+    def test_student_request_status_returns_current_request_and_handles_missing_context(self):
+        self._insert_request(status="Pending Verification")
+        result = workflow.get_student_enrollment_request_status(100)
+        self.assertIsNotNone(result)
+        self.assertEqual(result[0], 80)
+        self.assertEqual(result[2], "Pending Verification")
+
+        with patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=(None, None, None),
+        ):
+            self.assertIsNone(workflow.get_student_enrollment_request_status(100))
+
+    def test_student_request_status_returns_none_when_database_query_fails(self):
+        with patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=((10, "BSCpE", "2nd Year"), (20, "2026-2027", "First Semester"), None),
+        ):
+            self.anchor.execute("DROP TABLE enrollment_requests")
+            self.anchor.commit()
+            self.assertIsNone(workflow.get_student_enrollment_request_status(100))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
