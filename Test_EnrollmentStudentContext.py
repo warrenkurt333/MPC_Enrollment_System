@@ -361,6 +361,8 @@ class StudentEnrollmentCorrectionReadTests(unittest.TestCase):
 
 
     def test_student_request_status_returns_current_request_and_handles_missing_context(self):
+        self.anchor.execute("ALTER TABLE enrollment_requests ADD COLUMN verified_at TEXT")
+        self.anchor.commit()
         self._insert_request(status="Pending Verification")
         result = workflow.get_student_enrollment_request_status(100)
         self.assertIsNotNone(result)
