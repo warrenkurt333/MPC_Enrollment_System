@@ -22,6 +22,12 @@ class RegistrarEnrollmentRequestQueryTests(unittest.TestCase):
                 program_id INTEGER PRIMARY KEY,
                 program_code TEXT NOT NULL
             );
+            CREATE TABLE registrar_assignments (
+                assignment_id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                program_id INTEGER NOT NULL,
+                slot TEXT NOT NULL
+            );
             CREATE TABLE students (
                 student_record_id INTEGER PRIMARY KEY,
                 student_id TEXT NOT NULL,
@@ -69,6 +75,7 @@ class RegistrarEnrollmentRequestQueryTests(unittest.TestCase):
                 (2, 'Registrar', 'Active', 'Registrar User'),
                 (3, 'Student', 'Active', 'Student User'),
                 (4, 'Admin', 'Inactive', 'Inactive Admin');
+            INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO students VALUES
                 (100, 'MPC-100', 3, 'BSCpE', '2nd Year'),
                 (101, 'MPC-101', 3, 'BSCpE', '1st Year');
@@ -181,6 +188,15 @@ class RegistrarEnrollmentRequestQueryTests(unittest.TestCase):
             ok, message = workflow.get_enrollment_request_details(1, 500)
         self.assertFalse(ok)
         self.assertIn("Database error", message)
+
+
+    def test_registrar_without_assignment_cannot_list_enrollment_requests(self):
+        ok, message = workflow.get_registrar_enrollment_requests(2)
+        self.assertFalse(ok)
+        self.assertEqual(
+            message,
+            "Access denied. No Registrar program and slot are assigned.",
+        )
 
 
 if __name__ == "__main__":
