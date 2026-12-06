@@ -13,6 +13,8 @@ from BE_RegistrarAssignments import (
     normalize_year_level,
     registrar_can_access_student,
     get_registrar_assignment,
+    get_student_routing_details,
+    normalize_program_code,
 )
 
 
