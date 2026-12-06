@@ -498,12 +498,6 @@ def update_enrollment_record(
                     SET section_id = ?, assigned_at = CURRENT_TIMESTAMP
                     WHERE assignment_id = ?
                 """, (section_id, old_assignment[0]))
-            else:
-                cursor.execute("""
-                    INSERT INTO student_section_assignments
-                        (section_id, student_record_id, academic_period_id)
-                    VALUES (?, ?, ?)
-                """, (section_id, student_record_id, period_id))
 
         _ensure_assignment_audit_table(cursor)
         if added_ids or removed_ids:
