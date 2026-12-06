@@ -484,5 +484,156 @@ class EAFReleaseStatusTests(unittest.TestCase):
         connection.close()
 
 
+    def test_eaf_draft_rejects_unauthorized_missing_and_non_assessment_enrollments(self):
+        with patch.object(eaf, "_authorized_registrar", return_value=False):
+            ok, message = eaf.save_eaf_draft(1, 30, [])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Access denied.")
+
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            ok, message = eaf.save_eaf_draft(1, 999, [])
+        self.assertFalse(ok)
+        self.assertIn("Enrollment record not found", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_status_transition")
+        connection.execute(
+            "UPDATE enrollments SET status='Enrolled' WHERE enrollment_id=30"
+        )
+        connection.commit()
+        connection.close()
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            ok, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(ok)
+        self.assertIn("For Assessment", message)
+
+    def test_eaf_draft_returns_database_error_for_failed_item_write(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            CREATE TRIGGER fail_eaf_item_insert
+            BEFORE INSERT ON enrollment_assessment_items
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        connection.commit()
+        connection.close()
+
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            ok, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_eaf_release_rejects_unauthorized_missing_assessment_and_wrong_status(self):
+        with patch.object(eaf, "_authorized_registrar", return_value=False):
+            ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Access denied.")
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DELETE FROM enrollment_assessments WHERE assessment_id=50")
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("Save the EAF assessment", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            INSERT INTO enrollment_assessments
+                (assessment_id, enrollment_id, status, created_by)
+            VALUES (50, 30, 'Released', 1)
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("Only a saved Draft EAF", message)
+
+    def test_eaf_release_rejects_access_denied_and_request_not_ready(self):
+        with patch.object(eaf, "registrar_can_access_student", return_value=(False, "No access")):
+            ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertEqual(message, "No access")
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
+        connection.execute(
+            "UPDATE enrollment_requests SET status='Pending Grades' WHERE request_id=80"
+        )
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("must be Subjects Assigned or Grades Encoded", message)
+
+    def test_eaf_release_handles_zero_rowcount_for_enrollment_and_request_updates(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            CREATE TRIGGER ignore_enrollment_finalization
+            BEFORE UPDATE OF status ON enrollments
+            WHEN NEW.status='Enrolled'
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("Enrollment status could not be updated", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER ignore_enrollment_finalization")
+        connection.execute("""
+            CREATE TRIGGER ignore_request_grades_encoded
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status='Grades Encoded'
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("Linked enrollment request could not enter Grades Encoded", message)
+
+    def test_eaf_release_handles_final_request_rowcount_and_student_classification_update(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
+        connection.execute("""
+            CREATE TRIGGER ignore_request_grades_released
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status='Grades Released'
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = eaf.release_eaf(1, 30)
+        self.assertFalse(ok)
+        self.assertIn("could not be marked as completed", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER ignore_request_grades_released")
+        connection.execute("ALTER TABLE students ADD COLUMN year_level TEXT")
+        connection.execute("ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT")
+        connection.execute(
+            "UPDATE enrollment_requests SET student_classification='1st Year' WHERE request_id=80"
+        )
+        connection.commit()
+        connection.close()
+        ok, result = eaf.release_eaf(1, 30)
+        self.assertTrue(ok, result)
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        self.assertEqual(
+            connection.execute(
+                "SELECT year_level FROM students WHERE student_record_id=10"
+            ).fetchone()[0],
+            "1st Year",
+        )
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
