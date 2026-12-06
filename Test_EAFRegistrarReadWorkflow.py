@@ -182,6 +182,10 @@ class EAFRegistrarReadWorkflowTests(unittest.TestCase):
         self.assertEqual(result["section_name"], "1-1")
 
     def test_eaf_details_reports_not_assigned_when_no_section_exists(self):
+        self.anchor.execute(
+            "UPDATE enrollment_subject_approvals SET section_name=NULL "
+            "WHERE enrollment_id=30"
+        )
         self.anchor.execute("DELETE FROM student_section_assignments")
         self.anchor.commit()
         ok, result = eaf.get_eaf_details(2, 30)
