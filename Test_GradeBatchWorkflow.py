@@ -349,5 +349,56 @@ class BatchGradeWorkflowTests(unittest.TestCase):
         )
 
 
+    def test_batch_save_rolls_back_when_grade_insert_is_ignored(self):
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_batch_grade_insert
+            BEFORE INSERT ON grades
+            WHEN NEW.student_subject_id = 100
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+        """)
+        self.anchor.commit()
+
+        ok, message = self._save({"100": "2.50", "101": "3.00", "102": ""})
+
+        self.assertFalse(ok)
+        self.assertIn("grade changed", message.lower())
+        self.assertEqual(self._grade_rows(), [])
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Subjects Assigned",
+        )
+
+    def test_batch_save_rolls_back_when_existing_grade_update_is_ignored(self):
+        self._insert_grade(100, "INC")
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_batch_grade_update
+            BEFORE UPDATE OF final_grade ON grades
+            WHEN OLD.student_subject_id = 100
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+        """)
+        self.anchor.commit()
+
+        ok, message = self._save({"100": "2.50", "101": "3.00", "102": ""})
+
+        self.assertFalse(ok)
+        self.assertIn("grade changed", message.lower())
+        self.assertEqual(
+            self._grade_rows(),
+            [(100, "INC", 0, 7)],
+        )
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Subjects Assigned",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
