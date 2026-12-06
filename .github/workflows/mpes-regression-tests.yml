@@ -32,4 +32,15 @@ jobs:
             --override-ini="python_files=Test_*.py test_*.py" \
             --cov \
             --cov-report=term-missing \
-            --cov-report=xml:coverage.xml
+            --cov-report=xml:coverage.xml \
+            --cov-report=html:htmlcov
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpes-coverage-report
+          path: |
+            coverage.xml
+            htmlcov/
+          if-no-files-found: warn
