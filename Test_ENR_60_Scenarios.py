@@ -240,7 +240,7 @@ SCENARIO_CASES = {
     ],
     "ENR-059": [
         (EAFRegistrarReadWorkflowTests, "test_student_can_read_latest_released_eaf_with_subjects_and_fees"),
-        (EAFReadAccessTests, "test_student_recent_released_eafs_returns_only_released_enrollments"),
+        (EAFValidationAndReadAccessTests, "test_student_recent_released_eafs_returns_only_released_enrollments"),
     ],
     "ENR-060": None,  # Real PDF preview/export requires GUI or PDF-file verification.
 }
