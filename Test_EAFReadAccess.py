@@ -217,7 +217,10 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         """)
         self.anchor.commit()
 
-        ok, message = eaf.get_eaf_details(2, 30)
+        with patch.object(
+            eaf, "registrar_can_access_student", return_value=(True, "")
+        ):
+            ok, message = eaf.get_eaf_details(2, 30)
         self.assertFalse(ok)
         self.assertIn("Database error", message)
 
