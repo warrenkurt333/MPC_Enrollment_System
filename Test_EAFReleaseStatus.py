@@ -385,8 +385,12 @@ class EAFReleaseStatusTests(unittest.TestCase):
         connection.execute("""
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, academic_period_id, student_type, status)
-            VALUES (81, 10, 20, 'Regular', 'Grades Encoded')
+            VALUES (81, 10, 20, 'Regular', 'Pending Verification')
         """)
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
+        connection.execute(
+            "UPDATE enrollment_requests SET status='Grades Encoded' WHERE request_id=81"
+        )
         connection.execute(
             "UPDATE enrollment_subject_approval_items SET decision='Pending' WHERE approval_id=60"
         )
@@ -429,8 +433,11 @@ class EAFReleaseStatusTests(unittest.TestCase):
         connection.execute("""
             INSERT INTO enrollment_requests
                 (request_id, student_record_id, academic_period_id, student_type, status)
-            VALUES (82, 10, 20, 'Regular', 'Rejected')
+            VALUES (82, 10, 20, 'Regular', 'Pending Verification')
         """)
+        connection.execute(
+            "UPDATE enrollment_requests SET status='Rejected' WHERE request_id=82"
+        )
         connection.commit()
         connection.close()
 
