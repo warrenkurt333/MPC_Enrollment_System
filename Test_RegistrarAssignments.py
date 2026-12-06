@@ -469,5 +469,118 @@ class InactiveAdminAuthorizationTests(unittest.TestCase):
         self.assertFalse(_validate_registrar(2, cursor))
 
 
+
+class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.cursor = self.connection.cursor()
+        self.cursor.executescript("""
+            CREATE TABLE users(user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT);
+            CREATE TABLE programs(program_id INTEGER PRIMARY KEY, program_code TEXT);
+            CREATE TABLE students(student_record_id INTEGER PRIMARY KEY, program TEXT, year_level TEXT);
+            CREATE TABLE enrollment_requests(
+                request_id INTEGER PRIMARY KEY, student_record_id INTEGER,
+                academic_period_id INTEGER, student_type TEXT, status TEXT
+            );
+            INSERT INTO users VALUES (1, 'Admin', 'Active');
+            INSERT INTO users VALUES (2, 'Registrar', 'Active');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO students VALUES (10, 'BSCpE', '2nd Year');
+            INSERT INTO enrollment_requests VALUES
+                (100, 10, 1, 'Regular', 'Pending Verification');
+        """)
+        ensure_registrar_assignment_table(self.cursor)
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+
+    def test_unknown_slot_and_legacy_column_migration(self):
+        from BE_RegistrarAssignments import get_student_routing_details
+        self.assertIsNone(normalize_student_slot("Unknown", "Unknown"))
+        self.cursor.execute("DROP TABLE enrollment_requests")
+        self.cursor.execute("""
+            CREATE TABLE enrollment_requests(
+                request_id INTEGER PRIMARY KEY, student_record_id INTEGER,
+                academic_period_id INTEGER, student_type TEXT, status TEXT
+            )
+        """)
+        self.cursor.execute(
+            "INSERT INTO enrollment_requests VALUES (1, 10, 1, 'Regular', 'Pending Verification')"
+        )
+        self.connection.commit()
+        result = get_student_routing_details(self.cursor, 10, request_id=1)
+        self.assertEqual(result["slot"], "2nd Year")
+        columns = {row[1] for row in self.cursor.execute(
+            "PRAGMA table_info(enrollment_requests)"
+        ).fetchall()}
+        self.assertIn("student_classification", columns)
+
+    def test_routing_missing_student_request_and_unknown_type(self):
+        from BE_RegistrarAssignments import get_student_routing_details
+        self.assertIsNone(get_student_routing_details(self.cursor, 999))
+        self.assertIsNone(get_student_routing_details(self.cursor, 10))
+        self.assertIsNone(get_student_routing_details(self.cursor, 10, request_id=999))
+        self.cursor.execute("""
+            INSERT INTO enrollment_requests VALUES
+                (2, 10, 1, 'Other', 'Pending Verification')
+        """)
+        self.connection.commit()
+        result = get_student_routing_details(self.cursor, 10, request_id=2)
+        self.assertEqual(result["student_type"], "Other")
+        self.assertIsNone(result["slot"])
+
+    def test_registrar_access_missing_inactive_and_unassigned(self):
+        allowed, message = registrar_can_access_student(self.cursor, 999, 10, request_id=100)
+        self.assertFalse(allowed)
+        self.assertIn("not found", message)
+        self.cursor.execute("UPDATE users SET account_status='Inactive' WHERE user_id=2")
+        self.connection.commit()
+        allowed, message = registrar_can_access_student(self.cursor, 2, 10, request_id=100)
+        self.assertFalse(allowed)
+        self.assertIn("inactive", message)
+        self.cursor.execute("UPDATE users SET account_status='Active' WHERE user_id=2")
+        self.connection.commit()
+        allowed, message = registrar_can_access_student(self.cursor, 2, 10, request_id=100)
+        self.assertFalse(allowed)
+        self.assertIn("No Registrar program", message)
+
+    def test_blockers_handle_missing_program_and_other_program_rows(self):
+        self.assertIn("does not exist", get_assignment_reassignment_blockers(self.cursor, 999)[0])
+        self.cursor.execute("INSERT INTO programs VALUES (2, 'BSECE')")
+        self.cursor.execute("INSERT INTO students VALUES (11, 'BSECE', '2nd Year')")
+        self.cursor.execute(
+            "INSERT INTO enrollment_requests VALUES (101, 11, 1, 'Regular', 'Pending Verification')"
+        )
+        self.connection.commit()
+        blockers = get_assignment_reassignment_blockers(self.cursor, 1, "2nd Year")
+        self.assertFalse(any("#101" in blocker for blocker in blockers))
+
+    def test_staff_assignment_summary_success_and_database_error(self):
+        import BE_RegistrarAssignments as module
+        database = sqlite3.connect(":memory:")
+        database.executescript("""
+            CREATE TABLE users(user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT, full_name TEXT, email TEXT);
+            CREATE TABLE programs(program_id INTEGER PRIMARY KEY, program_code TEXT);
+            INSERT INTO users VALUES (1, 'Admin', 'Active', 'Admin', 'admin@mpc.edu.ph');
+            INSERT INTO users VALUES (2, 'Registrar', 'Active', 'Registrar', 'registrar@mpc.edu.ph');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+        """)
+        with patch.object(module, "connect_db", return_value=database):
+            ok, rows = module.get_staff_assignment_summary(1)
+        self.assertTrue(ok, rows)
+        self.assertEqual(len(rows), 1)
+
+        broken = sqlite3.connect(":memory:")
+        broken.executescript("""
+            CREATE TABLE users(user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT);
+            INSERT INTO users VALUES (1, 'Admin', 'Active');
+        """)
+        with patch.object(module, "connect_db", return_value=broken):
+            ok, message = module.get_staff_assignment_summary(1)
+        self.assertFalse(ok)
+        self.assertIn("Unable to load Registrar assignments", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
