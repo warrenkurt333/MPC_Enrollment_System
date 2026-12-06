@@ -408,7 +408,7 @@ def update_staff_account(
     if staff_role == "Program Chair" and not program_code:
         return False, "Select an assigned program."
     if staff_role == "Registrar" and (
-        not program_code or registrar_slot not in REGISTRAR_SLOTS
+        not program_code or registrar_slot not in ADMIN_ASSIGNABLE_REGISTRAR_SLOTS
     ):
         return False, "Select one program and exactly one valid Registrar slot."
 
