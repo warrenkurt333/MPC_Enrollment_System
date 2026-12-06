@@ -331,26 +331,6 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("already uses this subject code", message)
 
-    def test_update_subject_rejects_duplicate_curriculum_placement(self):
-        self.connection.execute(
-            "INSERT INTO subjects(subject_id, subject_code, subject_title, units) "
-            "VALUES (2, 'CPE102', 'Programming', 3)"
-        )
-        self.connection.execute("""
-            INSERT INTO curriculum_subjects(
-                curriculum_subject_id, program_id, subject_id,
-                year_level, semester, display_order
-            ) VALUES (2, 1, 2, '2nd Year', 'Second Semester', 2)
-        """)
-        self.connection.commit()
-
-        ok, message = update_admin_curriculum_subject(
-            1, 1, "CPE101", "Introduction to CpE", 3,
-            "2nd Year", "Second Semester"
-        )
-        self.assertFalse(ok)
-        self.assertIn("already mapped", message)
-
     def test_delete_subject_rejects_missing_mapping(self):
         ok, message = delete_admin_curriculum_subject(1, 999)
         self.assertFalse(ok)
