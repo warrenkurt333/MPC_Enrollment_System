@@ -221,6 +221,9 @@ class ProgramChairSelectionValidationTests(unittest.TestCase):
         self.assertEqual(message, "Subject selection failed.")
 
         with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(True, {"selected_subjects": [self.curriculum[0]], "total_units": 3}),
+        ), patch.object(
             chair, "get_curriculum_with_prerequisites",
             return_value=(False, "Curriculum unavailable."),
         ):
