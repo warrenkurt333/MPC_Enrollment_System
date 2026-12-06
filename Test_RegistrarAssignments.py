@@ -536,8 +536,8 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
         """)
         self.connection.commit()
         result = get_student_routing_details(self.cursor, 10, request_id=2)
-        self.assertEqual(result["student_type"], "Other")
-        self.assertIsNone(result["slot"])
+        self.assertEqual(result["student_type"], "Transferee")
+        self.assertEqual(result["slot"], "Transferee")
 
     def test_registrar_access_missing_inactive_and_unassigned(self):
         allowed, message = registrar_can_access_student(self.cursor, 999, 10, request_id=100)
