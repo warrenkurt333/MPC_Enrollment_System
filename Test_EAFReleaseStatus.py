@@ -486,12 +486,16 @@ class EAFReleaseStatusTests(unittest.TestCase):
 
     def test_eaf_draft_rejects_unauthorized_missing_and_non_assessment_enrollments(self):
         with patch.object(eaf, "_authorized_registrar", return_value=False):
-            ok, message = eaf.save_eaf_draft(1, 30, [])
+            ok, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
         self.assertFalse(ok)
         self.assertEqual(message, "Access denied.")
 
         with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
-            ok, message = eaf.save_eaf_draft(1, 999, [])
+            ok, message = eaf.save_eaf_draft(
+                1, 999, [{"category": "Tuition Fee", "amount": "100"}]
+            )
         self.assertFalse(ok)
         self.assertIn("Enrollment record not found", message)
 
@@ -617,7 +621,6 @@ class EAFReleaseStatusTests(unittest.TestCase):
         connection = sqlite3.connect(self.db_uri, uri=True)
         connection.execute("DROP TRIGGER ignore_request_grades_released")
         connection.execute("ALTER TABLE students ADD COLUMN year_level TEXT")
-        connection.execute("ALTER TABLE enrollment_requests ADD COLUMN student_classification TEXT")
         connection.execute(
             "UPDATE enrollment_requests SET student_classification='1st Year' WHERE request_id=80"
         )
