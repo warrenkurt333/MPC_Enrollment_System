@@ -1,6 +1,7 @@
 """Regression tests for curriculum-based student classification eligibility."""
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 import BE_EnrollmentRequests as workflow
 
