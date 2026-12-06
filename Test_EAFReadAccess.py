@@ -241,5 +241,5 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.assertIn("Unable to load recent released EAFs", message)
 
 
-if __name == "__main__":
+if __name__ == "__main__":
     unittest.main()
