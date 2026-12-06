@@ -351,5 +351,63 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.assertIn("released passing grade", message)
 
 
+    def test_edit_propagates_subject_selection_and_curriculum_failures(self):
+        with patch(
+            "BE_ProgramChair.prepare_subject_selection",
+            return_value=(False, "Selection was rejected."),
+        ):
+            ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Selection was rejected.")
+
+        with patch(
+            "BE_ProgramChair.get_curriculum_with_prerequisites",
+            return_value=(False, "Curriculum is unavailable."),
+        ):
+            ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Curriculum is unavailable.")
+
+    def test_edit_rejects_section_outside_program_and_year_warning_without_reason(self):
+        ok, message = update_enrollment_record(7, 301, [101], 999)
+        self.assertFalse(ok)
+        self.assertIn("does not belong", message)
+
+        mismatched = [dict(self.curriculum[1], year_level="2nd Year")]
+        with patch(
+            "BE_ProgramChair.prepare_subject_selection",
+            return_value=(True, {"selected_subjects": mismatched, "total_units": 3}),
+        ):
+            ok, message = update_enrollment_record(7, 301, [101], 401)
+        self.assertFalse(ok)
+        self.assertIn("Enter a reason", message)
+
+    def test_edit_rolls_back_integrity_and_database_errors(self):
+        self.connection.execute("""
+            CREATE TRIGGER reject_subject_delete
+            BEFORE DELETE ON student_subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated assignment conflict');
+            END
+        """)
+        self.connection.commit()
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("Unable to update enrollment record", message)
+
+        self.connection.execute("DROP TRIGGER reject_subject_delete")
+        self.connection.execute("""
+            CREATE TRIGGER fail_subject_delete
+            BEFORE DELETE ON student_subjects
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
