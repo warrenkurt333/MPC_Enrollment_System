@@ -60,7 +60,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'BSCpE', '1st Year');
-            INSERT INTO enrollments VALUES (301, 101, 3);
+            INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment');
             INSERT INTO program_sections VALUES
                 (401, 1, 3, 'First Year', '1-1'),
                 (402, 1, 3, 'Second Year', '2-1');
