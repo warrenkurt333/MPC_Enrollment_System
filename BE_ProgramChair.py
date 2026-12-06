@@ -316,12 +316,26 @@ def get_student_enrollment_warnings(
         if period is None:
             return False, "Academic period not found!"
 
-        cursor.execute("""
+        # Match the verification audit used by the Subject Selection list
+        # and final save. Keep the status fallback for legacy/test databases
+        # where the audit field may not have been populated.
+        cursor.execute("PRAGMA table_info(enrollment_requests)")
+        request_columns = {row[1] for row in cursor.fetchall()}
+        if "program_chair_verified_by" in request_columns:
+            verification_condition = (
+                "program_chair_verified_by IS NOT NULL "
+                "OR LOWER(TRIM(status)) = 'program chair verified'"
+            )
+        else:
+            verification_condition = (
+                "LOWER(TRIM(status)) = 'program chair verified'"
+            )
+        cursor.execute(f"""
             SELECT request_id
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND LOWER(TRIM(status)) = 'program chair verified'
+              AND ({verification_condition})
             ORDER BY request_id DESC
             LIMIT 1
         """, (student_record_id, academic_period_id))
