@@ -1054,7 +1054,7 @@ def get_program_students_for_selection(program_code, academic_period_id):
                       AND er2.academic_period_id = ?
                 )
             WHERE LOWER(TRIM(u.role)) = 'student'
-              AND LOWER(TRIM(er.status)) = 'program chair verified'
+              AND er.program_chair_verified_by IS NOT NULL
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
             ORDER BY u.full_name COLLATE NOCASE
@@ -1443,7 +1443,7 @@ def open_enrollment_verification_window():
 
 
 def get_program_verified_periods(program_code):
-    """Return periods that have a latest Program Chair-verified request for this program."""
+    """Return periods whose latest request has a recorded Program Chair verification, regardless of its later workflow status."""
     connection = connect_db()
     cursor = connection.cursor()
     try:
@@ -1460,7 +1460,7 @@ def get_program_verified_periods(program_code):
             JOIN users u
                 ON u.user_id = s.user_id
             WHERE LOWER(TRIM(u.role)) = 'student'
-              AND LOWER(TRIM(er.status)) = 'program chair verified'
+              AND er.program_chair_verified_by IS NOT NULL
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
               AND er.request_id = (
