@@ -134,5 +134,48 @@ class LoginAccountRecoveryTests(unittest.TestCase):
         self.assertIn("Unable to reset password", message)
 
 
+    def test_authenticated_password_change_handles_zero_rowcount_and_exception(self):
+        class FakeCursor:
+            def __init__(self, fail_update=False):
+                self.rowcount = 0
+                self.fail_update = fail_update
+                self.calls = 0
+            def execute(self, query, _params=()):
+                self.calls += 1
+                if self.calls == 1:
+                    return
+                if self.fail_update:
+                    raise RuntimeError("simulated update failure")
+                self.rowcount = 0
+            def fetchone(self):
+                return (BE_Login.hash_password("CurrentPass2026"), "Student")
+
+        class FakeConnection:
+            def __init__(self, fail_update=False):
+                self.fake_cursor = FakeCursor(fail_update)
+            def cursor(self):
+                return self.fake_cursor
+            def rollback(self):
+                pass
+            def commit(self):
+                pass
+            def close(self):
+                pass
+
+        with patch("BE_Login.connect_db", return_value=FakeConnection()):
+            ok, message = BE_Login.change_account_password(
+                1, "CurrentPass2026", "NewPassword2026"
+            )
+        self.assertFalse(ok)
+        self.assertIn("Unable to change password", message)
+
+        with patch("BE_Login.connect_db", return_value=FakeConnection(True)):
+            ok, message = BE_Login.change_account_password(
+                1, "CurrentPass2026", "NewPassword2026"
+            )
+        self.assertFalse(ok)
+        self.assertIn("Unable to change password", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
