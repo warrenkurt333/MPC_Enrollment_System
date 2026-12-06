@@ -591,6 +591,10 @@ class EAFReleaseStatusTests(unittest.TestCase):
 
         connection = sqlite3.connect(self.db_uri, uri=True)
         connection.execute("DROP TRIGGER ignore_enrollment_finalization")
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
+        connection.execute(
+            "UPDATE enrollment_requests SET status='Subjects Assigned' WHERE request_id=80"
+        )
         connection.execute("""
             CREATE TRIGGER ignore_request_grades_encoded
             BEFORE UPDATE OF status ON enrollment_requests
