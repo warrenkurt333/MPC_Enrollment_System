@@ -383,6 +383,10 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
                 ),
                 ([], "Keep all recorded previous subjects"),
                 (
+                    [{"previous_student_subject_id": "not-an-id", "instructor": "Professor"}],
+                    "submitted previous-subject list is invalid",
+                ),
+                (
                     [{"previous_student_subject_id": "700", "instructor": 123}],
                     "valid previous instructor",
                 ),
