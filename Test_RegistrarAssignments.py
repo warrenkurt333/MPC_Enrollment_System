@@ -591,5 +591,30 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
         self.assertIn("Unable to load Registrar assignments", message)
 
 
+    def test_routing_handles_transferee_and_empty_saved_classification(self):
+        from BE_RegistrarAssignments import get_student_routing_details
+        self.cursor.execute("""
+            INSERT INTO enrollment_requests(
+                request_id, student_record_id, academic_period_id,
+                student_type, status, student_classification
+            ) VALUES (3, 10, 1, 'Transferee', 'Pending Verification', NULL)
+        """)
+        self.connection.commit()
+        routing = get_student_routing_details(self.cursor, 10, request_id=3)
+        self.assertEqual(routing["student_type"], "Transferee")
+        self.assertEqual(routing["slot"], "Transferee")
+
+        self.cursor.execute("""
+            INSERT INTO enrollment_requests(
+                request_id, student_record_id, academic_period_id,
+                student_type, status, student_classification
+            ) VALUES (4, 10, 1, '', 'Pending Verification', '')
+        """)
+        self.connection.commit()
+        self.assertIsNone(get_student_routing_details(
+            self.cursor, 10, request_id=4
+        ))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
