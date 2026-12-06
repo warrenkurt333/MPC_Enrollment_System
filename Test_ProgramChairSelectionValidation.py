@@ -187,7 +187,7 @@ class ProgramChairSelectionValidationTests(unittest.TestCase):
 
     def test_preview_rejects_existing_enrollment(self):
         self.anchor.execute(
-            "INSERT INTO enrollments VALUES (301, 101, 3)"
+            "INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment')"
         )
         self.anchor.commit()
         ok, message = self._preview()
