@@ -27,6 +27,22 @@ class FinancialTypeTests(unittest.TestCase):
             from_minor_units(10.5)
 
 
+    def test_invalid_and_non_finite_decimal_inputs_are_rejected(self):
+        for value in ("not-money", "NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    to_minor_units(value)
+
+    def test_minor_unit_conversion_supports_zero_and_custom_exponent(self):
+        self.assertEqual(to_minor_units("12.345", exponent=3), 12345)
+        self.assertEqual(from_minor_units(12345, exponent=3), Decimal("12.345"))
+        self.assertEqual(format_minor_units(12345, currency="USD", exponent=3), "USD 12.345")
+
+    def test_boolean_minor_units_are_rejected(self):
+        with self.assertRaises(TypeError):
+            from_minor_units(True)
+
+
 class StudentDataMigrationTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
