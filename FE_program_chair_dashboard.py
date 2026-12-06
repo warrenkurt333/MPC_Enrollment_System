@@ -1421,6 +1421,10 @@ def open_enrollment_verification_window():
                     messagebox.showinfo("Verified", str(message), parent=detail)
                     detail.destroy()
                     refresh_list()
+
+                    # Open Subject Selection immediately after successful
+                    # Program Chair verification, as promised in the workflow.
+                    open_subject_selection_window()
                 create_styled_button(
                     detail, text="VERIFY ACADEMIC HISTORY",
                     height=40, fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
