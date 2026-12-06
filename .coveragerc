@@ -14,7 +14,6 @@ source =
     BE_Login
     BE_PasswordResetRequests
     BE_ProgramChair
-    BE_ProgramChairDocuments
     BE_ProgramChairRecords
     BE_ProgramChairRules
     BE_ProgramChairSections
