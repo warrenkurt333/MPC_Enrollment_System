@@ -2,9 +2,24 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing, contextmanager
 from unittest.mock import patch
 
 import DB_Backup
+
+
+@contextmanager
+def _database_connection(path):
+    """Open a test database and always close its SQLite connection.
+
+    sqlite3.Connection's context manager handles transactions, but does not
+    close the connection. Windows cannot remove a temporary database while
+    a connection still holds the file open, so pair transaction handling with
+    contextlib.closing.
+    """
+    with closing(sqlite3.connect(path)) as connection:
+        with connection:
+            yield connection
 
 
 class DatabaseBackupTests(unittest.TestCase):
@@ -14,7 +29,7 @@ class DatabaseBackupTests(unittest.TestCase):
         self.source = os.path.join(self.temp_dir.name, "source.db")
         self.backup = os.path.join(self.temp_dir.name, "backup.db")
         self.target = os.path.join(self.temp_dir.name, "restored.db")
-        with sqlite3.connect(self.source) as connection:
+        with _database_connection(self.source) as connection:
             connection.execute("CREATE TABLE records (record_id INTEGER PRIMARY KEY, value TEXT)")
             connection.execute("INSERT INTO records(value) VALUES ('preserve me')")
 
@@ -36,7 +51,7 @@ class DatabaseBackupTests(unittest.TestCase):
 
         ok, result = DB_Backup.restore_database_backup(self.backup, self.target)
         self.assertTrue(ok, result)
-        with sqlite3.connect(self.target) as connection:
+        with _database_connection(self.target) as connection:
             row = connection.execute("SELECT value FROM records").fetchone()
         self.assertEqual(row, ("preserve me",))
 
@@ -86,7 +101,7 @@ class DatabaseBackupTests(unittest.TestCase):
             self.assertEqual(handle.read(), "existing target")
 
     def test_restore_rejects_backup_with_foreign_key_violations(self):
-        with sqlite3.connect(self.backup) as connection:
+        with _database_connection(self.backup) as connection:
             connection.execute("PRAGMA foreign_keys = OFF")
             connection.executescript("""
                 CREATE TABLE parent (id INTEGER PRIMARY KEY);
@@ -107,7 +122,6 @@ class DatabaseBackupTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("target locked", message)
         self.assertFalse(os.path.exists(self.target + ".restore.tmp"))
-
 
     def test_create_backup_removes_stale_temporary_file_before_copying(self):
         temp_path = self.backup + ".tmp"
