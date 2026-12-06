@@ -256,5 +256,62 @@ class StudentEditValidationTests(unittest.TestCase):
         )
 
 
+    def test_student_detail_validation_rejects_each_invalid_field(self):
+        from BE_Student import _validate_student_details
+
+        cases = [
+            ((None, "student@mpc.edu.ph", "BSCpE", "1st Year"), "required"),
+            (("Student", "invalid@gmail.com", "BSCpE", "1st Year"), "@mpc.edu.ph"),
+            (("Student", "student@mpc.edu.ph", "BSIT", "1st Year"), "Only BSCpE"),
+            (("Student", "student@mpc.edu.ph", "BSCpE", "5th Year"), "valid year level"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                valid, message, normalized = _validate_student_details(*args)
+                self.assertFalse(valid)
+                self.assertIn(expected.lower(), message.lower())
+                self.assertIsNone(normalized)
+
+    def test_student_list_and_search_handle_database_errors(self):
+        self.connection.execute("DROP TABLE students")
+        self.connection.commit()
+
+        self.assertEqual(get_all_students(99), [])
+        self.assertEqual(search_students(99, "student"), [])
+
+    def test_update_reports_missing_student_record_without_partial_user_update(self):
+        self.connection.execute(
+            "INSERT INTO users(user_id, full_name, email, role) "
+            "VALUES (4, 'Orphan Student', 'orphan@mpc.edu.ph', 'Student')"
+        )
+        self.connection.commit()
+
+        ok, message = update_student(
+            99, 4, "Changed Name", "changed@mpc.edu.ph", "BSCpE", "1st Year"
+        )
+
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student record not found.")
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT full_name FROM users WHERE user_id=4"
+            ).fetchone()[0],
+            "Orphan Student",
+        )
+
+    def test_delete_reports_missing_student_account(self):
+        ok, message = delete_student(99, 999)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student not found.")
+
+    def test_delete_handles_database_error(self):
+        self.connection.execute("DROP TABLE students")
+        self.connection.commit()
+
+        ok, message = delete_student(99, 1)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
