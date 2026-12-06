@@ -106,5 +106,91 @@ class EnrollmentRequestRevisionHistoryTests(unittest.TestCase):
         self.assertEqual(numbers, [(1,), (2,)])
 
 
+    def test_ensure_request_tables_migrates_legacy_revision_and_grade_columns(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.executescript("""
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY);
+            CREATE TABLE students (student_record_id INTEGER PRIMARY KEY);
+            CREATE TABLE academic_periods (academic_period_id INTEGER PRIMARY KEY);
+            CREATE TABLE student_subjects (student_subject_id INTEGER PRIMARY KEY);
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER,
+                academic_period_id INTEGER,
+                student_type TEXT,
+                status TEXT,
+                submitted_at TEXT,
+                verified_by INTEGER,
+                verified_at TEXT,
+                verification_notes TEXT
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER PRIMARY KEY,
+                request_id INTEGER,
+                subject_code TEXT,
+                subject_title TEXT,
+                student_reported_instructor TEXT
+            );
+            CREATE TABLE enrollment_request_revision_history (
+                revision_history_id INTEGER PRIMARY KEY,
+                request_id INTEGER,
+                revision_number INTEGER,
+                student_type TEXT,
+                status TEXT
+            );
+            CREATE TABLE enrollment_request_revision_subjects (
+                revision_subject_id INTEGER PRIMARY KEY,
+                revision_history_id INTEGER,
+                subject_code TEXT,
+                subject_title TEXT
+            );
+            INSERT INTO enrollment_requests VALUES
+                (1, 10, 20, 'Regular', 'Verified', '2026-01-01', NULL, NULL, NULL);
+        """)
+        workflow._ensure_request_tables(legacy.cursor())
+
+        request_columns = {
+            row[1] for row in legacy.execute("PRAGMA table_info(enrollment_requests)")
+        }
+        subject_columns = {
+            row[1] for row in legacy.execute("PRAGMA table_info(enrollment_request_subjects)")
+        }
+        revision_columns = {
+            row[1] for row in legacy.execute("PRAGMA table_info(enrollment_request_revision_history)")
+        }
+        revision_subject_columns = {
+            row[1] for row in legacy.execute("PRAGMA table_info(enrollment_request_revision_subjects)")
+        }
+
+        self.assertTrue({
+            "student_classification", "last_activity_at",
+            "program_chair_verified_by", "program_chair_verified_at",
+            "program_chair_decision", "program_chair_reason",
+        }.issubset(request_columns))
+        self.assertTrue({
+            "previous_school_year", "previous_semester", "previous_grade",
+            "grade_encoded_by", "grade_encoded_at", "previous_grade_released",
+        }.issubset(subject_columns))
+        self.assertTrue({
+            "student_classification", "program_chair_verified_by",
+            "program_chair_verified_at", "program_chair_decision",
+            "program_chair_reason",
+        }.issubset(revision_columns))
+        self.assertTrue({
+            "previous_school_year", "previous_semester",
+        }.issubset(revision_subject_columns))
+        self.assertEqual(
+            legacy.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id=1"
+            ).fetchone(),
+            ("Pending Grades",),
+        )
+        self.assertIsNotNone(legacy.execute("""
+            SELECT name FROM sqlite_master
+            WHERE type='trigger' AND name='track_enrollment_request_status_activity'
+        """).fetchone())
+        legacy.close()
+
+
 if __name__ == "__main__":
     unittest.main()
