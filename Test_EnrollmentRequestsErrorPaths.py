@@ -226,5 +226,56 @@ class EnrollmentRequestEdgeCaseTests(unittest.TestCase):
         self.assertIn("Database error", verification[1])
 
 
+    def test_student_period_helper_migrates_control_columns_and_handles_period_selection(self):
+        connection = sqlite3.connect(":memory:")
+        connection.executescript("""
+            CREATE TABLE users (
+                user_id INTEGER PRIMARY KEY, role TEXT, account_status TEXT
+            );
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY, user_id INTEGER,
+                program TEXT, year_level TEXT
+            );
+            CREATE TABLE academic_periods (
+                academic_period_id INTEGER PRIMARY KEY,
+                school_year TEXT, semester TEXT
+            );
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY, student_record_id INTEGER,
+                academic_period_id INTEGER, status TEXT
+            );
+            CREATE TABLE enrollment_control (
+                control_id INTEGER PRIMARY KEY, is_open INTEGER
+            );
+            INSERT INTO users VALUES (7, 'Student', 'Active');
+            INSERT INTO students VALUES (70, 7, 'BSCpE', '1st Year');
+            INSERT INTO enrollment_control VALUES (1, 0);
+            INSERT INTO academic_periods VALUES
+                (10, '2026-2027', 'First Semester'),
+                (9, '2025-2026', 'Second Semester');
+            INSERT INTO enrollments VALUES (1, 70, 9, 'Enrolled');
+        """)
+        cursor = connection.cursor()
+
+        student, current, previous = workflow._get_student_and_period(cursor, 7)
+        self.assertEqual(student, (70, "BSCpE", "1st Year"))
+        self.assertEqual(current, (10, "2026-2027", "First Semester"))
+        self.assertEqual(previous, (9, "2025-2026", "Second Semester"))
+
+        columns = {
+            row[1] for row in cursor.execute("PRAGMA table_info(enrollment_control)")
+        }
+        self.assertTrue({"academic_period_id", "year_levels"}.issubset(columns))
+
+        cursor.execute(
+            "UPDATE enrollment_control SET academic_period_id=999 WHERE control_id=1"
+        )
+        student, current, previous = workflow._get_student_and_period(cursor, 7)
+        self.assertEqual(student, (70, "BSCpE", "1st Year"))
+        self.assertIsNone(current)
+        self.assertIsNone(previous)
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
