@@ -387,5 +387,39 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_section_update_and_delete_report_unexpected_database_errors(self):
+        self.connection.execute("""
+            CREATE TRIGGER fail_section_rename
+            BEFORE UPDATE ON program_sections
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        ok, message = update_program_section(7, 401, "3")
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+        self.connection.execute("DROP TRIGGER fail_section_rename")
+        self.connection.execute("""
+            CREATE TABLE IF NOT EXISTS student_section_assignments (
+                assignment_id INTEGER PRIMARY KEY,
+                section_id INTEGER, student_record_id INTEGER,
+                academic_period_id INTEGER
+            )
+        """)
+        self.connection.execute("""
+            CREATE TRIGGER fail_section_delete
+            BEFORE DELETE ON program_sections
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        ok, message = delete_program_section(7, 401)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
