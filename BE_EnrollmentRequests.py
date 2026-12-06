@@ -738,9 +738,18 @@ def _get_classification_missing_subjects(cursor, user_id, classification):
     if not student:
         return {"missing": [], "total": 0, "error": "Active student record not found."}
 
-    # A student with any released grade mapped to this program's curriculum
-    # cannot restart as a new 1st Year student or bypass progression as Irregular.
-    if is_irregular or target_rank == 1:
+    # Irregular is the valid path when a student's curriculum is incomplete.
+    # Existing released grades do not disqualify the student from Irregular;
+    # they only prevent restarting as 1st Year. Higher year levels are checked
+    # below against all required subjects from earlier curriculum years.
+    if is_irregular:
+        return {
+            "missing": [], "total": 0,
+            "existing_released_grades": None, "error": None,
+        }
+
+    # A student with released grades cannot restart as a new 1st Year student.
+    if target_rank == 1:
         cursor.execute("""
             SELECT COUNT(DISTINCT subject_code)
             FROM (
