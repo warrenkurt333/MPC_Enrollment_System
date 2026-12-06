@@ -116,5 +116,189 @@ class PasswordResetInboxTests(unittest.TestCase):
         self.assertIn("Admin", message)
 
 
+    def _insert_request_for(self, user_id):
+        from BE_PasswordResetRequests import _ensure_reset_tables
+        connection = sqlite3.connect(self.path)
+        cursor = connection.cursor()
+        _ensure_reset_tables(cursor)
+        cursor.execute(
+            "INSERT INTO password_reset_requests(user_id, status) VALUES (?, 'Pending')",
+            (user_id,),
+        )
+        request_id = cursor.lastrowid
+        connection.commit()
+        connection.close()
+        return request_id
+
+    def test_invalid_email_and_ineligible_accounts_do_not_reveal_account_existence(self):
+        ok, message = request_password_reset("not-an-email")
+        self.assertFalse(ok)
+        self.assertIn("registered school email", message)
+
+        connection = sqlite3.connect(self.path)
+        connection.execute("""
+            INSERT INTO users VALUES
+                (3, 'Admin', 'other-admin@mpc.edu.ph', 'hash', 'Admin', 'Active', 0, NULL, NULL),
+                (4, 'Inactive Student', 'inactive@mpc.edu.ph', 'hash', 'Student', 'Inactive', 0, NULL, NULL)
+        """)
+        connection.commit()
+        connection.close()
+
+        for email in (
+            "unknown@mpc.edu.ph",
+            "other-admin@mpc.edu.ph",
+            "inactive@mpc.edu.ph",
+        ):
+            ok, message = request_password_reset(email)
+            self.assertTrue(ok)
+            self.assertIn("If this email belongs", message)
+
+        connection = sqlite3.connect(self.path)
+        count = connection.execute(
+            "SELECT COUNT(*) FROM password_reset_requests"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(count, 0)
+
+    def test_request_after_expired_cooldown_is_allowed_again(self):
+        self.assertTrue(request_password_reset("student@mpc.edu.ph")[0])
+        connection = sqlite3.connect(self.path)
+        connection.execute("""
+            INSERT INTO password_reset_cooldowns(user_id, last_reset_at)
+            VALUES (2, datetime('now', '-30 days'))
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, message = request_password_reset("student@mpc.edu.ph")
+        self.assertTrue(ok, message)
+        self.assertIn("sent to the Admin Inbox", message)
+
+    def test_button_state_fails_open_for_invalid_unknown_and_missing_cooldown_table(self):
+        self.assertEqual(
+            get_password_reset_button_state("bad-email"),
+            (True, "Forgot Password?"),
+        )
+        self.assertEqual(
+            get_password_reset_button_state("unknown@mpc.edu.ph"),
+            (True, "Forgot Password?"),
+        )
+
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TABLE IF EXISTS password_reset_cooldowns")
+        connection.commit()
+        connection.close()
+        available, label = get_password_reset_button_state("student@mpc.edu.ph")
+        self.assertTrue(available)
+        self.assertEqual(label, "Forgot Password?")
+
+    def test_admin_inbox_rejects_non_admin_and_inactive_admin(self):
+        ok, message = get_password_reset_requests(2)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        connection = sqlite3.connect(self.path)
+        connection.execute(
+            "UPDATE users SET account_status='Inactive' WHERE user_id=1"
+        )
+        connection.commit()
+        connection.close()
+        ok, message = get_password_reset_requests(1)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+    def test_admin_inbox_database_error_is_reported(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TABLE users")
+        connection.commit()
+        connection.close()
+        ok, message = get_password_reset_requests(1)
+        self.assertFalse(ok)
+        self.assertIn("Unable to load password reset inbox", message)
+
+    def test_processing_rejects_weak_password_invalid_id_and_missing_request(self):
+        self.assertTrue(request_password_reset("student@mpc.edu.ph")[0])
+        request_id = get_password_reset_requests(1)[1][0][0]
+
+        ok, message = process_password_reset_request(1, request_id, "weak")
+        self.assertFalse(ok)
+        self.assertIn("8 characters", message)
+
+        ok, message = process_password_reset_request(1, "not-an-id", "TemporaryPass2026")
+        self.assertFalse(ok)
+        self.assertIn("Invalid password reset request", message)
+
+        ok, message = process_password_reset_request(1, 9999, "TemporaryPass2026")
+        self.assertFalse(ok)
+        self.assertIn("no longer pending", message)
+
+    def test_processing_rejects_non_admin_inactive_admin_and_ineligible_target(self):
+        request_id = self._insert_request_for(2)
+        ok, message = process_password_reset_request(2, request_id, "TemporaryPass2026")
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        connection = sqlite3.connect(self.path)
+        connection.execute("""
+            INSERT INTO users VALUES
+                (3, 'Admin Target', 'target-admin@mpc.edu.ph', 'hash', 'Admin', 'Active', 0, NULL, NULL)
+        """)
+        connection.commit()
+        connection.close()
+        admin_target_request = self._insert_request_for(3)
+        ok, message = process_password_reset_request(1, admin_target_request, "TemporaryPass2026")
+        self.assertFalse(ok)
+        self.assertIn("not eligible", message)
+
+        connection = sqlite3.connect(self.path)
+        connection.execute(
+            "UPDATE users SET account_status='Inactive' WHERE user_id=1"
+        )
+        connection.commit()
+        connection.close()
+        ok, message = process_password_reset_request(1, request_id, "TemporaryPass2026")
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+    def test_processing_rolls_back_when_target_account_update_fails(self):
+        request_id = self._insert_request_for(2)
+        connection = sqlite3.connect(self.path)
+        connection.executescript("""
+            CREATE TRIGGER block_password_reset
+            BEFORE UPDATE OF password ON users
+            WHEN NEW.user_id = 2
+            BEGIN SELECT RAISE(ABORT, 'password update blocked'); END;
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, message = process_password_reset_request(
+            1, request_id, "TemporaryPass2026"
+        )
+        self.assertFalse(ok)
+        self.assertIn("password update blocked", message)
+
+        connection = sqlite3.connect(self.path)
+        status = connection.execute(
+            "SELECT status FROM password_reset_requests WHERE request_id=?",
+            (request_id,),
+        ).fetchone()[0]
+        password = connection.execute(
+            "SELECT password FROM users WHERE user_id=2"
+        ).fetchone()[0]
+        connection.close()
+        self.assertEqual(status, "Pending")
+        self.assertEqual(password, "oldhash")
+
+    def test_request_database_error_returns_safe_failure(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TABLE users")
+        connection.commit()
+        connection.close()
+        ok, message = request_password_reset("student@mpc.edu.ph")
+        self.assertFalse(ok)
+        self.assertIn("Unable to submit password reset request", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
