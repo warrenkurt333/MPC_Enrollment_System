@@ -191,5 +191,44 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.assertIsNone(result)
 
 
+    def test_money_rejects_amounts_that_cannot_be_quantized(self):
+        with self.assertRaisesRegex(ValueError, "too large to process"):
+            eaf._money("1e999999", "Fee amount")
+
+    def test_student_recent_released_eafs_rejects_invalid_limit_and_database_error(self):
+        ok, message = eaf.get_student_recent_released_eafs(4, limit="not-a-number")
+        self.assertFalse(ok)
+        self.assertIn("Unable to load recent released EAFs", message)
+
+        self.anchor.execute("DROP TABLE enrollment_assessments")
+        self.anchor.commit()
+        ok, message = eaf.get_student_recent_released_eafs(4)
+        self.assertFalse(ok)
+        self.assertIn("Unable to load recent released EAFs", message)
+
+    def test_eaf_details_returns_database_error_when_subject_tables_are_unavailable(self):
+        self.anchor.execute("""
+            CREATE TABLE enrollment_subject_approvals (
+                approval_id INTEGER PRIMARY KEY,
+                enrollment_id INTEGER,
+                status TEXT,
+                section_name TEXT
+            )
+        """)
+        self.anchor.commit()
+
+        ok, message = eaf.get_eaf_details(2, 30)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_student_released_eaf_reports_database_error_for_missing_assessment_table(self):
+        self.anchor.execute("DROP TABLE enrollment_assessments")
+        self.anchor.commit()
+
+        ok, message = eaf.get_student_released_eaf(4)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main()
