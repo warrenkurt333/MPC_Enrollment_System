@@ -282,5 +282,50 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
         )
 
 
+    def test_section_options_reports_database_error(self):
+        broken = sqlite3.connect(":memory:")
+        with patch("BE_ProgramChairRecords.connect_db", return_value=broken), \
+             patch("BE_StudentSubjectApproval._ensure_subject_approval_tables"):
+            ok, message = get_enrollment_section_options(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_section_update_rejects_missing_chair_and_handles_sql_errors(self):
+        ok, message = update_enrollment_section(999, 301, 401)
+        self.assertFalse(ok)
+        self.assertIn("Program Chair account not found", message)
+
+        self.connection.execute("""
+            CREATE TRIGGER reject_section_change
+            BEFORE INSERT ON student_section_assignments
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated section assignment conflict');
+            END
+        """)
+        self.connection.commit()
+        ok, message = update_enrollment_section(7, 301, 401)
+        self.assertFalse(ok)
+        self.assertIn("assignment already exists", message)
+
+        self.connection.execute("DROP TRIGGER reject_section_change")
+        self.connection.commit()
+        self.connection.execute("DROP TABLE program_sections")
+        self.connection.commit()
+        ok, message = update_enrollment_section(7, 301, 401)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_enrollment_record_rejects_missing_chair_enrollment_and_invalid_section(self):
+        from BE_ProgramChairRecords import update_enrollment_record
+
+        ok, message = update_enrollment_record(999, 301, [100], 401)
+        self.assertFalse(ok)
+        self.assertIn("Program Chair account not found", message)
+
+        ok, message = update_enrollment_record(7, 999, [100], 401)
+        self.assertFalse(ok)
+        self.assertIn("not in your assigned program", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
