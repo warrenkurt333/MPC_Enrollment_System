@@ -399,5 +399,76 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("in use", message)
 
 
+    def test_update_rejects_duplicate_curriculum_placement(self):
+        self.connection.execute(
+            "INSERT INTO subjects(subject_id, subject_code, subject_title, units) "
+            "VALUES (2, 'CPE102', 'Programming', 3)"
+        )
+        self.connection.execute("""
+            INSERT INTO curriculum_subjects(
+                curriculum_subject_id, program_id, subject_id,
+                year_level, semester, display_order
+            ) VALUES (2, 1, 1, '2nd Year', 'First Semester', 2)
+        """)
+        self.connection.commit()
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE101", "Introduction to CpE", 3,
+            "2nd Year", "First Semester"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("already mapped", message)
+
+    def test_delete_curriculum_subject_when_optional_student_table_is_absent(self):
+        self.connection.execute("DROP TABLE student_subjects")
+        self.connection.commit()
+
+        ok, message = delete_admin_curriculum_subject(1, 1)
+
+        self.assertTrue(ok, message)
+        self.assertIsNone(self.connection.execute(
+            "SELECT subject_id FROM subjects WHERE subject_id = 1"
+        ).fetchone())
+
+    def test_delete_shared_subject_preserves_subject_row(self):
+        self.connection.execute(
+            "INSERT INTO curriculum_subjects("
+            "curriculum_subject_id, program_id, subject_id, year_level, semester"
+            ") VALUES (2, 2, 1, '1st Year', 'First Semester')"
+        )
+        self.connection.commit()
+
+        ok, message = delete_admin_curriculum_subject(1, 1)
+
+        self.assertTrue(ok, message)
+        self.assertIsNotNone(self.connection.execute(
+            "SELECT subject_id FROM subjects WHERE subject_id = 1"
+        ).fetchone())
+        self.assertIsNotNone(self.connection.execute(
+            "SELECT curriculum_subject_id FROM curriculum_subjects WHERE curriculum_subject_id = 2"
+        ).fetchone())
+
+    def test_program_code_update_rejects_duplicate_code(self):
+        ok, message = update_admin_program(
+            1, 1, "BSECE", "Duplicate Code"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("already uses this code", message)
+
+    def test_program_delete_succeeds_when_no_optional_link_tables_exist(self):
+        self.connection.execute("DELETE FROM curriculum_subjects WHERE program_id = 1")
+        self.connection.execute("DROP TABLE program_sections")
+        self.connection.commit()
+
+        ok, message = delete_admin_program(1, 1)
+
+        self.assertTrue(ok, message)
+        self.assertIsNone(self.connection.execute(
+            "SELECT program_id FROM programs WHERE program_id = 1"
+        ).fetchone())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
