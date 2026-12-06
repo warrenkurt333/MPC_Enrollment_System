@@ -256,5 +256,168 @@ class AdminCurriculumTests(unittest.TestCase):
         )
 
 
+    def test_subject_field_validation_rejects_all_invalid_inputs(self):
+        from BE_AdminCurriculum import _validate_subject_fields
+
+        invalid_cases = [
+            ((None, "Title", 3, "1st Year", "First Semester", 1), "must be text"),
+            ((" ", "Title", 3, "1st Year", "First Semester", 1), "required"),
+            (("CPE101", "", 3, "1st Year", "First Semester", 1), "required"),
+            (("CPE101", "Title", True, "1st Year", "First Semester", 1), "whole numbers"),
+            (("CPE101", "Title", 3, "1st Year", "First Semester", False), "whole numbers"),
+            (("CPE101", "Title", "bad", "1st Year", "First Semester", 1), "whole numbers"),
+            (("CPE101", "Title", 0, "1st Year", "First Semester", 1), "greater than zero"),
+            (("CPE101", "Title", 3, "1st Year", "First Semester", 0), "at least 1"),
+            (("CPE101", "Title", 3, "1st Year", "First Semester", 1, 123), "Prerequisite"),
+            (("CPE101", "Title", 3, "1st Year", "First Semester", 1, None, 123), "Corequisite"),
+            (("CPE101", "Title", 3, "5th Year", "First Semester", 1), "year level"),
+            (("CPE101", "Title", 3, "1st Year", "Third Semester", 1), "semester"),
+        ]
+        for args, expected in invalid_cases:
+            with self.subTest(args=args):
+                valid, message, values = _validate_subject_fields(*args)
+                self.assertFalse(valid)
+                self.assertIn(expected.lower(), message.lower())
+                self.assertIsNone(values)
+
+        valid, message, values = _validate_subject_fields(
+            " cpe101 ", " Title ", "3", "1st Year", "First Semester", "2"
+        )
+        self.assertTrue(valid, message)
+        self.assertEqual(values, ("CPE101", "Title", 3, "1st Year", "First Semester", 2))
+
+    def test_admin_program_list_returns_sorted_programs(self):
+        from BE_AdminCurriculum import get_admin_programs
+
+        ok, rows = get_admin_programs(1)
+        self.assertTrue(ok, rows)
+        self.assertEqual([row[1] for row in rows], ["BSCpE", "BSECE"])
+
+    def test_add_subject_rejects_missing_program_and_duplicate_placement(self):
+        ok, message = add_admin_curriculum_subject(
+            1, "UNKNOWN", "CPE102", "Programming", 3,
+            "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("program does not exist", message)
+
+        ok, message = add_admin_curriculum_subject(
+            1, "BSCpE", "CPE101", "Introduction to CpE", 3,
+            "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already in that curriculum", message)
+
+    def test_update_subject_rejects_missing_mapping_and_duplicate_code(self):
+        ok, message = update_admin_curriculum_subject(
+            1, 999, "CPE101", "Title", 3, "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE101", "Title", 3, "1st Year", "First Semester"
+        )
+        self.assertTrue(ok, message)
+
+        self.connection.execute(
+            "INSERT INTO subjects(subject_id, subject_code, subject_title, units) "
+            "VALUES (2, 'CPE102', 'Programming', 3)"
+        )
+        self.connection.commit()
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE102", "Programming", 3, "2nd Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already uses this subject code", message)
+
+    def test_update_subject_rejects_duplicate_curriculum_placement(self):
+        self.connection.execute(
+            "INSERT INTO subjects(subject_id, subject_code, subject_title, units) "
+            "VALUES (2, 'CPE102', 'Programming', 3)"
+        )
+        self.connection.execute("""
+            INSERT INTO curriculum_subjects(
+                curriculum_subject_id, program_id, subject_id,
+                year_level, semester, display_order
+            ) VALUES (2, 1, 2, '2nd Year', 'Second Semester', 2)
+        """)
+        self.connection.commit()
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE101", "Introduction to CpE", 3,
+            "2nd Year", "Second Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already mapped", message)
+
+    def test_delete_subject_rejects_missing_mapping(self):
+        ok, message = delete_admin_curriculum_subject(1, 999)
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+    def test_program_crud_rejects_blank_duplicate_and_missing_values(self):
+        ok, message = add_admin_program(1, " ", "Information Technology")
+        self.assertFalse(ok)
+        self.assertIn("required", message)
+
+        ok, message = add_admin_program(1, "BSCPE", "Duplicate Program")
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+
+        ok, message = update_admin_program(1, 999, "BSIT", "Information Technology")
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+        ok, message = update_admin_program(1, 1, "", "Computer Engineering")
+        self.assertFalse(ok)
+        self.assertIn("required", message)
+
+    def test_program_code_cannot_change_while_student_records_use_it(self):
+        self.connection.execute(
+            "INSERT INTO students(student_record_id, program) VALUES (10, 'BSCpE')"
+        )
+        self.connection.commit()
+        ok, message = update_admin_program(
+            1, 1, "BSCPE-NEW", "Computer Engineering"
+        )
+        self.assertFalse(ok)
+        self.assertIn("student records use it", message)
+
+    def test_program_delete_rejects_missing_or_curriculum_linked_program(self):
+        ok, message = delete_admin_program(1, 999)
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("in use", message)
+
+    def test_program_delete_checks_program_chair_and_registrar_links(self):
+        self.connection.execute("DELETE FROM curriculum_subjects WHERE program_id=1")
+        self.connection.execute("""
+            CREATE TABLE program_chairs (user_id INTEGER, program_id INTEGER)
+        """)
+        self.connection.execute(
+            "INSERT INTO program_chairs(user_id, program_id) VALUES (9, 1)"
+        )
+        self.connection.commit()
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("in use", message)
+
+        self.connection.execute("DELETE FROM program_chairs")
+        self.connection.execute("""
+            CREATE TABLE registrar_assignments (user_id INTEGER, program_id INTEGER)
+        """)
+        self.connection.execute(
+            "INSERT INTO registrar_assignments(user_id, program_id) VALUES (8, 1)"
+        )
+        self.connection.commit()
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("in use", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
