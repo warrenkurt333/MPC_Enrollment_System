@@ -279,13 +279,6 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.assertIn("sent for student approval", message)
 
     def test_edit_rejects_existing_eaf_assessment(self):
-        self.connection.execute("""
-            CREATE TABLE enrollment_assessments (
-                assessment_id INTEGER PRIMARY KEY,
-                enrollment_id INTEGER,
-                status TEXT
-            )
-        """)
         self.connection.execute(
             "INSERT INTO enrollment_assessments VALUES (1, 301, 'Draft')"
         )
@@ -306,6 +299,7 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
             "INSERT INTO student_subjects(student_record_id, curriculum_subject_id, academic_period_id, status) "
             "VALUES (101, 100, 3, 'For Assessment')"
         )
+        self.connection.execute("DELETE FROM student_section_assignments")
         self.connection.commit()
         ok, message = update_enrollment_record(7, 301, [101], 402)
         self.assertFalse(ok)
