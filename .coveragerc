@@ -1,0 +1,37 @@
+[run]
+source =
+    BE_AccountLifecycle
+    BE_AddStudent
+    BE_AdminCurriculum
+    BE_AdminReports
+    BE_AdminSetup
+    BE_Curriculum
+    BE_Dashboard
+    BE_EAF
+    BE_Email
+    BE_EnrollmentRequests
+    BE_Grades
+    BE_Login
+    BE_PasswordResetRequests
+    BE_ProgramChair
+    BE_ProgramChairDocuments
+    BE_ProgramChairRecords
+    BE_ProgramChairRules
+    BE_ProgramChairSections
+    BE_RegistrarAssignments
+    BE_Student
+    BE_StudentProfile
+    BE_StudentSubjectApproval
+    BE_UserManagement
+    DB_Backup
+    DB_login
+    db_migrations
+    financial_types
+
+omit =
+    Test_*.py
+    test_*.py
+    */Test_*.py
+    */test_*.py
+    */tests/*
+    */__pycache__/*
