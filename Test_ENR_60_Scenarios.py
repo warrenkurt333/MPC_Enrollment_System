@@ -25,7 +25,7 @@ from Test_PreviousGradeDrop import PreviousGradeDropTests
 from Test_PendingGradesQueue import PendingGradesTests
 from Test_EnrollmentRequestReadAccess import EnrollmentRequestReadAccessTests
 from Test_EnrollmentStatusTransitions import EnrollmentStatusTransitionTests
-from Test_ProgramChairVerification import ProgramChairVerificationTests
+from Test_ProgramChairVerification import ProgramChairVerificationAuthorizationTests
 from Test_ProgramChairSelectionValidation import ProgramChairSelectionValidationTests
 from Test_ProgramChairSections import ProgramChairSectionYearValidationTests
 from Test_ProgramChairRecords import ProgramChairEnrollmentSectionYearTests
@@ -148,22 +148,22 @@ SCENARIO_CASES = {
     ],
     "ENR-033": [
         (PreviousGradeWorkflowTests, "test_program_chair_verification_rejects_other_program"),
-        (ProgramChairVerificationTests, "test_chair_cannot_verify_student_outside_assigned_program"),
+        (ProgramChairVerificationAuthorizationTests, "test_chair_cannot_verify_student_outside_assigned_program"),
     ],
     "ENR-034": [
         (EnrollmentRequestReadAccessTests, "test_program_chair_can_read_subjects_in_assigned_program"),
     ],
     "ENR-035": [
         (PreviousGradeWorkflowTests, "test_program_chair_verification_updates_status_and_audit_fields"),
-        (ProgramChairVerificationTests, "test_chair_can_verify_request_in_assigned_program"),
+        (ProgramChairVerificationAuthorizationTests, "test_chair_can_verify_request_in_assigned_program"),
     ],
     "ENR-036": [
         (PreviousGradeWorkflowTests, "test_program_chair_verification_rejects_request_not_ready"),
-        (ProgramChairVerificationTests, "test_request_not_ready_for_verification_is_rejected"),
+        (ProgramChairVerificationAuthorizationTests, "test_request_not_ready_for_verification_is_rejected"),
     ],
     "ENR-037": [
         (PreviousGradeWorkflowTests, "test_program_chair_verification_is_idempotent"),
-        (ProgramChairVerificationTests, "test_repeated_verification_is_idempotent_and_preserves_audit"),
+        (ProgramChairVerificationAuthorizationTests, "test_repeated_verification_is_idempotent_and_preserves_audit"),
     ],
     "ENR-038": [
         (ProgramChairSelectionValidationTests, "test_preview_returns_sorted_distinct_semester_grade_and_rule_warnings"),
