@@ -132,5 +132,60 @@ class CurriculumReadQueryTests(unittest.TestCase):
             self.assertEqual(get_full_curriculum("BSCpE"), [])
 
 
+    def test_module_command_line_report_runs_for_both_programs(self):
+        import contextlib
+        import io
+        import runpy
+
+        uri = f"file:curriculum_cli_{id(self)}?mode=memory&cache=shared"
+        anchor = sqlite3.connect(uri, uri=True)
+        anchor.executescript("""
+            CREATE TABLE programs (
+                program_id INTEGER PRIMARY KEY,
+                program_code TEXT,
+                program_name TEXT
+            );
+            CREATE TABLE subjects (
+                subject_id INTEGER PRIMARY KEY,
+                subject_code TEXT,
+                subject_title TEXT,
+                units INTEGER
+            );
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER PRIMARY KEY,
+                program_id INTEGER,
+                subject_id INTEGER,
+                year_level TEXT,
+                semester TEXT,
+                prerequisite TEXT,
+                corequisite TEXT,
+                display_order INTEGER
+            );
+            INSERT INTO programs VALUES (1, 'BSCpE', 'Computer Engineering');
+            INSERT INTO programs VALUES (2, 'BSECE', 'Electronics Engineering');
+            INSERT INTO subjects VALUES (1, 'CPE101', 'Intro to CpE', 3);
+            INSERT INTO subjects VALUES (2, 'ECE101', 'Circuit Analysis', 3);
+            INSERT INTO curriculum_subjects VALUES
+                (1, 1, 1, '1st Year', 'First Semester', NULL, NULL, 1),
+                (2, 2, 2, '1st Year', 'First Semester', NULL, NULL, 1);
+        """)
+        anchor.commit()
+
+        def connect_shared():
+            return sqlite3.connect(uri, uri=True)
+
+        import DB_login
+        try:
+            with patch.object(DB_login, "connect_db", side_effect=connect_shared), \
+                 contextlib.redirect_stdout(io.StringIO()) as output:
+                runpy.run_module("BE_Curriculum", run_name="__main__")
+            rendered = output.getvalue()
+            self.assertIn("PROGRAM: BSCpE", rendered)
+            self.assertIn("PROGRAM: BSECE", rendered)
+            self.assertIn("Total Units: 3", rendered)
+        finally:
+            anchor.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
