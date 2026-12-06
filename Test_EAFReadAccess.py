@@ -238,8 +238,8 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.anchor.commit()
         ok, message = eaf.get_registrar_recent_released_eafs(2)
         self.assertFalse(ok)
-        self.assertIn("Database error", message)
+        self.assertIn("Unable to load recent released EAFs", message)
 
 
-if __name__ == "__main__":
+if __name == "__main__":
     unittest.main()
