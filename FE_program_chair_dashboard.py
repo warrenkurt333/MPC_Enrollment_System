@@ -1052,6 +1052,7 @@ def get_program_students_for_selection(program_code, academic_period_id):
                     FROM enrollment_requests er2
                     WHERE er2.student_record_id = s.student_record_id
                       AND er2.academic_period_id = ?
+                      AND er2.program_chair_verified_by IS NOT NULL
                 )
             WHERE LOWER(TRIM(u.role)) = 'student'
               AND er.program_chair_verified_by IS NOT NULL
@@ -1468,6 +1469,7 @@ def get_program_verified_periods(program_code):
                   FROM enrollment_requests er2
                   WHERE er2.student_record_id = er.student_record_id
                     AND er2.academic_period_id = er.academic_period_id
+                    AND er2.program_chair_verified_by IS NOT NULL
               )
             ORDER BY
                 CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
