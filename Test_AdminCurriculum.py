@@ -473,6 +473,7 @@ class AdminCurriculumTests(unittest.TestCase):
     def test_admin_program_and_curriculum_read_queries_handle_sql_errors(self):
         from BE_AdminCurriculum import get_admin_programs
 
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE programs")
         self.connection.commit()
         ok, message = get_admin_programs(1)
@@ -480,6 +481,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("Unable to load programs", message)
 
     def test_curriculum_query_handles_missing_program_table(self):
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE programs")
         self.connection.commit()
 
@@ -506,6 +508,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("already exists", message)
 
         self.connection.execute("DROP TRIGGER reject_curriculum_insert")
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE subjects")
         self.connection.commit()
 
@@ -517,6 +520,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("Unable to add curriculum subject", message)
 
     def test_update_curriculum_subject_handles_sql_error(self):
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE subjects")
         self.connection.commit()
 
@@ -529,6 +533,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("Unable to update curriculum subject", message)
 
     def test_delete_curriculum_subject_handles_sql_error(self):
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE curriculum_subjects")
         self.connection.commit()
 
@@ -538,6 +543,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("Unable to remove curriculum subject", message)
 
     def test_program_crud_handles_database_errors(self):
+        self.connection.execute("PRAGMA foreign_keys = OFF")
         self.connection.execute("DROP TABLE programs")
         self.connection.commit()
 
