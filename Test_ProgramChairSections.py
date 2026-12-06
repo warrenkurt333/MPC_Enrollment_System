@@ -5,6 +5,12 @@ from unittest.mock import patch
 from BE_ProgramChairSections import (
     get_section_eligible_students,
     assign_student_to_section,
+    get_section_setup_options,
+    create_program_section,
+    get_program_sections,
+    get_section_students,
+    update_program_section,
+    delete_program_section,
 )
 
 
@@ -190,6 +196,161 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             FROM student_section_assignments
         """).fetchone()
         self.assertEqual(row, (401, 101, 3))
+
+
+    def test_section_setup_and_management_lists_handle_success_and_database_errors(self):
+        ok, options = get_section_setup_options(7)
+        self.assertTrue(ok, options)
+        self.assertIn("First Year", options["year_levels"])
+
+        ok, sections = get_program_sections(7)
+        self.assertTrue(ok, sections)
+        self.assertEqual(len(sections), 1)
+        ok, sections = get_program_sections(7, academic_period_id=3)
+        self.assertTrue(ok, sections)
+        self.assertEqual(len(sections), 1)
+
+        self.connection.execute("""
+            CREATE TABLE student_section_assignments (
+                assignment_id INTEGER PRIMARY KEY,
+                section_id INTEGER, student_record_id INTEGER,
+                academic_period_id INTEGER, assigned_at TEXT
+            )
+        """)
+        self.connection.execute("""
+            INSERT INTO student_section_assignments
+                VALUES (1, 401, 101, 3, '2026-12-01')
+        """)
+        self.connection.commit()
+        ok, students = get_section_students(7, 401)
+        self.assertTrue(ok, students)
+        self.assertEqual([row[0] for row in students], ["S-101"])
+
+    def test_section_setup_and_list_queries_report_schema_errors(self):
+        self.connection.execute("DROP TABLE curriculum_subjects")
+        self.connection.commit()
+        ok, message = get_section_setup_options(7)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+        self.connection.execute("CREATE TABLE curriculum_subjects (program_id INTEGER, year_level TEXT)")
+        self.connection.execute("DROP TABLE academic_periods")
+        self.connection.commit()
+        ok, message = get_program_sections(7)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_create_section_validates_scope_period_curriculum_and_duplicates(self):
+        ok, message = create_program_section(7, 3, "Invalid Year", "1")
+        self.assertFalse(ok)
+        self.assertIn("First Year through Fourth Year", message)
+
+        ok, message = create_program_section(7, 3, "First Year", "0")
+        self.assertFalse(ok)
+        self.assertIn("positive section number", message)
+
+        ok, message = create_program_section(999, 3, "First Year", "2")
+        self.assertFalse(ok)
+        self.assertIn("No program is assigned", message)
+
+        ok, message = create_program_section(7, 999, "First Year", "2")
+        self.assertFalse(ok)
+        self.assertIn("academic period does not exist", message)
+
+        ok, message = create_program_section(7, 3, "Fourth Year", "1")
+        self.assertFalse(ok)
+        self.assertIn("not part of", message)
+
+        ok, message = create_program_section(7, 3, "First Year", "1")
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+
+        ok, message = create_program_section(7, 3, "First Year", "2")
+        self.assertTrue(ok, message)
+
+    def test_create_section_and_student_list_database_errors_are_reported(self):
+        self.connection.execute("DROP TABLE academic_periods")
+        self.connection.commit()
+        ok, message = create_program_section(7, 3, "First Year", "2")
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+        self.connection.execute("CREATE TABLE academic_periods (academic_period_id INTEGER, school_year TEXT, semester TEXT)")
+        self.connection.execute("DROP TABLE users")
+        self.connection.commit()
+        ok, message = get_section_students(7, 401)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+    def test_section_rename_and_delete_validate_conflicts_and_assignments(self):
+        ok, message = update_program_section(7, 401, "bad")
+        self.assertFalse(ok)
+        self.assertIn("positive section number", message)
+
+        ok, message = update_program_section(7, 999, "2")
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+        self.connection.execute(
+            "UPDATE program_sections SET year_level='Mid-Year' WHERE section_id=401"
+        )
+        self.connection.commit()
+        ok, message = update_program_section(7, 401, "2")
+        self.assertFalse(ok)
+        self.assertIn("unsupported year level", message)
+
+        self.connection.execute(
+            "UPDATE program_sections SET year_level='First Year' WHERE section_id=401"
+        )
+        self.connection.execute("""
+            INSERT INTO program_sections
+                (section_id, program_id, academic_period_id, year_level, section_name, created_by)
+            VALUES (402, 1, 3, 'First Year', '1-2', 7)
+        """)
+        self.connection.commit()
+        ok, message = update_program_section(7, 401, "2")
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+
+        ok, message = delete_program_section(7, 999)
+        self.assertFalse(ok)
+        self.assertIn("not found", message)
+
+        self.connection.execute("""
+            CREATE TABLE student_section_assignments (
+                assignment_id INTEGER PRIMARY KEY, section_id INTEGER,
+                student_record_id INTEGER, academic_period_id INTEGER
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO student_section_assignments VALUES (1, 401, 101, 3)"
+        )
+        self.connection.commit()
+        ok, message = delete_program_section(7, 401)
+        self.assertFalse(ok)
+        self.assertIn("assigned students", message)
+
+        self.connection.execute("DELETE FROM student_section_assignments")
+        self.connection.commit()
+        ok, message = delete_program_section(7, 401)
+        self.assertTrue(ok, message)
+
+    def test_section_assignment_duplicate_and_database_error_paths(self):
+        ok, message = assign_student_to_section(7, 401, 101)
+        self.assertTrue(ok, message)
+        duplicate, message = assign_student_to_section(7, 401, 101)
+        self.assertFalse(duplicate)
+        self.assertIn("already assigned", message)
+
+        self.connection.execute("""
+            CREATE TRIGGER fail_section_assignment
+            BEFORE INSERT ON student_section_assignments
+            BEGIN SELECT no_such_test_function(); END
+        """)
+        self.connection.commit()
+        ok, message = assign_student_to_section(7, 401, 102)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
 
 
 if __name__ == "__main__":
