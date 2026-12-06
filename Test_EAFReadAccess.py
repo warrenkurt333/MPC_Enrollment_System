@@ -233,5 +233,11 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_registrar_eaf_queue_reports_database_error(self):
+        ok, message = eaf.get_registrar_recent_released_eafs(2)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main()
