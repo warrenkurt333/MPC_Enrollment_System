@@ -434,5 +434,48 @@ class PasswordResetInboxTests(unittest.TestCase):
         self.assertIn("database integrity conflict", message)
 
 
+    def test_integrity_race_returns_existing_pending_request_message(self):
+        class FakeCursor:
+            def __init__(self):
+                self.result = None
+                self.pending_selects = 0
+            def execute(self, sql, _params=()):
+                if "FROM users" in sql:
+                    self.result = (2, "Student", "Active")
+                elif "FROM password_reset_cooldowns" in sql:
+                    self.result = None
+                elif "SELECT request_id FROM password_reset_requests" in sql:
+                    self.pending_selects += 1
+                    self.result = None if self.pending_selects == 1 else (99,)
+                elif "INSERT INTO password_reset_requests" in sql:
+                    raise sqlite3.IntegrityError("simulated insert race")
+                return self
+            def fetchone(self):
+                return self.result
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+            def cursor(self):
+                return self.fake_cursor
+            def commit(self):
+                pass
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+
+        with patch(
+            "BE_PasswordResetRequests.connect_db",
+            return_value=FakeConnection(),
+        ), patch("BE_PasswordResetRequests._ensure_reset_tables"):
+            ok, message = request_password_reset("student@mpc.edu.ph")
+        self.assertTrue(ok)
+        self.assertEqual(
+            message,
+            "Your password reset request is already in the Admin Inbox.",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
