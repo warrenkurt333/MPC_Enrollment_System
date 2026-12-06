@@ -445,14 +445,23 @@ def save_student_enrollment(
         )
         warnings.extend("Different semester: " + item for item in semester_violations)
 
-        # Subject assignment remains available after Program Chair verification,
-        # even if the enrollment request has since moved to another workflow stage.
-        cursor.execute("""
+        # Prefer the verification audit field so later workflow statuses do
+        # not hide a previously verified request. Older/test schemas may not
+        # have completed the request-table migration, so retain the legacy
+        # status check as a compatibility fallback.
+        cursor.execute("PRAGMA table_info(enrollment_requests)")
+        request_columns = {row[1] for row in cursor.fetchall()}
+        has_chair_audit = "program_chair_verified_by" in request_columns
+        verification_condition = (
+            "program_chair_verified_by IS NOT NULL"
+            if has_chair_audit else "LOWER(TRIM(status)) = 'program chair verified'"
+        )
+        cursor.execute(f"""
             SELECT request_id
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND program_chair_verified_by IS NOT NULL
+              AND {verification_condition}
             ORDER BY request_id DESC
             LIMIT 1
         """, (student_record_id, academic_period_id))
@@ -554,13 +563,13 @@ def save_student_enrollment(
                 "For Assessment"
             ))
 
-        cursor.execute("""
+        cursor.execute(f"""
             UPDATE enrollment_requests
             SET status = 'Subjects Assigned'
             WHERE request_id = ?
               AND student_record_id = ?
               AND academic_period_id = ?
-              AND program_chair_verified_by IS NOT NULL
+              AND {verification_condition}
         """, (request[0], student_record_id, academic_period_id))
         if cursor.rowcount != 1:
             connection.rollback()
