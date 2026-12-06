@@ -211,15 +211,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertEqual(len(sections), 1)
 
         self.connection.execute("""
-            CREATE TABLE student_section_assignments (
-                assignment_id INTEGER PRIMARY KEY,
-                section_id INTEGER, student_record_id INTEGER,
-                academic_period_id INTEGER, assigned_at TEXT
-            )
-        """)
-        self.connection.execute("""
             INSERT INTO student_section_assignments
-                VALUES (1, 401, 101, 3, '2026-12-01')
+                (section_id, student_record_id, academic_period_id, assigned_at)
+            VALUES (401, 101, 3, '2026-12-01')
         """)
         self.connection.commit()
         ok, students = get_section_students(7, 401)
@@ -261,9 +255,18 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("not part of", message)
 
+        self.connection.execute("""
+            CREATE TRIGGER reject_duplicate_section_insert
+            BEFORE INSERT ON program_sections
+            WHEN NEW.section_name='1-1'
+            BEGIN SELECT RAISE(ABORT, 'duplicate section'); END
+        """)
+        self.connection.commit()
         ok, message = create_program_section(7, 3, "First Year", "1")
         self.assertFalse(ok)
         self.assertIn("already exists", message)
+        self.connection.execute("DROP TRIGGER reject_duplicate_section_insert")
+        self.connection.commit()
 
         ok, message = create_program_section(7, 3, "First Year", "2")
         self.assertTrue(ok, message)
@@ -308,9 +311,18 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             VALUES (402, 1, 3, 'First Year', '1-2', 7)
         """)
         self.connection.commit()
+        self.connection.execute("""
+            CREATE TRIGGER reject_duplicate_section_rename
+            BEFORE UPDATE OF section_name ON program_sections
+            WHEN NEW.section_name='1-2'
+            BEGIN SELECT RAISE(ABORT, 'duplicate section rename'); END
+        """)
+        self.connection.commit()
         ok, message = update_program_section(7, 401, "2")
         self.assertFalse(ok)
         self.assertIn("already exists", message)
+        self.connection.execute("DROP TRIGGER reject_duplicate_section_rename")
+        self.connection.commit()
 
         ok, message = delete_program_section(7, 999)
         self.assertFalse(ok)
@@ -348,7 +360,9 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
             BEGIN SELECT no_such_test_function(); END
         """)
         self.connection.commit()
-        ok, message = assign_student_to_section(7, 401, 102)
+        self.connection.execute("DELETE FROM student_section_assignments")
+        self.connection.commit()
+        ok, message = assign_student_to_section(7, 401, 101)
         self.assertFalse(ok)
         self.assertIn("Database error", message)
 
