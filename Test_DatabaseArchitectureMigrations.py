@@ -200,5 +200,93 @@ class DatabaseArchitectureMigrationTests(unittest.TestCase):
         ).fetchone())
 
 
+    def test_migration_script_rejects_incomplete_sql(self):
+        import db_migrations
+        with self.assertRaisesRegex(ValueError, "Incomplete SQL statement"):
+            db_migrations._execute_script(
+                self.cursor, "CREATE TABLE incomplete_migration_probe ("
+            )
+
+    def test_security_migration_skips_missing_users_and_already_migrated_roles(self):
+        import db_migrations
+
+        empty = sqlite3.connect(":memory:")
+        db_migrations._migration_202611_security_setup(empty)
+        empty.close()
+
+        database = sqlite3.connect(":memory:")
+        database.executescript("""
+            CREATE TABLE users(
+                user_id INTEGER PRIMARY KEY, role TEXT,
+                must_change_password INTEGER DEFAULT 0,
+                security_question TEXT, security_answer_hash TEXT
+            );
+            CREATE TABLE schema_migrations(migration_id TEXT PRIMARY KEY);
+            INSERT INTO users VALUES (1, 'Student', 0, NULL, NULL);
+            INSERT INTO schema_migrations VALUES
+                ('2026_11_student_first_login_security_setup'),
+                ('2026_11_staff_first_login_security_setup');
+        """)
+        db_migrations._migration_202611_security_setup(database)
+        self.assertEqual(
+            database.execute(
+                "SELECT must_change_password FROM users WHERE user_id=1"
+            ).fetchone()[0],
+            0,
+        )
+        database.close()
+
+    def test_status_catalog_migration_sanitizes_table_names(self):
+        import db_migrations
+
+        database = sqlite3.connect(":memory:")
+        database.executescript("""
+            CREATE TABLE schema_migrations(migration_id TEXT PRIMARY KEY);
+            CREATE TABLE "workflow-status"(
+                item_id INTEGER PRIMARY KEY, status TEXT
+            );
+            INSERT INTO "workflow-status" VALUES (1, 'Pending');
+        """)
+        db_migrations._migration_202612_relational_architecture(database)
+        trigger_names = {
+            row[0] for row in database.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            )
+        }
+        self.assertIn("status_catalog_workflow_status_insert", trigger_names)
+        self.assertIn("status_catalog_workflow_status_update", trigger_names)
+        database.close()
+
+    def test_grade_migration_skips_empty_and_preserves_non_finite_symbolic_values(self):
+        import db_migrations
+
+        database = sqlite3.connect(":memory:")
+        database.executescript("""
+            CREATE TABLE grades(
+                grade_id INTEGER PRIMARY KEY,
+                final_grade TEXT,
+                final_grade_numeric REAL,
+                final_grade_symbol TEXT
+            );
+            INSERT INTO grades VALUES (1, '', NULL, NULL);
+            INSERT INTO grades VALUES (2, 'NaN', NULL, NULL);
+        """)
+        db_migrations._migration_202612_student_data_management(database)
+        rows = database.execute("""
+            SELECT grade_id, final_grade_numeric, final_grade_symbol
+            FROM grades ORDER BY grade_id
+        """).fetchall()
+        self.assertEqual(rows[0], (1, None, None))
+        self.assertEqual(rows[1], (2, None, "NAN"))
+        database.close()
+
+    def test_profile_lrn_migration_skips_when_profile_table_is_absent(self):
+        import db_migrations
+
+        database = sqlite3.connect(":memory:")
+        db_migrations._migration_202612_fix_profile_lrn_upsert(database)
+        database.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
