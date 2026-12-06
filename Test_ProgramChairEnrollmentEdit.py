@@ -409,22 +409,13 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
-    def test_edit_creates_section_assignment_when_none_exists(self):
+    def test_edit_rejects_enrollment_without_existing_section_assignment(self):
         self.connection.execute("DELETE FROM student_section_assignments")
         self.connection.commit()
 
-        ok, result = update_enrollment_record(
-            7, 301, [101], 402, "Assign section during enrollment edit"
-        )
-
-        self.assertTrue(ok, result)
-        self.assertEqual(
-            self.connection.execute("""
-                SELECT section_id FROM student_section_assignments
-                WHERE student_record_id=101 AND academic_period_id=3
-            """).fetchone(),
-            (402,),
-        )
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("Assign the student to a section through Section Assignment", message)
 
 
 if __name__ == "__main__":
