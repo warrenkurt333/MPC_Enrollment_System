@@ -686,12 +686,14 @@ if __name__ == "__main__":
 
     print("=== Create Program Chair Test ===")
 
+    admin_user_id = int(input("Admin User ID: "))
     full_name = input("Full Name: ")
     email = input("Email: ")
     password = getpass("Password: ")
     program_code = input("Program (BSCpE/BSECE): ")
 
     success, message = add_program_chair(
+        admin_user_id,
         full_name,
         email,
         password,
