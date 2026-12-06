@@ -162,5 +162,13 @@ class ProgramChairEnrollmentVisibilityTests(unittest.TestCase):
         self.assertEqual(self._visible_records(), [])
 
 
+    def test_program_enrollment_records_returns_database_error(self):
+        self.connection.execute("DROP TABLE enrollments")
+        self.connection.commit()
+        ok, message = get_program_enrollment_records(7)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
