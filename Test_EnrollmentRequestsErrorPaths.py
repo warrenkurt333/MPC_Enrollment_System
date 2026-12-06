@@ -401,5 +401,14 @@ class EnrollmentRequestEdgeCaseTests(unittest.TestCase):
                 self.assertEqual(returned, result)
 
 
+    def test_student_enrollment_submission_handles_initial_database_error(self):
+        self._assert_database_error(
+            lambda: workflow.submit_student_enrollment_request(
+                7, "1st Year", [{"subject_code": "CPE101"}]
+            ),
+            "Database error",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
