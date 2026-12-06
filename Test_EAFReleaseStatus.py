@@ -642,5 +642,37 @@ class EAFReleaseStatusTests(unittest.TestCase):
         connection.close()
 
 
+    def test_eaf_draft_rejects_registrar_without_student_slot_access(self):
+        with patch.object(
+            eaf, "registrar_can_access_student",
+            return_value=(False, "Registrar is not assigned to this student."),
+        ):
+            ok, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(ok)
+        self.assertIn("not assigned to this student", message)
+
+    def test_eaf_release_rejects_student_classification_update_race(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("ALTER TABLE students ADD COLUMN year_level TEXT")
+        connection.execute(
+            "UPDATE enrollment_requests SET student_classification='1st Year' WHERE request_id=80"
+        )
+        connection.execute("""
+            CREATE TRIGGER ignore_student_year_level_update
+            BEFORE UPDATE OF year_level ON students
+            WHEN NEW.year_level='1st Year'
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, message = eaf.release_eaf(1, 30)
+
+        self.assertFalse(ok)
+        self.assertIn("Student classification could not be updated", message)
+
+
 if __name__ == "__main__":
     unittest.main()
