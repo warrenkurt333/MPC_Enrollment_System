@@ -627,5 +627,28 @@ class UserManagementTests(unittest.TestCase):
         self.assertIn("Unable to deactivate account", message)
 
 
+    def test_general_password_reset_reports_cooldown_storage_exception(self):
+        self.connection.execute("""
+            CREATE TABLE password_reset_cooldowns (
+                user_id INTEGER PRIMARY KEY,
+                last_reset_at TEXT NOT NULL
+            )
+        """)
+        self.connection.execute("""
+            CREATE TRIGGER fail_reset_cooldown_insert
+            BEFORE INSERT ON password_reset_cooldowns
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+
+        ok, message = user_management.reset_user_password(
+            1, 5, "ResetPass2026"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to reset password", message)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
