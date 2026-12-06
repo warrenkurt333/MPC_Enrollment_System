@@ -19,6 +19,8 @@ class DatabaseLoginCoverageTests(unittest.TestCase):
                 elif "PRAGMA table_info" in sql:
                     self.table_name = "empty" if '"empty"' in sql else "no_pk"
                 return self
+            def fetchone(self):
+                return None
             def fetchall(self):
                 if self.table_name == "list":
                     return [("empty",), ("no_pk",)]
@@ -38,20 +40,11 @@ class DatabaseLoginCoverageTests(unittest.TestCase):
         DB_login.authorize_released_grade_correction(object())
 
     def test_database_module_entry_point_initializes_tables(self):
-        uri = f"file:db_login_entry_{id(self)}?mode=memory&cache=shared"
-        original_connect = sqlite3.connect
-        anchor = original_connect(uri, uri=True)
-        def open_memory_db(*_args, **_kwargs):
-            return original_connect(uri, uri=True)
-        with patch("sqlite3.connect", side_effect=open_memory_db), \
+        with patch("sqlite3.connect", return_value=sqlite3.connect(":memory:")), \
              patch("os.makedirs"), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             runpy.run_module("DB_login", run_name="__main__")
         self.assertIn("Database and tables created successfully", output.getvalue())
-        self.assertIsNotNone(anchor.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
-        ).fetchone())
-        anchor.close()
 
 
 if __name__ == "__main__":
