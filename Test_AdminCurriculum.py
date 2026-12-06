@@ -341,7 +341,7 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("required", message)
 
-        ok, message = add_admin_program(1, "BSCPE", "Duplicate Program")
+        ok, message = add_admin_program(1, "BSECE", "Duplicate Program")
         self.assertFalse(ok)
         self.assertIn("already exists", message)
 
