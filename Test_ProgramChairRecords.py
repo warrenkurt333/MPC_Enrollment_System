@@ -5,6 +5,7 @@ from unittest.mock import patch
 from BE_ProgramChairRecords import (
     get_enrollment_section_options,
     update_enrollment_section,
+    get_enrollment_edit_options,
 )
 
 
@@ -130,6 +131,82 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
             FROM program_chair_section_audit
         """).fetchone()
         self.assertEqual(audit, ("Not Assigned", "1-1", "Verified roster"))
+
+
+    def _prepare_editable_enrollment(self, status="For Assessment"):
+        self.connection.execute(
+            "ALTER TABLE enrollments ADD COLUMN status TEXT DEFAULT 'For Assessment'"
+        )
+        self.connection.execute(
+            "UPDATE enrollments SET status=? WHERE enrollment_id=301", (status,)
+        )
+        self.connection.execute("""
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY,
+                student_record_id INTEGER,
+                curriculum_subject_id INTEGER,
+                academic_period_id INTEGER,
+                status TEXT
+            )
+        """)
+        self.connection.executemany(
+            "INSERT INTO student_subjects VALUES (?, 101, ?, 3, ?)",
+            [(501, 1001, "For Assessment"), (502, 1002, "DROP")],
+        )
+        self.connection.execute(
+            "INSERT INTO student_section_assignments "
+            "(section_id, student_record_id, academic_period_id) VALUES (401, 101, 3)"
+        )
+        self.connection.commit()
+
+    def test_edit_options_returns_subjects_sections_and_current_assignment(self):
+        self._prepare_editable_enrollment()
+        curriculum = [{"curriculum_subject_id": 1001, "subject_code": "GE-1"}]
+        with patch(
+            "BE_ProgramChair.get_curriculum_with_prerequisites",
+            return_value=(True, curriculum),
+        ):
+            ok, data = get_enrollment_edit_options(7, 301)
+
+        self.assertTrue(ok, data)
+        self.assertEqual(data["student_record_id"], 101)
+        self.assertEqual(data["academic_period_id"], 3)
+        self.assertEqual(data["student_year_level"], "1st Year")
+        self.assertEqual(data["program_code"], "BSCpE")
+        self.assertEqual(data["current_subject_ids"], [1001])
+        self.assertEqual(data["subjects"], curriculum)
+        self.assertEqual([row[0] for row in data["sections"]], [401])
+        self.assertEqual(data["current_section"], (401, "1-1"))
+
+    def test_edit_options_rejects_missing_chair_enrollment_and_locked_status(self):
+        self._prepare_editable_enrollment(status="Enrolled")
+        ok, message = get_enrollment_edit_options(999, 301)
+        self.assertFalse(ok)
+        self.assertIn("Program Chair account not found", message)
+
+        ok, message = get_enrollment_edit_options(7, 999)
+        self.assertFalse(ok)
+        self.assertIn("not in your assigned program", message)
+
+        ok, message = get_enrollment_edit_options(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("Only enrollments", message)
+
+    def test_edit_options_propagates_curriculum_failure_and_database_errors(self):
+        self._prepare_editable_enrollment()
+        with patch(
+            "BE_ProgramChair.get_curriculum_with_prerequisites",
+            return_value=(False, "Curriculum unavailable"),
+        ):
+            ok, message = get_enrollment_edit_options(7, 301)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Curriculum unavailable")
+
+        self.connection.execute("DROP TABLE program_sections")
+        self.connection.commit()
+        ok, message = get_enrollment_edit_options(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
 
 
 if __name__ == "__main__":
