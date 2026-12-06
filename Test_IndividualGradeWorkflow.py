@@ -243,5 +243,94 @@ class IndividualGradeWorkflowTests(unittest.TestCase):
         )
 
 
+    def test_individual_release_handles_zero_rowcount_and_database_exception(self):
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_individual_grade_insert
+            BEFORE INSERT ON grades
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        self.anchor.commit()
+        ok, message = grades.save_and_release_student_subject_grade(100, "2.50", 7)
+        self.assertFalse(ok)
+        self.assertIn("grade was not saved and released", message)
+
+        self.anchor.execute("DROP TRIGGER ignore_individual_grade_insert")
+        self.anchor.execute("""
+            CREATE TRIGGER fail_individual_grade_insert
+            BEFORE INSERT ON grades
+            BEGIN SELECT no_such_test_function(); END
+        """)
+        self.anchor.commit()
+        ok, message = grades.save_and_release_student_subject_grade(100, "2.50", 7)
+        self.assertFalse(ok)
+        self.assertIn("no such function", message)
+
+    def test_released_grade_correction_rejects_invalid_role_scope_and_subject(self):
+        ok, message = grades.correct_released_student_subject_grade(
+            100, "2.10", 7, "Reason"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Invalid grade", message)
+
+        with patch("BE_Grades._validate_registrar", return_value=False):
+            ok, message = grades.correct_released_student_subject_grade(
+                100, "2.00", 7, "Reason"
+            )
+        self.assertFalse(ok)
+        self.assertIn("Only Registrar or Admin", message)
+
+        with patch("BE_Grades.registrar_can_access_student", return_value=(False, "Out of scope")):
+            ok, message = grades.correct_released_student_subject_grade(
+                100, "2.00", 7, "Reason"
+            )
+        self.assertFalse(ok)
+        self.assertEqual(message, "Out of scope")
+
+        with patch("BE_Grades._has_eligible_enrollment_request_for_subject", return_value=False):
+            ok, message = grades.correct_released_student_subject_grade(
+                100, "2.00", 7, "Reason"
+            )
+        self.assertFalse(ok)
+        self.assertIn("verified enrollment request", message)
+
+        self.anchor.execute("DELETE FROM student_subjects WHERE student_subject_id=100")
+        self.anchor.commit()
+        ok, message = grades.correct_released_student_subject_grade(
+            100, "2.00", 7, "Reason"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Student subject record not found", message)
+
+    def test_released_grade_correction_handles_zero_rowcount_and_database_exception(self):
+        self.anchor.execute("""
+            INSERT INTO grades(student_subject_id, final_grade, is_released, encoded_by)
+            VALUES (100, '2.50', 1, 7)
+        """)
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_released_grade_correction
+            BEFORE UPDATE OF final_grade ON grades
+            BEGIN SELECT RAISE(IGNORE); END
+        """)
+        self.anchor.commit()
+        ok, message = grades.correct_released_student_subject_grade(
+            100, "2.00", 7, "Verified transcript"
+        )
+        self.assertFalse(ok)
+        self.assertIn("could not be completed", message)
+
+        self.anchor.execute("DROP TRIGGER ignore_released_grade_correction")
+        self.anchor.execute("""
+            CREATE TRIGGER fail_released_grade_correction
+            BEFORE UPDATE OF final_grade ON grades
+            BEGIN SELECT no_such_test_function(); END
+        """)
+        self.anchor.commit()
+        ok, message = grades.correct_released_student_subject_grade(
+            100, "2.00", 7, "Verified transcript"
+        )
+        self.assertFalse(ok)
+        self.assertIn("no such function", message)
+
+
 if __name__ == "__main__":
     unittest.main()
