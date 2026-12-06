@@ -163,6 +163,9 @@ class PasswordResetInboxTests(unittest.TestCase):
     def test_request_after_expired_cooldown_is_allowed_again(self):
         self.assertTrue(request_password_reset("student@mpc.edu.ph")[0])
         connection = sqlite3.connect(self.path)
+        connection.execute(
+            "UPDATE password_reset_requests SET status='Completed' WHERE user_id=2"
+        )
         connection.execute("""
             INSERT INTO password_reset_cooldowns(user_id, last_reset_at)
             VALUES (2, datetime('now', '-30 days'))
