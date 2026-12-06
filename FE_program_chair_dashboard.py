@@ -1510,15 +1510,20 @@ def open_subject_selection_window(preselected_student_record_id=None, academic_p
     # have been created out of chronological order; use verified requests.
     periods = get_program_verified_periods(program_code)
 
-    # When launched immediately after verification, prioritize the exact
-    # academic period belonging to the verified request.
+    # When launched immediately after verification, restrict this window to
+    # the exact period that was just verified. Never silently open another
+    # period, which could leave the verified student unselected.
     if academic_period_id is not None:
-        periods.sort(key=lambda period: period[0] != academic_period_id)
+        periods = [
+            period for period in periods
+            if period[0] == academic_period_id
+        ]
 
     if not periods:
         messagebox.showinfo(
             "Subject Selection",
-            "No students with Program Chair-verified academic histories are ready for subject assignment.",
+            "The verified student is not available for subject assignment in this academic period. "
+            "The student may already have an enrollment record, or the verification could not be found.",
             parent=app
         )
         return
@@ -1530,6 +1535,23 @@ def open_subject_selection_window(preselected_student_record_id=None, academic_p
         messagebox.showinfo(
             "Subject Selection",
             "No students with Program Chair-verified academic histories are ready for subject assignment.",
+            parent=app
+        )
+        return
+
+    # A verification-triggered launch must show the exact student. If the
+    # student is absent, fail clearly instead of opening an unrelated list.
+    if (
+        preselected_student_record_id is not None
+        and not any(
+            student[0] == preselected_student_record_id
+            for student in students
+        )
+    ):
+        messagebox.showwarning(
+            "Subject Selection",
+            "The verified student could not be loaded for this academic period. "
+            "Refresh the Program Chair dashboard and verify the student's eligibility.",
             parent=app
         )
         return
