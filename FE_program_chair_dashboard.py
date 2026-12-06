@@ -1445,9 +1445,12 @@ def open_enrollment_verification_window():
 
 def get_program_verified_periods(program_code):
     """Return periods whose latest request has a recorded Program Chair verification, regardless of its later workflow status."""
+    from BE_EnrollmentRequests import _ensure_request_tables
+
     connection = connect_db()
     cursor = connection.cursor()
     try:
+        _ensure_request_tables(cursor)
         cursor.execute("""
             SELECT DISTINCT
                 ap.academic_period_id,
