@@ -36,7 +36,8 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
-                academic_period_id INTEGER NOT NULL
+                academic_period_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'For Assessment'
             );
             CREATE TABLE program_sections (
                 section_id INTEGER PRIMARY KEY,
