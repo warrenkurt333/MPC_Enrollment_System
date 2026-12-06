@@ -277,5 +277,84 @@ class EnrollmentRequestEdgeCaseTests(unittest.TestCase):
         connection.close()
 
 
+    def test_previous_term_classification_handles_missing_student_and_legacy_curriculum(self):
+        missing = sqlite3.connect(":memory:")
+        missing.execute("""
+            CREATE TABLE students (
+                student_record_id INTEGER PRIMARY KEY, program TEXT
+            )
+        """)
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                missing.cursor(), 99, 20, "2nd Year"
+            ),
+            ("1st Year", True),
+        )
+        missing.execute("INSERT INTO students VALUES (10, 'BSCpE')")
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                missing.cursor(), 10, 20, "3rd Year"
+            ),
+            ("3rd Year", True),
+        )
+        missing.close()
+
+        complete = sqlite3.connect(":memory:")
+        complete.executescript("""
+            CREATE TABLE students (student_record_id INTEGER, program TEXT);
+            CREATE TABLE programs (program_id INTEGER, program_code TEXT);
+            CREATE TABLE curriculum_subjects (
+                curriculum_subject_id INTEGER, program_id INTEGER,
+                subject_id INTEGER, year_level TEXT
+            );
+            CREATE TABLE subjects (subject_id INTEGER, subject_code TEXT);
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER, student_record_id INTEGER,
+                curriculum_subject_id INTEGER, status TEXT
+            );
+            CREATE TABLE grades (
+                student_subject_id INTEGER, final_grade TEXT, is_released INTEGER
+            );
+            CREATE TABLE enrollment_requests (
+                request_id INTEGER, student_record_id INTEGER, status TEXT
+            );
+            CREATE TABLE enrollment_request_subjects (
+                request_subject_id INTEGER, request_id INTEGER,
+                subject_code TEXT, previous_grade TEXT, previous_grade_released INTEGER
+            );
+            INSERT INTO students VALUES (10, 'BSCpE');
+            INSERT INTO programs VALUES (1, 'BSCpE');
+            INSERT INTO subjects VALUES (1, 'CPE101'), (2, 'CPE201'),
+                (3, 'CPE301'), (4, 'CPE401');
+            INSERT INTO curriculum_subjects VALUES
+                (101, 1, 1, 'First Year'),
+                (201, 1, 2, 'Second Year'),
+                (301, 1, 3, 'Third Year'),
+                (401, 1, 4, 'Fourth Year');
+            INSERT INTO student_subjects VALUES
+                (1, 10, 101, 'Enrolled'), (2, 10, 201, 'Enrolled'),
+                (3, 10, 301, 'Enrolled'), (4, 10, 401, 'Enrolled');
+            INSERT INTO grades VALUES
+                (1, '2.00', 1), (2, '2.25', 1),
+                (3, '2.50', 1), (4, '3.00', 1);
+        """)
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                complete.cursor(), 10, 20, "1st Year"
+            ),
+            ("4th Year", True),
+        )
+        complete.execute(
+            "UPDATE curriculum_subjects SET year_level='Foundation' WHERE curriculum_subject_id=101"
+        )
+        self.assertEqual(
+            workflow._determine_previous_term_classification(
+                complete.cursor(), 10, 20, "1st Year"
+            ),
+            ("Irregular", True),
+        )
+        complete.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
