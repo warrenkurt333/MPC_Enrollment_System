@@ -700,7 +700,7 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
               ON e.student_record_id = er.student_record_id
              AND e.academic_period_id = er.academic_period_id
             WHERE er.student_record_id = ? AND er.academic_period_id = ?
-              AND er.status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+              AND er.status IN ('Subjects Assigned', 'Grades Encoded')
         """, (student_record_id, academic_period_id))
         if cursor.fetchone() is None:
             return False, "This student has no verified enrollment with assigned subjects for the selected period."
@@ -753,6 +753,12 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
             WHERE student_record_id = ? AND academic_period_id = ?
               AND status IN ('Subjects Assigned', 'Grades Encoded')
         """, (student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "The enrollment request changed while grades were being saved. "
+                "Refresh the record and try again."
+            )
         connection.commit()
         return True, f"{count} grade(s) saved as unreleased."
     except Exception as error:
@@ -826,8 +832,14 @@ def release_all_student_period_grades(student_record_id, academic_period_id, reg
             UPDATE enrollment_requests
             SET status = 'Grades Released'
             WHERE student_record_id = ? AND academic_period_id = ?
-              AND status IN ('Subjects Assigned', 'Grades Encoded', 'Grades Released')
+              AND status IN ('Grades Encoded', 'Grades Released')
         """, (student_record_id, academic_period_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "The enrollment request changed while grades were being released. "
+                "Refresh the record and try again."
+            )
         connection.commit()
         return True, f"{count} grade(s) released successfully."
     except Exception as error:
