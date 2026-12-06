@@ -106,7 +106,9 @@ def _money(value, field_name):
         amount = Decimal(str(value).strip() or "0")
     except (InvalidOperation, ValueError):
         raise ValueError(f"{field_name} must be a valid amount.")
-    if not amount.is_finite() or amount < 0:
+    if not amount.is_finite():
+        raise ValueError(f"{field_name} must be a finite amount.")
+    if amount < 0:
         raise ValueError(f"{field_name} cannot be negative.")
     try:
         return amount.quantize(Decimal("0.01"))
