@@ -480,14 +480,21 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
             CREATE TABLE students(student_record_id INTEGER PRIMARY KEY, program TEXT, year_level TEXT);
             CREATE TABLE enrollment_requests(
                 request_id INTEGER PRIMARY KEY, student_record_id INTEGER,
-                academic_period_id INTEGER, student_type TEXT, status TEXT
+                academic_period_id INTEGER, student_type TEXT, status TEXT,
+                student_classification TEXT
+            );
+            CREATE TABLE enrollments(
+                enrollment_id INTEGER PRIMARY KEY, student_record_id INTEGER,
+                academic_period_id INTEGER, status TEXT
             );
             INSERT INTO users VALUES (1, 'Admin', 'Active');
             INSERT INTO users VALUES (2, 'Registrar', 'Active');
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO students VALUES (10, 'BSCpE', '2nd Year');
-            INSERT INTO enrollment_requests VALUES
-                (100, 10, 1, 'Regular', 'Pending Verification');
+            INSERT INTO enrollment_requests(
+                request_id, student_record_id, academic_period_id,
+                student_type, status, student_classification
+            ) VALUES (100, 10, 1, 'Regular', 'Pending Verification', '2nd Year');
         """)
         ensure_registrar_assignment_table(self.cursor)
         self.connection.commit()
@@ -522,8 +529,10 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
         self.assertIsNone(get_student_routing_details(self.cursor, 10))
         self.assertIsNone(get_student_routing_details(self.cursor, 10, request_id=999))
         self.cursor.execute("""
-            INSERT INTO enrollment_requests VALUES
-                (2, 10, 1, 'Other', 'Pending Verification')
+            INSERT INTO enrollment_requests(
+                request_id, student_record_id, academic_period_id,
+                student_type, status, student_classification
+            ) VALUES (2, 10, 1, 'Other', 'Pending Verification', 'Transferee')
         """)
         self.connection.commit()
         result = get_student_routing_details(self.cursor, 10, request_id=2)
@@ -550,7 +559,7 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
         self.cursor.execute("INSERT INTO programs VALUES (2, 'BSECE')")
         self.cursor.execute("INSERT INTO students VALUES (11, 'BSECE', '2nd Year')")
         self.cursor.execute(
-            "INSERT INTO enrollment_requests VALUES (101, 11, 1, 'Regular', 'Pending Verification')"
+            "INSERT INTO enrollment_requests(request_id,student_record_id,academic_period_id,student_type,status,student_classification) VALUES (101, 11, 1, 'Regular', 'Pending Verification', '2nd Year')"
         )
         self.connection.commit()
         blockers = get_assignment_reassignment_blockers(self.cursor, 1, "2nd Year")
