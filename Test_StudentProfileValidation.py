@@ -169,5 +169,83 @@ class StudentProfileValidationTests(unittest.TestCase):
         self.assertFalse(saved)
         self.assertIn("Student account", message)
 
+    def test_profile_read_returns_empty_details_before_first_save(self):
+        loaded, details = get_student_profile_details(self.user_id)
+        self.assertTrue(loaded)
+        self.assertEqual(details, {})
+
+    def test_profile_save_rejects_non_dictionary_input(self):
+        saved, message = save_student_profile_details(self.user_id, ["not", "a", "dict"])
+        self.assertFalse(saved)
+        self.assertEqual(message, "Invalid profile details.")
+
+    def test_profile_validation_rejects_invalid_name_gender_and_civil_status(self):
+        cases = [
+            ({"student_name": "Student 123"}, "letters"),
+            ({"gender": "Other"}, "Gender must be Male or Female"),
+            ({"civil_status": "Widowed"}, "Civil status must be Single or Married"),
+        ]
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides):
+                saved, message = save_student_profile_details(
+                    self.user_id, self.valid_details(**overrides)
+                )
+                self.assertFalse(saved)
+                self.assertIn(expected, message)
+
+    def test_profile_validation_rejects_bad_phone_lengths_and_characters(self):
+        cases = [
+            ({"contact_number": "12345"}, "7 to 15 digits"),
+            ({"contact_number": "1234567890123456"}, "7 to 15 digits"),
+            ({"contact_number": "0917ABC4567"}, "may contain digits"),
+            ({"guardian_contact_number": "123"}, "7 to 15 digits"),
+            ({"guardian_contact_number": "09#1234567"}, "may contain digits"),
+        ]
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides):
+                saved, message = save_student_profile_details(
+                    self.user_id, self.valid_details(**overrides)
+                )
+                self.assertFalse(saved)
+                self.assertIn(expected, message)
+
+    def test_profile_validation_rejects_select_as_required_value(self):
+        saved, message = save_student_profile_details(
+            self.user_id, self.valid_details(gender="Select")
+        )
+        self.assertFalse(saved)
+        self.assertIn("Gender is required", message)
+
+    def test_profile_storage_error_is_reported_without_saving(self):
+        with patch("BE_StudentProfile._ensure_student_profile_table",
+                   side_effect=RuntimeError("simulated profile storage error")):
+            saved, message = save_student_profile_details(
+                self.user_id, self.valid_details()
+            )
+        self.assertFalse(saved)
+        self.assertIn("simulated profile storage error", message)
+
+        with patch("BE_StudentProfile._ensure_student_profile_table",
+                   side_effect=RuntimeError("simulated profile read error")):
+            loaded, message = get_student_profile_details(self.user_id)
+        self.assertFalse(loaded)
+        self.assertIn("simulated profile read error", message)
+
+    def test_profile_lrn_integrity_message_is_normalized(self):
+        with patch("BE_StudentProfile._ensure_student_profile_table",
+                   side_effect=RuntimeError("LRN must be 12 digits and unique")):
+            saved, message = save_student_profile_details(
+                self.user_id, self.valid_details()
+            )
+        self.assertFalse(saved)
+        self.assertIn("invalid or is already registered", message)
+
+        with patch("BE_StudentProfile._ensure_student_profile_table",
+                   side_effect=RuntimeError("LRN must be 12 digits and unique")):
+            loaded, message = get_student_profile_details(self.user_id)
+        self.assertFalse(loaded)
+        self.assertIn("invalid or is already registered", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
