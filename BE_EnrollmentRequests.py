@@ -2054,8 +2054,14 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
             cursor.execute("""
                 UPDATE enrollment_requests
                 SET status = 'Previous Grades Encoded'
-                WHERE request_id = ?
-            """, (request_id,))
+                WHERE request_id = ? AND status = ?
+            """, (request_id, request[1]))
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return False, (
+                    "The enrollment request changed while previous grades were "
+                    "being saved. Refresh the request and try again."
+                )
             connection.commit()
             return True, "No previous subjects were submitted. Request advanced for Program Chair verification."
         subject_ids = {str(row[0]) for row in subjects}
@@ -2121,8 +2127,14 @@ def save_previous_subject_grades(registrar_user_id, request_id, grade_map):
         cursor.execute("""
             UPDATE enrollment_requests
             SET status = ?
-            WHERE request_id = ?
-        """, (next_status, request_id))
+            WHERE request_id = ? AND status = ?
+        """, (next_status, request_id, request[1]))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False, (
+                "The enrollment request changed while previous grades were "
+                "being saved. Refresh the request and try again."
+            )
         connection.commit()
         if request[1] == "Previous Grades Encoded":
             return True, (
