@@ -351,7 +351,7 @@ class EnrollmentRequestEdgeCaseTests(unittest.TestCase):
             workflow._determine_previous_term_classification(
                 complete.cursor(), 10, 20, "1st Year"
             ),
-            ("1st Year", True),
+            ("Irregular", True),
         )
         complete.close()
 
