@@ -746,6 +746,12 @@ def save_all_student_period_grades(student_record_id, academic_period_id, grade_
                     INSERT INTO grades (student_subject_id, final_grade, is_released, encoded_by)
                     VALUES (?, ?, 0, ?)
                 """, (sid, value, registrar_user_id))
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return False, (
+                    "A grade changed while the batch was being saved. "
+                    "No batch changes were kept; refresh and try again."
+                )
             count += 1
         cursor.execute("""
             UPDATE enrollment_requests
