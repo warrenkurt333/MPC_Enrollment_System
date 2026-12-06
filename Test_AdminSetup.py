@@ -106,5 +106,25 @@ class AdminSetupTests(unittest.TestCase):
         )
 
 
+    def test_module_entry_point_runs_and_detects_existing_admin(self):
+        import contextlib
+        import io
+        import runpy
+        import DB_login
+
+        def open_test_db():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        self.anchor.execute(
+            "INSERT INTO users(full_name,email,password,role) "
+            "VALUES ('Existing Admin','existing@mpc.edu.ph','hash','Admin')"
+        )
+        self.anchor.commit()
+        with patch.object(DB_login, "connect_db", side_effect=open_test_db), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            runpy.run_module("BE_AdminSetup", run_name="__main__")
+        self.assertIn("An Admin account already exists", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
