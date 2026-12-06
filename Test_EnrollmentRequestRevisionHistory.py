@@ -192,5 +192,14 @@ class EnrollmentRequestRevisionHistoryTests(unittest.TestCase):
         legacy.close()
 
 
+    def test_archive_rejects_a_missing_request(self):
+        with self.assertRaisesRegex(
+            ValueError, "Enrollment request to archive was not found"
+        ):
+            workflow._archive_enrollment_request_revision(
+                self.connection.cursor(), 999
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
