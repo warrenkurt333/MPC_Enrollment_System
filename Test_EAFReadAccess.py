@@ -241,5 +241,14 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
         self.assertIn("Unable to load recent released EAFs", message)
 
 
+    def test_registrar_eaf_queue_rolls_back_when_query_schema_is_missing(self):
+        def create_invalid_queue_schema(cursor):
+            cursor.execute("DROP TABLE enrollments")
+        with patch.object(eaf, "_ensure_eaf_tables", side_effect=create_invalid_queue_schema):
+            ok, message = eaf.get_registrar_eaf_queue(2)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main()
