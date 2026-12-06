@@ -8,7 +8,7 @@ from BE_Email import normalize_mpc_email
 from DB_login import connect_db, set_audit_actor
 from BE_Login import validate_password_strength
 from BE_RegistrarAssignments import (
-    REGISTRAR_SLOTS,
+    ADMIN_ASSIGNABLE_REGISTRAR_SLOTS,
     ensure_registrar_assignment_table,
     get_assignment_reassignment_blockers,
 )
@@ -296,7 +296,7 @@ def create_staff_account(
         return False, "Only Registrar and Program Chair accounts can be created here."
     if role == "Program Chair" and not program_code:
         return False, "Select a program for the Program Chair."
-    if role == "Registrar" and (not program_code or registrar_slot not in REGISTRAR_SLOTS):
+    if role == "Registrar" and (not program_code or registrar_slot not in ADMIN_ASSIGNABLE_REGISTRAR_SLOTS):
         return False, "Select one program and exactly one valid Registrar slot."
 
     connection = connect_db()
