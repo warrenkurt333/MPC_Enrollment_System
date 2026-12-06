@@ -1058,6 +1058,14 @@ def get_program_students_for_selection(program_code, academic_period_id):
               AND er.program_chair_verified_by IS NOT NULL
               AND UPPER(REPLACE(TRIM(s.program), ' ', '')) =
                   UPPER(REPLACE(TRIM(?), ' ', ''))
+              -- Once an enrollment record exists for this period, the
+              -- student has already moved beyond subject selection.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM enrollments e
+                  WHERE e.student_record_id = s.student_record_id
+                    AND e.academic_period_id = er.academic_period_id
+              )
             ORDER BY u.full_name COLLATE NOCASE
         """, (academic_period_id, program_code))
         return cursor.fetchall()
@@ -1473,6 +1481,14 @@ def get_program_verified_periods(program_code):
                   WHERE er2.student_record_id = er.student_record_id
                     AND er2.academic_period_id = er.academic_period_id
                     AND er2.program_chair_verified_by IS NOT NULL
+              )
+              -- Do not offer a period when the student already has an
+              -- enrollment record (For Assessment or Enrolled).
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM enrollments e
+                  WHERE e.student_record_id = er.student_record_id
+                    AND e.academic_period_id = er.academic_period_id
               )
             ORDER BY
                 CAST(SUBSTR(ap.school_year, 1, 4) AS INTEGER) DESC,
