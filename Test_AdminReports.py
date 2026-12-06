@@ -133,5 +133,73 @@ class AdminReportsTests(unittest.TestCase):
             self.assertIn("Admin authorization", message)
 
 
+    def test_reports_include_enrollment_and_eaf_statuses_when_tables_exist(self):
+        self.connection.executescript("""
+            CREATE TABLE enrollments (
+                enrollment_id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE enrollment_assessments (
+                assessment_id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL
+            );
+            INSERT INTO enrollments VALUES (1, 'For Assessment');
+            INSERT INTO enrollments VALUES (2, 'Enrolled');
+            INSERT INTO enrollment_assessments VALUES (1, 'Released');
+        """)
+        self.connection.commit()
+
+        ok, data = get_admin_report_data(1)
+
+        self.assertTrue(ok, data)
+        self.assertEqual(data["enrollment_statuses"], [
+            ("Enrolled", 1), ("For Assessment", 1)
+        ])
+        self.assertEqual(data["eaf_statuses"], [("Released", 1)])
+        self.assertEqual(data["by_year_level"], [("1st Year", 1)])
+
+    def test_report_handles_absent_optional_status_tables(self):
+        ok, data = get_admin_report_data(1)
+        self.assertTrue(ok, data)
+        self.assertEqual(data["enrollment_statuses"], [])
+        self.assertEqual(data["eaf_statuses"], [])
+
+    def test_enrollment_export_returns_empty_when_request_table_is_absent(self):
+        self.connection.execute("DROP TABLE enrollment_requests")
+        self.connection.commit()
+
+        ok, rows = get_admin_enrollment_export_rows(1)
+
+        self.assertTrue(ok, rows)
+        self.assertEqual(rows, [])
+
+    def test_student_export_returns_database_error_for_missing_student_table(self):
+        self.connection.execute("DROP TABLE students")
+        self.connection.commit()
+
+        ok, message = get_admin_student_export_rows(1)
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to export student records", message)
+
+    def test_enrollment_export_returns_database_error_for_broken_join(self):
+        self.connection.execute("DROP TABLE academic_periods")
+        self.connection.commit()
+
+        ok, message = get_admin_enrollment_export_rows(1)
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to export enrollment records", message)
+
+    def test_report_returns_database_error_when_required_table_is_missing(self):
+        self.connection.execute("DROP TABLE students")
+        self.connection.commit()
+
+        ok, message = get_admin_report_data(1)
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to generate reports", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
