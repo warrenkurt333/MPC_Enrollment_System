@@ -445,13 +445,14 @@ def save_student_enrollment(
         )
         warnings.extend("Different semester: " + item for item in semester_violations)
 
-        # Only students with a Registrar-verified request may be assigned subjects.
+        # Subject assignment remains available after Program Chair verification,
+        # even if the enrollment request has since moved to another workflow stage.
         cursor.execute("""
             SELECT request_id
             FROM enrollment_requests
             WHERE student_record_id = ?
               AND academic_period_id = ?
-              AND LOWER(TRIM(status)) = 'program chair verified'
+              AND program_chair_verified_by IS NOT NULL
             ORDER BY request_id DESC
             LIMIT 1
         """, (student_record_id, academic_period_id))
