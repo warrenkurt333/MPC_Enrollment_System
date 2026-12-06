@@ -15,7 +15,16 @@ REGISTRAR_SLOTS = (
     "3rd Year",
     "4th Year",
     "Irregular",
-    "Transferee",
+    "Transferee",  # Retained for legacy routing and existing assignments.
+)
+
+# Slots that Admin may assign to newly created or updated Registrar accounts.
+ADMIN_ASSIGNABLE_REGISTRAR_SLOTS = (
+    "1st Year",
+    "2nd Year",
+    "3rd Year",
+    "4th Year",
+    "Irregular",
 )
 
 OPEN_REQUEST_STATUSES = (
