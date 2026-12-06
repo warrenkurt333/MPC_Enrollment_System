@@ -222,6 +222,8 @@ class UserManagementTests(unittest.TestCase):
              "Only Registrar"),
             ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "Invalid"),
              "valid Registrar slot"),
+            ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Registrar", "BSCpE", "Transferee"),
+             "valid Registrar slot"),
             ((1, "Name", "person@mpc.edu.ph", "StrongPass2026", "Program Chair", None, None),
              "Select a program"),
         ]
@@ -298,6 +300,7 @@ class UserManagementTests(unittest.TestCase):
             (1, 4, "Program Chair", "Name", "x@gmail.com", "BSCpE", None, "@mpc.edu.ph"),
             (1, 4, "Program Chair", "Name", "x@mpc.edu.ph", None, None, "Select an assigned program"),
             (1, 3, "Registrar", "Name", "x@mpc.edu.ph", "BSCpE", "Bad Slot", "valid Registrar slot"),
+            (1, 3, "Registrar", "Name", "x@mpc.edu.ph", "BSCpE", "Transferee", "valid Registrar slot"),
         ]
         for admin, staff, role, name, email, program, slot, expected in cases:
             with self.subTest(expected=expected):
