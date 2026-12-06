@@ -221,11 +221,11 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
 
         self.assertTrue(ok)
         self.assertIn("already assigned", message)
-        self.assertEqual(
+        self.assertIsNone(
             self.connection.execute(
-                "SELECT COUNT(*) FROM program_chair_section_audit"
-            ).fetchone()[0],
-            0,
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name='program_chair_section_audit'"
+            ).fetchone()
         )
 
     def test_section_update_is_locked_after_student_approval_is_sent(self):
