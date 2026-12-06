@@ -233,5 +233,34 @@ class EAFRegistrarReadWorkflowTests(unittest.TestCase):
         self.assertIn("outside your assigned program", message)
 
 
+    def test_student_can_read_latest_released_eaf_with_subjects_and_fees(self):
+        ok, result = eaf.get_student_released_eaf(4)
+        self.assertTrue(ok, result)
+        self.assertEqual(result["enrollment"][0], 31)
+        self.assertEqual(result["eaf_number"], "MPC-EAF-000041")
+        self.assertEqual(len(result["subjects"]), 1)
+        self.assertEqual(result["subjects"][0][0], "CPE101")
+        self.assertEqual(result["section_name"], "1-1")
+        self.assertEqual(result["fee_items"][0][0], "Tuition Fee")
+
+    def test_student_can_request_specific_released_eaf_or_receive_none(self):
+        ok, result = eaf.get_student_released_eaf(4, enrollment_id=31)
+        self.assertTrue(ok, result)
+        self.assertEqual(result["enrollment"][0], 31)
+
+        ok, result = eaf.get_student_released_eaf(4, enrollment_id=30)
+        self.assertTrue(ok, result)
+        self.assertIsNone(result)
+
+    def test_student_eaf_read_rejects_unknown_or_inactive_account(self):
+        ok, message = eaf.get_student_released_eaf(999)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student record not found.")
+
+        ok, message = eaf.get_student_released_eaf(5)
+        self.assertFalse(ok)
+        self.assertIn("inactive", message.lower())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
