@@ -345,5 +345,21 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
         self.assertEqual(message, "This request is not awaiting Registrar review.")
 
 
+    def test_program_chair_verification_handles_concurrent_status_change(self):
+        self._request_status("Previous Grades Encoded")
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_chair_verification
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status='Program Chair Verified'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+        """)
+        self.anchor.commit()
+        ok, message = workflow.verify_enrollment_request_by_program_chair(2, 40)
+        self.assertFalse(ok)
+        self.assertIn("changed during verification", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
