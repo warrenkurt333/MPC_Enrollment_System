@@ -490,5 +490,142 @@ class UserManagementTests(unittest.TestCase):
         self.assertIn("Admin authorization", message)
 
 
+    def test_program_chair_password_reset_handles_database_exception(self):
+        self.connection.execute("""
+            CREATE TRIGGER fail_chair_password_reset
+            BEFORE UPDATE OF password ON users
+            WHEN OLD.user_id = 4
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+
+        ok, message = user_management.reset_program_chair_password(
+            1, 4, "ChairReset2026"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Unable to reset password", message)
+
+    def test_general_password_reset_handles_ignored_update(self):
+        self.connection.execute("""
+            CREATE TRIGGER ignore_student_password_reset
+            BEFORE UPDATE OF password ON users
+            WHEN OLD.user_id = 5
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+        """)
+        self.connection.commit()
+
+        ok, message = user_management.reset_user_password(
+            1, 5, "ResetPass2026"
+        )
+        self.assertFalse(ok)
+        self.assertEqual(message, "Password reset could not be completed.")
+
+    def test_staff_creation_handles_program_chair_assignment_conflict_and_sql_error(self):
+        ok, message = user_management.create_staff_account(
+            1, "Duplicate Chair", "another.chair@mpc.edu.ph",
+            "StrongPass2026", "Program Chair", "BSCpE"
+        )
+        self.assertFalse(ok)
+        self.assertIn("program already has an assigned Program Chair", message)
+
+        self.connection.execute("""
+            CREATE TRIGGER fail_staff_account_insert
+            BEFORE INSERT ON users
+            WHEN NEW.email = 'sql.error@mpc.edu.ph'
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        ok, message = user_management.create_staff_account(
+            1, "SQL Error", "sql.error@mpc.edu.ph",
+            "StrongPass2026", "Registrar", "BSCpE", "3rd Year"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Unable to create account", message)
+
+    def test_staff_listing_by_role_handles_database_error(self):
+        self.connection.execute("DROP TABLE programs")
+        self.connection.commit()
+
+        ok, message = user_management.get_staff_accounts_by_role(1, "Registrar")
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to load accounts", message)
+
+    def test_update_staff_account_creates_missing_chair_and_registrar_assignments(self):
+        ok, message = user_management.update_staff_account(
+            1, 6, "Program Chair", "Unassigned Chair",
+            "unassigned.chair@mpc.edu.ph", "BSECE"
+        )
+        self.assertTrue(ok, message)
+        self.assertEqual(
+            self.rows("SELECT program_id FROM program_chairs WHERE user_id=6"),
+            [(2,)],
+        )
+
+        self.connection.execute("""
+            INSERT INTO users(
+                user_id, full_name, email, password, role, account_status
+            ) VALUES (8, 'Unassigned Registrar', 'unassigned.registrar@mpc.edu.ph',
+                      'hash', 'Registrar', 'Active')
+        """)
+        self.connection.commit()
+        ok, message = user_management.update_staff_account(
+            1, 8, "Registrar", "Assigned Registrar",
+            "assigned.registrar@mpc.edu.ph", "BSECE", "3rd Year"
+        )
+        self.assertTrue(ok, message)
+        self.assertEqual(
+            self.rows("SELECT program_id,slot FROM registrar_assignments WHERE user_id=8"),
+            [(2, "3rd Year")],
+        )
+
+    def test_staff_update_handles_database_exception_and_integrity_error(self):
+        with patch.object(
+            user_management, "get_assignment_reassignment_blockers",
+            side_effect=RuntimeError("simulated assignment check failure"),
+        ):
+            ok, message = user_management.update_staff_account(
+                1, 3, "Registrar", "Changed", "changed@mpc.edu.ph",
+                "BSECE", "3rd Year"
+            )
+        self.assertFalse(ok)
+        self.assertIn("Unable to update account", message)
+
+        ok, message = user_management.update_staff_account(
+            1, 6, "Program Chair", "Duplicate Assignment",
+            "duplicate.assignment@mpc.edu.ph", "BSCpE"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already assigned", message)
+
+    def test_staff_deactivation_handles_ignored_update_and_database_exception(self):
+        self.connection.execute("""
+            CREATE TRIGGER ignore_staff_deactivation
+            BEFORE UPDATE OF role ON users
+            WHEN OLD.user_id = 3 AND NEW.role = 'Former Registrar'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+        """)
+        self.connection.commit()
+        ok, message = user_management.delete_staff_account(1, 3, "Registrar")
+        self.assertFalse(ok)
+        self.assertIn("could not be deactivated", message)
+
+        with patch.object(
+            user_management, "get_assignment_reassignment_blockers",
+            side_effect=RuntimeError("simulated deactivation check failure"),
+        ):
+            ok, message = user_management.delete_staff_account(1, 7, "Registrar")
+        self.assertFalse(ok)
+        self.assertIn("Unable to deactivate account", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
