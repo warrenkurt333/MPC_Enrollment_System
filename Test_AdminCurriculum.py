@@ -470,5 +470,89 @@ class AdminCurriculumTests(unittest.TestCase):
         ).fetchone())
 
 
+    def test_admin_program_and_curriculum_read_queries_handle_sql_errors(self):
+        from BE_AdminCurriculum import get_admin_programs
+
+        self.connection.execute("DROP TABLE programs")
+        self.connection.commit()
+        ok, message = get_admin_programs(1)
+        self.assertFalse(ok)
+        self.assertIn("Unable to load programs", message)
+
+    def test_curriculum_query_handles_missing_program_table(self):
+        self.connection.execute("DROP TABLE programs")
+        self.connection.commit()
+
+        ok, message = get_admin_curriculum_subjects(1, "BSCpE")
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to load curriculum", message)
+
+    def test_add_curriculum_subject_handles_integrity_and_database_errors(self):
+        self.connection.execute("""
+            CREATE TRIGGER reject_curriculum_insert
+            BEFORE INSERT ON curriculum_subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'blocked by test trigger');
+            END;
+        """)
+        self.connection.commit()
+
+        ok, message = add_admin_curriculum_subject(
+            1, "BSCpE", "CPE102", "Programming", 3,
+            "2nd Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already exists", message)
+
+        self.connection.execute("DROP TRIGGER reject_curriculum_insert")
+        self.connection.execute("DROP TABLE subjects")
+        self.connection.commit()
+
+        ok, message = add_admin_curriculum_subject(
+            1, "BSCpE", "CPE103", "Programming 2", 3,
+            "2nd Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Unable to add curriculum subject", message)
+
+    def test_update_curriculum_subject_handles_sql_error(self):
+        self.connection.execute("DROP TABLE subjects")
+        self.connection.commit()
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE101", "Changed", 3,
+            "2nd Year", "First Semester"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to update curriculum subject", message)
+
+    def test_delete_curriculum_subject_handles_sql_error(self):
+        self.connection.execute("DROP TABLE curriculum_subjects")
+        self.connection.commit()
+
+        ok, message = delete_admin_curriculum_subject(1, 1)
+
+        self.assertFalse(ok)
+        self.assertIn("Unable to remove curriculum subject", message)
+
+    def test_program_crud_handles_database_errors(self):
+        self.connection.execute("DROP TABLE programs")
+        self.connection.commit()
+
+        ok, message = add_admin_program(1, "BSIT", "Information Technology")
+        self.assertFalse(ok)
+        self.assertIn("Unable to create program", message)
+
+        ok, message = update_admin_program(1, 1, "BSCPE2", "Computer Engineering")
+        self.assertFalse(ok)
+        self.assertIn("Unable to update program", message)
+
+        ok, message = delete_admin_program(1, 1)
+        self.assertFalse(ok)
+        self.assertIn("Unable to delete program", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
