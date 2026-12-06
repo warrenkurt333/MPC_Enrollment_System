@@ -560,5 +560,61 @@ class AdminCurriculumTests(unittest.TestCase):
         self.assertIn("Unable to delete program", message)
 
 
+    def test_admin_curriculum_mutations_reject_invalid_fields_and_non_admin(self):
+        from BE_AdminCurriculum import get_admin_programs
+
+        ok, message = get_admin_programs(2)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = add_admin_curriculum_subject(
+            1, "BSCpE", "", "Title", 3, "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("required", message)
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "", "Title", 3, "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("required", message)
+
+        ok, message = update_admin_curriculum_subject(
+            2, 1, "CPE101", "Title", 3, "1st Year", "First Semester"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = delete_admin_curriculum_subject(2, 1)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = update_admin_program(2, 1, "BSCPE", "Computer Engineering")
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+        ok, message = delete_admin_program(2, 2)
+        self.assertFalse(ok)
+        self.assertIn("Admin authorization", message)
+
+    def test_update_curriculum_subject_handles_integrity_error(self):
+        self.connection.execute("""
+            CREATE TRIGGER reject_subject_update
+            BEFORE UPDATE ON subjects
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated unique conflict');
+            END
+        """)
+        self.connection.commit()
+
+        ok, message = update_admin_curriculum_subject(
+            1, 1, "CPE101", "Changed Title", 3,
+            "2nd Year", "First Semester"
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("already in use", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
