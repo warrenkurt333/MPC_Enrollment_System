@@ -561,6 +561,10 @@ class RegistrarAssignmentAdditionalCoverageTests(unittest.TestCase):
         self.cursor.execute(
             "INSERT INTO enrollment_requests(request_id,student_record_id,academic_period_id,student_type,status,student_classification) VALUES (101, 11, 1, 'Regular', 'Pending Verification', '2nd Year')"
         )
+        self.cursor.execute(
+            "INSERT INTO enrollments(enrollment_id,student_record_id,academic_period_id,status) "
+            "VALUES (201, 11, 1, 'Pending')"
+        )
         self.connection.commit()
         blockers = get_assignment_reassignment_blockers(self.cursor, 1, "2nd Year")
         self.assertFalse(any("#101" in blocker for blocker in blockers))
