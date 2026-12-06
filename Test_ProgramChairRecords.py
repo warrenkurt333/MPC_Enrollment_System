@@ -36,8 +36,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY,
                 student_record_id INTEGER NOT NULL,
-                academic_period_id INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'For Assessment'
+                academic_period_id INTEGER NOT NULL
             );
             CREATE TABLE program_sections (
                 section_id INTEGER PRIMARY KEY,
@@ -60,7 +59,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
             INSERT INTO programs VALUES (1, 'BSCpE');
             INSERT INTO program_chairs VALUES (7, 1);
             INSERT INTO students VALUES (101, 8, 'BSCpE', '1st Year');
-            INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment');
+            INSERT INTO enrollments VALUES (301, 101, 3);
             INSERT INTO program_sections VALUES
                 (401, 1, 3, 'First Year', '1-1'),
                 (402, 1, 3, 'Second Year', '2-1');
@@ -318,6 +317,7 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
 
     def test_enrollment_record_rejects_missing_chair_enrollment_and_invalid_section(self):
         from BE_ProgramChairRecords import update_enrollment_record
+        self._prepare_editable_enrollment()
 
         ok, message = update_enrollment_record(999, 301, [100], 401)
         self.assertFalse(ok)
