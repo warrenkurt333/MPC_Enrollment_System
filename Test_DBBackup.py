@@ -109,5 +109,36 @@ class DatabaseBackupTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.target + ".restore.tmp"))
 
 
+    def test_create_backup_removes_stale_temporary_file_before_copying(self):
+        temp_path = self.backup + ".tmp"
+        with open(temp_path, "w", encoding="utf-8") as handle:
+            handle.write("stale")
+        ok, result = DB_Backup.create_database_backup(self.source, self.backup)
+        self.assertTrue(ok, result)
+        self.assertFalse(os.path.exists(temp_path))
+
+    def test_restore_removes_stale_temporary_file_before_copying(self):
+        DB_Backup.create_database_backup(self.source, self.backup)
+        temp_path = self.target + ".restore.tmp"
+        with open(temp_path, "w", encoding="utf-8") as handle:
+            handle.write("stale")
+        ok, result = DB_Backup.restore_database_backup(self.backup, self.target)
+        self.assertTrue(ok, result)
+        self.assertFalse(os.path.exists(temp_path))
+
+    def test_restore_rejects_backup_that_fails_initial_integrity_check(self):
+        with patch.object(DB_Backup, "_integrity_ok", return_value=False):
+            ok, message = DB_Backup.restore_database_backup(self.source, self.target)
+        self.assertFalse(ok)
+        self.assertIn("failed integrity_check", message)
+
+    def test_restore_rejects_copy_that_fails_integrity_check(self):
+        with patch.object(DB_Backup, "_integrity_ok", side_effect=[True, False]):
+            ok, message = DB_Backup.restore_database_backup(self.source, self.target)
+        self.assertFalse(ok)
+        self.assertIn("Restored database failed integrity_check", message)
+        self.assertFalse(os.path.exists(self.target + ".restore.tmp"))
+
+
 if __name__ == "__main__":
     unittest.main()
