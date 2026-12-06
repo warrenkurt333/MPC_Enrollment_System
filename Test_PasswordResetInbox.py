@@ -374,5 +374,65 @@ class PasswordResetInboxTests(unittest.TestCase):
         self.assertIn("already processed", message)
 
 
+    def test_button_state_returns_available_when_cooldown_row_is_absent(self):
+        connection = sqlite3.connect(self.path)
+        connection.execute("""
+            CREATE TABLE password_reset_cooldowns (
+                user_id INTEGER PRIMARY KEY,
+                last_reset_at TEXT
+            )
+        """)
+        connection.commit()
+        connection.close()
+
+        self.assertEqual(
+            get_password_reset_button_state("student@mpc.edu.ph"),
+            (True, "Forgot Password?"),
+        )
+
+    def test_integrity_race_rechecks_pending_request_and_handles_failed_recheck(self):
+        class FakeCursor:
+            def __init__(self):
+                self.result = None
+                self.pending_selects = 0
+            def execute(self, sql, _params=()):
+                if "FROM users" in sql:
+                    self.result = (2, "Student", "Active")
+                elif "FROM password_reset_cooldowns" in sql:
+                    self.result = None
+                elif "SELECT request_id FROM password_reset_requests" in sql:
+                    self.pending_selects += 1
+                    if self.pending_selects == 1:
+                        self.result = None
+                    else:
+                        raise sqlite3.OperationalError("simulated recheck failure")
+                elif "INSERT INTO password_reset_requests" in sql:
+                    raise sqlite3.IntegrityError("simulated insert race")
+                return self
+            def fetchone(self):
+                return self.result
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+            def cursor(self):
+                return self.fake_cursor
+            def commit(self):
+                pass
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+
+        with patch(
+            "BE_PasswordResetRequests.connect_db",
+            return_value=FakeConnection(),
+        ), patch("BE_PasswordResetRequests._ensure_reset_tables"):
+            ok, message = request_password_reset("student@mpc.edu.ph")
+
+        self.assertFalse(ok)
+        self.assertIn("database integrity conflict", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
