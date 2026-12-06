@@ -1433,11 +1433,6 @@ def submit_student_enrollment_request(
                 "Duplicate enrollment is not allowed."
             )
 
-        if existing and existing[1] != "For Correction":
-            return False, (
-                "An enrollment request already exists for this academic period."
-            )
-
         if existing:
             request_id = existing[0]
             # Keep the previous decision, Registrar feedback, and submitted
