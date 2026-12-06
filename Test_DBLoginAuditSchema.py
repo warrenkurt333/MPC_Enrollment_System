@@ -38,16 +38,20 @@ class DatabaseLoginCoverageTests(unittest.TestCase):
         DB_login.authorize_released_grade_correction(object())
 
     def test_database_module_entry_point_initializes_tables(self):
-        memory = sqlite3.connect(":memory:")
-        with patch("sqlite3.connect", return_value=memory), \
+        uri = f"file:db_login_entry_{id(self)}?mode=memory&cache=shared"
+        original_connect = sqlite3.connect
+        anchor = original_connect(uri, uri=True)
+        def open_memory_db(*_args, **_kwargs):
+            return original_connect(uri, uri=True)
+        with patch("sqlite3.connect", side_effect=open_memory_db), \
              patch("os.makedirs"), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             runpy.run_module("DB_login", run_name="__main__")
         self.assertIn("Database and tables created successfully", output.getvalue())
-        self.assertIsNotNone(memory.execute(
+        self.assertIsNotNone(anchor.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
         ).fetchone())
-        memory.close()
+        anchor.close()
 
 
 if __name__ == "__main__":
