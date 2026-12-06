@@ -166,5 +166,31 @@ class ProgramChairAccountAndCurriculumTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_program_chair_module_entry_point_creates_account(self):
+        import contextlib
+        import io
+        import runpy
+        import DB_login
+
+        def open_test_db():
+            return sqlite3.connect(self.db_uri, uri=True)
+
+        with patch.object(DB_login, "connect_db", side_effect=open_test_db), \
+             patch("builtins.input", side_effect=[
+                 "1", "CLI Chair", "cli.chair@mpc.edu.ph", "BSCpE"
+             ]), \
+             patch("getpass.getpass", return_value="ValidPass2026"), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            runpy.run_module("BE_ProgramChair", run_name="__main__")
+
+        self.assertIn("SUCCESS:", output.getvalue())
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM users WHERE email='cli.chair@mpc.edu.ph'"
+            ).fetchone()[0],
+            1,
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
