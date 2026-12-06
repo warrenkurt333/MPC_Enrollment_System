@@ -104,5 +104,24 @@ class ProgramChairCurriculumScopeTests(unittest.TestCase):
         get_curriculum.assert_not_called()
 
 
+    def test_curriculum_lookup_reports_database_error_and_propagates_empty_curriculum(self):
+        self.connection.execute("DROP TABLE students")
+        self.connection.commit()
+        ok, message = get_curriculum_with_prerequisites(7, 101)
+        self.assertFalse(ok)
+        self.assertIn("Unable to verify Program Chair access", message)
+
+        self.connection.execute("CREATE TABLE students (student_record_id INTEGER PRIMARY KEY, program TEXT NOT NULL)")
+        self.connection.execute("INSERT INTO students VALUES (101, 'BSCpE')")
+        self.connection.commit()
+        with patch(
+            "BE_ProgramChair.get_program_chair_curriculum",
+            return_value=(False, "Curriculum lookup failed."),
+        ):
+            ok, message = get_curriculum_with_prerequisites(7, 101)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Curriculum lookup failed.")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
