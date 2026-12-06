@@ -254,5 +254,108 @@ class ProgramChairEnrollmentEditTests(unittest.TestCase):
         self.assertTrue(ok, result)
 
 
+    def test_edit_rejects_empty_duplicate_and_non_numeric_selections(self):
+        for selected in ([], [100, 100], ["not-an-id"]):
+            with self.subTest(selected=selected):
+                ok, message = update_enrollment_record(7, 301, selected, 401)
+                self.assertFalse(ok)
+                self.assertTrue(message)
+
+    def test_edit_rejects_enrollment_already_sent_for_student_approval(self):
+        self.connection.execute("""
+            CREATE TABLE enrollment_subject_approvals (
+                approval_id INTEGER PRIMARY KEY,
+                enrollment_id INTEGER,
+                status TEXT
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO enrollment_subject_approvals VALUES (1, 301, 'Pending')"
+        )
+        self.connection.commit()
+
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("sent for student approval", message)
+
+    def test_edit_rejects_existing_eaf_assessment(self):
+        self.connection.execute("""
+            CREATE TABLE enrollment_assessments (
+                assessment_id INTEGER PRIMARY KEY,
+                enrollment_id INTEGER,
+                status TEXT
+            )
+        """)
+        self.connection.execute(
+            "INSERT INTO enrollment_assessments VALUES (1, 301, 'Draft')"
+        )
+        self.connection.commit()
+
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("EAF assessment already exists", message)
+
+    def test_edit_requires_existing_subjects_and_section_assignment(self):
+        self.connection.execute("DELETE FROM student_subjects")
+        self.connection.commit()
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("Assign at least one subject", message)
+
+        self.connection.execute(
+            "INSERT INTO student_subjects(student_record_id, curriculum_subject_id, academic_period_id, status) "
+            "VALUES (101, 100, 3, 'For Assessment')"
+        )
+        self.connection.commit()
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("Assign the student to a section", message)
+
+    def test_edit_locks_subject_changes_when_grade_history_exists(self):
+        self.connection.execute("""
+            INSERT INTO grades(grade_id, student_subject_id, final_grade, is_released)
+            VALUES (1, 1, '2.00', 1)
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_record(7, 301, [101], 402)
+        self.assertFalse(ok)
+        self.assertIn("grade records", message)
+
+    def test_edit_requires_reason_for_year_or_semester_warnings(self):
+        self.curriculum[1]["semester"] = "Second Semester"
+        ok, message = update_enrollment_record(7, 301, [101], 401)
+        self.assertFalse(ok)
+        self.assertIn("Enter a reason", message)
+
+    def test_edit_rejects_readding_a_dropped_subject(self):
+        self.connection.execute("""
+            INSERT INTO student_subjects(
+                student_record_id, curriculum_subject_id, academic_period_id, status
+            ) VALUES (101, 101, 3, 'DROP')
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_record(7, 301, [101], 401)
+        self.assertFalse(ok)
+        self.assertIn("previously marked DROP", message)
+
+    def test_edit_rejects_readding_a_previously_passed_subject(self):
+        self.connection.execute("""
+            INSERT INTO student_subjects(
+                student_record_id, curriculum_subject_id, academic_period_id, status
+            ) VALUES (101, 101, 2, 'Enrolled')
+        """)
+        self.connection.execute("""
+            INSERT INTO grades(grade_id, student_subject_id, final_grade, is_released)
+            VALUES (1, 2, '2.00', 1)
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_record(7, 301, [101], 401)
+        self.assertFalse(ok)
+        self.assertIn("released passing grade", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
