@@ -357,5 +357,125 @@ class EAFReleaseStatusTests(unittest.TestCase):
         self.assertIn("inactive", message.lower())
 
 
+    def test_eaf_draft_rejects_invalid_fee_item_shapes_and_amounts(self):
+        invalid_items = [
+            [{"category": "Unknown Fee", "description": "Other", "amount": "10"}],
+            [{"category": "Tuition Fee", "description": "Tuition", "amount": "not-money"}],
+            [None],
+        ]
+        for items in invalid_items:
+            with self.subTest(items=items):
+                saved, message = eaf.save_eaf_draft(1, 30, items)
+                self.assertFalse(saved)
+                self.assertTrue(message)
+
+    def test_eaf_draft_rejects_missing_linked_request_and_missing_accepted_subjects(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DELETE FROM enrollment_requests WHERE request_id=80")
+        connection.commit()
+        connection.close()
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            saved, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(saved)
+        self.assertIn("no linked enrollment request", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id, student_type, status)
+            VALUES (81, 10, 20, 'Regular', 'Grades Encoded')
+        """)
+        connection.execute(
+            "UPDATE enrollment_subject_approval_items SET decision='Pending' WHERE approval_id=60"
+        )
+        connection.commit()
+        connection.close()
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            saved, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(saved)
+        self.assertIn("no accepted subjects", message)
+
+    def test_eaf_draft_cannot_modify_a_released_assessment(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute(
+            "UPDATE enrollment_assessments SET status='Released' WHERE assessment_id=50"
+        )
+        connection.commit()
+        connection.close()
+
+        with patch.object(eaf, "registrar_can_access_student", return_value=(True, "")):
+            saved, message = eaf.save_eaf_draft(
+                1, 30, [{"category": "Tuition Fee", "amount": "100"}]
+            )
+        self.assertFalse(saved)
+        self.assertIn("already been released", message)
+
+    def test_eaf_release_rejects_missing_or_rejected_linked_request(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DELETE FROM enrollment_requests WHERE request_id=80")
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+        self.assertFalse(released)
+        self.assertIn("linked enrollment request could not be found", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("DROP TRIGGER IF EXISTS validate_enrollment_request_status_transition")
+        connection.execute("""
+            INSERT INTO enrollment_requests
+                (request_id, student_record_id, academic_period_id, student_type, status)
+            VALUES (82, 10, 20, 'Regular', 'Rejected')
+        """)
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+        self.assertFalse(released)
+        self.assertIn("Rejected or Abandoned", message)
+
+    def test_eaf_release_rejects_when_no_accepted_subjects_remain(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute(
+            "UPDATE enrollment_subject_approval_items SET decision='Rejected' WHERE approval_id=60"
+        )
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+        self.assertFalse(released)
+        self.assertIn("No student-approved subjects", message)
+
+    def test_eaf_release_rolls_back_when_assessment_status_update_is_ignored(self):
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        connection.execute("""
+            CREATE TRIGGER ignore_assessment_release
+            BEFORE UPDATE OF status ON enrollment_assessments
+            WHEN NEW.status='Released'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+        """)
+        connection.commit()
+        connection.close()
+
+        released, message = eaf.release_eaf(1, 30)
+        self.assertFalse(released)
+        self.assertIn("EAF release could not be confirmed", message)
+
+        connection = sqlite3.connect(self.db_uri, uri=True)
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM enrollments WHERE enrollment_id=30"
+            ).fetchone()[0],
+            "For Assessment",
+        )
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
