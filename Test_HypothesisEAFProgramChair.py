@@ -58,7 +58,7 @@ class HypothesisEAFMoneyProperties(unittest.TestCase):
         value=st.sampled_from(["NaN", "Infinity", "-Infinity", "sNaN"])
     )
     def test_non_finite_amount_strings_are_rejected(self, value):
-        with self.assertRaisesRegex(ValueError, "cannot be negative"):
+        with self.assertRaisesRegex(ValueError, "must be a finite amount"):
             _money(value, "Fee amount")
 
     @SAFE_SETTINGS
