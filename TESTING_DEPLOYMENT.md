@@ -124,3 +124,21 @@ Do not mark a manual scenario as passed until it has been executed against a dis
 - Pass/fail, defect reference, and retest result.
 
 Manual scenarios still requiring execution include separate-account role walkthroughs, rapid repeated UI clicks, two-session processing of different records, true simultaneous submissions/updates, and the complete Student-to-EAF user-interface journey. GitHub Actions success does not establish that these manual scenarios have passed.
+
+## ENR-001 to ENR-060 scenario-ID checks
+
+Run the focused scenario-ID runner:
+
+```bash
+python -m unittest Test_ENR_60_Scenarios -v
+python -m pytest -q Test_ENR_60_Scenarios.py
+```
+
+The runner reports a separate test result for each ENR ID. Automated cases re-execute the corresponding isolated backend unittest assertions. A passing result therefore verifies the mapped backend behavior; it does not prove that the full CustomTkinter screen flow, visible wording, layout, or user interaction was manually accepted.
+
+Two cases are intentionally skipped by automated CI and require manual verification:
+
+- **ENR-005:** Confirm the actual Student GUI explains the Irregular classification rule and Registrar academic-history review.
+- **ENR-060:** Open or export a released EAF and confirm that the actual PDF preview/file is generated and contains the correct student, academic period, accepted subjects, and assessment details.
+
+Record the tester, date, application commit, test database, and actual result when completing these GUI/PDF checks. Do not mark a skipped case as passed until its manual verification is complete.
