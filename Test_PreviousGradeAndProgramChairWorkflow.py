@@ -241,6 +241,52 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("0 DROP subject(s) updated", message)
 
+    def test_ignored_request_status_update_rolls_back_previous_grade_save(self):
+        self.anchor.executescript("""
+            CREATE TRIGGER ignore_previous_grade_status_update
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status = 'Previous Grades Encoded'
+            BEGIN SELECT RAISE(IGNORE); END;
+        """)
+        self.anchor.commit()
+
+        ok, message = workflow.save_previous_subject_grades(
+            1, 40, {"100": "2.00", "101": "1.75"}
+        )
+
+        self.assertFalse(ok)
+        self.assertIn("changed while previous grades were being saved", message)
+        grades = self.anchor.execute("""
+            SELECT previous_grade, previous_grade_released
+            FROM enrollment_request_subjects
+            WHERE request_id = 40 ORDER BY request_subject_id
+        """).fetchall()
+        self.assertEqual(grades, [(None, 0), (None, 0)])
+        self.assertEqual(self._request_status_value(), "Pending Grades")
+
+    def test_ignored_empty_request_status_update_is_rejected(self):
+        self.anchor.execute(
+            "DELETE FROM enrollment_request_subjects WHERE request_id = 40"
+        )
+        self.anchor.executescript("""
+            CREATE TRIGGER ignore_empty_previous_grade_status_update
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status = 'Previous Grades Encoded'
+            BEGIN SELECT RAISE(IGNORE); END;
+        """)
+        self.anchor.commit()
+
+        ok, message = workflow.save_previous_subject_grades(1, 40, {})
+
+        self.assertFalse(ok)
+        self.assertIn("changed while previous grades were being saved", message)
+        self.assertEqual(self._request_status_value(), "Pending Grades")
+
+    def _request_status_value(self):
+        return self.anchor.execute(
+            "SELECT status FROM enrollment_requests WHERE request_id = 40"
+        ).fetchone()[0]
+
     def test_database_error_rolls_back_grade_save(self):
         self.anchor.executescript("""
             CREATE TRIGGER fail_grade_update
