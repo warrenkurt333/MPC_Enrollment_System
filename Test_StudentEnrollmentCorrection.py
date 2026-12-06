@@ -298,5 +298,103 @@ class StudentEnrollmentCorrectionTests(unittest.TestCase):
         )
 
 
+    def _prepare_previous_term_subject(self):
+        self.connection.execute(
+            "ALTER TABLE student_subjects ADD COLUMN instructor_name TEXT"
+        )
+        self.connection.execute("""
+            INSERT INTO subjects(subject_id, subject_code, subject_title)
+            VALUES (1, 'OLD101', 'Old Subject')
+        """)
+        self.connection.execute("""
+            INSERT INTO curriculum_subjects
+                (curriculum_subject_id, program_id, subject_id, year_level, semester, display_order)
+            VALUES (1, 1, 1, '1st Year', 'First Semester', 1)
+        """)
+        self.connection.execute("""
+            INSERT INTO student_subjects
+                (student_subject_id, student_record_id, curriculum_subject_id,
+                 status, created_at, instructor_name)
+            VALUES (700, 10, 1, 'Enrolled', CURRENT_TIMESTAMP, 'Original Instructor')
+        """)
+        self.connection.commit()
+
+    def test_resubmission_preserves_previous_subjects_and_accepts_additional_history(self):
+        self._prepare_previous_term_subject()
+        with patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=(
+                (10, "BSCpE", "1st Year"),
+                (20, "2026-2027", "First Semester"),
+                (19, "2025-2026", "Second Semester"),
+            ),
+        ), patch(
+            "BE_EnrollmentRequests._get_classification_missing_subjects",
+            return_value={"error": None, "missing": [], "total": 0},
+        ):
+            ok, result = workflow.submit_student_enrollment_request(
+                100, "1st Year", [
+                    {"previous_student_subject_id": "700", "instructor": "Previous Professor"},
+                    {
+                        "subject_code": "MATH101",
+                        "instructor": "Additional Professor",
+                        "school_year_start": "2024",
+                        "school_year_end": "2025",
+                        "semester": "Summer",
+                    },
+                ],
+            )
+        self.assertTrue(ok, result)
+        self.assertEqual(result["subject_count"], 2)
+        rows = self.connection.execute("""
+            SELECT previous_student_subject_id, subject_code,
+                   student_reported_instructor, previous_school_year, previous_semester
+            FROM enrollment_request_subjects
+            WHERE request_id=501 ORDER BY request_subject_id
+        """).fetchall()
+        self.assertEqual(rows, [
+            (700, "OLD101", "Previous Professor", "2025-2026", "Second Semester"),
+            (None, "MATH101", "Additional Professor", "2024-2025", "Summer"),
+        ])
+
+    def test_resubmission_rejects_duplicate_missing_and_invalid_previous_subject_entries(self):
+        self._prepare_previous_term_subject()
+        with patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=(
+                (10, "BSCpE", "1st Year"),
+                (20, "2026-2027", "First Semester"),
+                (19, "2025-2026", "Second Semester"),
+            ),
+        ), patch(
+            "BE_EnrollmentRequests._get_classification_missing_subjects",
+            return_value={"error": None, "missing": [], "total": 0},
+        ):
+            for entries, expected in (
+                (
+                    [
+                        {"previous_student_subject_id": "700", "instructor": "One"},
+                        {"previous_student_subject_id": "700", "instructor": "Two"},
+                    ],
+                    "Duplicate previous-subject entries",
+                ),
+                ([], "Keep all recorded previous subjects"),
+                (
+                    [{"previous_student_subject_id": "700", "instructor": 123}],
+                    "valid previous instructor",
+                ),
+                (
+                    [{"previous_student_subject_id": "700", "instructor": "   "}],
+                    "Please enter the previous instructor",
+                ),
+            ):
+                with self.subTest(expected=expected):
+                    ok, message = workflow.submit_student_enrollment_request(
+                        100, "1st Year", entries
+                    )
+                    self.assertFalse(ok)
+                    self.assertIn(expected, message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
