@@ -209,5 +209,78 @@ class ProgramChairEnrollmentSectionYearTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_section_update_returns_early_when_already_assigned(self):
+        self.connection.execute("""
+            INSERT INTO student_section_assignments
+                (section_id, student_record_id, academic_period_id)
+            VALUES (401, 101, 3)
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_section(7, 301, 401)
+
+        self.assertTrue(ok)
+        self.assertIn("already assigned", message)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM program_chair_section_audit"
+            ).fetchone()[0],
+            0,
+        )
+
+    def test_section_update_is_locked_after_student_approval_is_sent(self):
+        from BE_StudentSubjectApproval import _ensure_subject_approval_tables
+        _ensure_subject_approval_tables(self.connection.cursor())
+        self.connection.execute("""
+            INSERT INTO enrollment_subject_approvals
+                (enrollment_id, status, sent_by)
+            VALUES (301, 'Pending', 7)
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_section(7, 301, 401)
+
+        self.assertFalse(ok)
+        self.assertIn("sent for student approval", message)
+
+    def test_section_update_rejects_section_outside_current_program_period(self):
+        ok, message = update_enrollment_section(7, 301, 999)
+
+        self.assertFalse(ok)
+        self.assertIn("does not belong", message)
+
+    def test_section_update_changes_existing_assignment_and_records_old_section(self):
+        self.connection.execute("""
+            INSERT INTO program_sections
+                (section_id, program_id, academic_period_id, year_level, section_name)
+            VALUES (403, 1, 3, 'First Year', '1-2')
+        """)
+        self.connection.execute("""
+            INSERT INTO student_section_assignments
+                (section_id, student_record_id, academic_period_id)
+            VALUES (401, 101, 3)
+        """)
+        self.connection.commit()
+
+        ok, message = update_enrollment_section(7, 301, 403, "Approved section move")
+
+        self.assertTrue(ok, message)
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT section_id FROM student_section_assignments
+                WHERE student_record_id=101 AND academic_period_id=3
+            """).fetchone(),
+            (403,),
+        )
+        self.assertEqual(
+            self.connection.execute("""
+                SELECT old_section_id, old_section_name, new_section_id,
+                       new_section_name, reason
+                FROM program_chair_section_audit
+            """).fetchone(),
+            (401, "1-1", 403, "1-2", "Approved section move"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
