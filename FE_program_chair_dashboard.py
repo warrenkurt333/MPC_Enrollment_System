@@ -1424,7 +1424,10 @@ def open_enrollment_verification_window():
 
                     # Open Subject Selection immediately after successful
                     # Program Chair verification, as promised in the workflow.
-                    open_subject_selection_window()
+                    open_subject_selection_window(
+                        preselected_student_record_id=srid,
+                        academic_period_id=_get_request_period_id(rid)
+                    )
                 create_styled_button(
                     detail, text="VERIFY ACADEMIC HISTORY",
                     height=40, fg_color=COLORS["gold"], hover_color=COLORS["gold_hover"],
@@ -1475,7 +1478,7 @@ def get_program_verified_periods(program_code):
         connection.close()
 
 
-def open_subject_selection_window():
+def open_subject_selection_window(preselected_student_record_id=None, academic_period_id=None):
     from BE_ProgramChair import (
         get_curriculum_with_prerequisites,
         get_student_enrollment_warnings,
@@ -1485,6 +1488,11 @@ def open_subject_selection_window():
     # Do not assume the largest period ID is the current period. IDs may
     # have been created out of chronological order; use verified requests.
     periods = get_program_verified_periods(program_code)
+
+    # When launched immediately after verification, prioritize the exact
+    # academic period belonging to the verified request.
+    if academic_period_id is not None:
+        periods.sort(key=lambda period: period[0] != academic_period_id)
 
     if not periods:
         messagebox.showinfo(
@@ -1591,6 +1599,18 @@ def open_subject_selection_window():
 
     student_menu.set(student_labels[0])
     period_menu.set(period_labels[0])
+
+    # Preselect the student whose academic history was just verified.
+    if preselected_student_record_id is not None:
+        matching_student_label = next(
+            (
+                label for label, student in student_lookup.items()
+                if student[0] == preselected_student_record_id
+            ),
+            None
+        )
+        if matching_student_label is not None:
+            student_menu.set(matching_student_label)
 
     subject_columns = ctk.CTkFrame(
         selection_window,
