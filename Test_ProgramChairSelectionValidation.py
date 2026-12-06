@@ -51,7 +51,17 @@ class ProgramChairSelectionValidationTests(unittest.TestCase):
             );
             CREATE TABLE enrollments (
                 enrollment_id INTEGER PRIMARY KEY, student_record_id INTEGER,
-                academic_period_id INTEGER
+                academic_period_id INTEGER, status TEXT
+            );
+            CREATE TABLE student_subjects (
+                student_subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_record_id INTEGER, curriculum_subject_id INTEGER,
+                academic_period_id INTEGER, status TEXT
+            );
+            CREATE TABLE grades (
+                grade_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_subject_id INTEGER, final_grade TEXT,
+                is_released INTEGER DEFAULT 0
             );
             INSERT INTO users VALUES (7, 'Program Chair', 'Active');
             INSERT INTO programs VALUES (1, 'BSCpE');
@@ -197,6 +207,136 @@ class ProgramChairSelectionValidationTests(unittest.TestCase):
         self.anchor.execute("DROP TABLE academic_periods")
         self.anchor.commit()
         ok, message = self._preview()
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
+    def test_preview_propagates_subject_and_curriculum_failures(self):
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(False, "Subject selection failed."),
+        ):
+            ok, message = chair.get_student_enrollment_warnings(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Subject selection failed.")
+
+        with patch.object(
+            chair, "get_curriculum_with_prerequisites",
+            return_value=(False, "Curriculum unavailable."),
+        ):
+            ok, message = chair.get_student_enrollment_warnings(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Curriculum unavailable.")
+
+    def test_save_student_enrollment_propagates_selection_and_curriculum_failures(self):
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(False, "Selection invalid."),
+        ):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Selection invalid.")
+
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(True, {"selected_subjects": [self.curriculum[0]], "total_units": 3}),
+        ), patch.object(
+            chair, "get_curriculum_with_prerequisites",
+            return_value=(False, "Curriculum failed."),
+        ):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertEqual(message, "Curriculum failed.")
+
+    def test_save_student_enrollment_rejects_missing_chair_wrong_program_and_period(self):
+        self.anchor.execute("DELETE FROM program_chairs")
+        self.anchor.commit()
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(True, {"selected_subjects": [self.curriculum[0]], "total_units": 3}),
+        ):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("Program Chair or student not found", message)
+
+        self.anchor.execute("INSERT INTO program_chairs VALUES (7, 1)")
+        self.anchor.execute("UPDATE students SET program='BSECE' WHERE student_record_id=101")
+        self.anchor.commit()
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(True, {"selected_subjects": [self.curriculum[0]], "total_units": 3}),
+        ):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("does not belong", message)
+
+        self.anchor.execute("UPDATE students SET program='BSCpE' WHERE student_record_id=101")
+        self.anchor.execute("DELETE FROM academic_periods")
+        self.anchor.commit()
+        with patch.object(
+            chair, "prepare_subject_selection",
+            return_value=(True, {"selected_subjects": [self.curriculum[0]], "total_units": 3}),
+        ):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("Academic period not found", message)
+
+    def test_save_student_enrollment_requires_verified_request_and_prevents_duplicates(self):
+        prepared = {"selected_subjects": [self.curriculum[0]], "total_units": 3}
+        self.anchor.execute("UPDATE enrollment_requests SET status='Pending Grades'")
+        self.anchor.commit()
+        with patch.object(chair, "prepare_subject_selection", return_value=(True, prepared)):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("history has not yet been verified", message)
+
+        self.anchor.execute("UPDATE enrollment_requests SET status='Program Chair Verified'")
+        self.anchor.execute("INSERT INTO enrollments VALUES (301, 101, 3, 'For Assessment')")
+        self.anchor.commit()
+        with patch.object(chair, "prepare_subject_selection", return_value=(True, prepared)):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("already has an enrollment", message)
+
+        self.anchor.execute("DELETE FROM enrollments")
+        self.anchor.execute("""
+            INSERT INTO student_subjects(
+                student_record_id, curriculum_subject_id, academic_period_id, status
+            ) VALUES (101, 11, 3, 'For Assessment')
+        """)
+        self.anchor.commit()
+        with patch.object(chair, "prepare_subject_selection", return_value=(True, prepared)):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("already assigned", message)
+
+    def test_save_student_enrollment_handles_request_race_and_database_error(self):
+        prepared = {"selected_subjects": [self.curriculum[0]], "total_units": 3}
+        with patch.object(chair, "prepare_subject_selection", return_value=(True, prepared)), \
+             patch.object(chair, "get_curriculum_with_prerequisites", return_value=(True, self.curriculum)):
+            self.anchor.execute("""
+                CREATE TRIGGER ignore_verified_request_update
+                BEFORE UPDATE OF status ON enrollment_requests
+                WHEN NEW.status='Subjects Assigned'
+                BEGIN SELECT RAISE(IGNORE); END
+            """)
+            self.anchor.commit()
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
+        self.assertFalse(ok)
+        self.assertIn("changed during assignment", message)
+
+        self.anchor.execute("DROP TRIGGER ignore_verified_request_update")
+        self.anchor.execute("DELETE FROM enrollments")
+        self.anchor.execute("DELETE FROM student_subjects")
+        self.anchor.execute("""
+            CREATE TRIGGER fail_student_subject_insert
+            BEFORE INSERT ON student_subjects
+            BEGIN SELECT no_such_test_function(); END
+        """)
+        self.anchor.commit()
+        with patch.object(chair, "prepare_subject_selection", return_value=(True, prepared)), \
+             patch.object(chair, "get_curriculum_with_prerequisites", return_value=(True, self.curriculum)):
+            ok, message = chair.save_student_enrollment(7, 101, 3, [11])
         self.assertFalse(ok)
         self.assertIn("Database error", message)
 
