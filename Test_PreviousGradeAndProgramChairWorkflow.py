@@ -316,5 +316,34 @@ class PreviousGradeWorkflowTests(unittest.TestCase):
         self.assertIn("already been verified", message)
 
 
+    def test_registrar_previous_grade_queue_enforces_role_and_filters_assigned_rows(self):
+        denied, message = workflow.get_registrar_previous_grade_queue(3)
+        self.assertFalse(denied)
+        self.assertEqual(message, "Access denied.")
+
+        self._request_status("Pending Grades")
+        ok, rows = workflow.get_registrar_previous_grade_queue(1)
+        self.assertTrue(ok, rows)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][0], 40)
+
+    def test_registrar_review_validates_decision_notes_and_current_status(self):
+        invalid, message = workflow.review_enrollment_request(1, 40, "Approve")
+        self.assertFalse(invalid)
+        self.assertEqual(message, "Invalid review decision.")
+
+        missing_note, message = workflow.review_enrollment_request(
+            1, 40, "For Correction", "   "
+        )
+        self.assertFalse(missing_note)
+        self.assertEqual(message, "Please provide a note for this decision.")
+
+        not_ready, message = workflow.review_enrollment_request(
+            1, 40, "Pending Grades"
+        )
+        self.assertFalse(not_ready)
+        self.assertEqual(message, "This request is not awaiting Registrar review.")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
