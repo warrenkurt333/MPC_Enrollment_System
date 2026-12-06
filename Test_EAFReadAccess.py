@@ -234,6 +234,8 @@ class EAFValidationAndReadAccessTests(unittest.TestCase):
 
 
     def test_registrar_eaf_queue_reports_database_error(self):
+        self.anchor.execute("DROP TABLE academic_periods")
+        self.anchor.commit()
         ok, message = eaf.get_registrar_recent_released_eafs(2)
         self.assertFalse(ok)
         self.assertIn("Database error", message)
