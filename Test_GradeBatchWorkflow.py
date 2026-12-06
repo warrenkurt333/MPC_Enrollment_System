@@ -280,5 +280,74 @@ class BatchGradeWorkflowTests(unittest.TestCase):
         self.assertTrue(all(row[2] == 1 for row in self._grade_rows()))
 
 
+    def test_batch_save_rolls_back_grades_if_request_status_update_is_ignored(self):
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_batch_grade_request_status
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status = 'Grades Encoded'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+        """)
+        self.anchor.commit()
+
+        ok, message = self._save({"100": "2.50", "101": "3.00", "102": ""})
+
+        self.assertFalse(ok)
+        self.assertIn("request changed", message.lower())
+        self.assertEqual(self._grade_rows(), [])
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Subjects Assigned",
+        )
+
+    def test_batch_save_rejects_request_already_released(self):
+        self.anchor.execute("""
+            UPDATE enrollment_requests SET status = 'Grades Released'
+            WHERE request_id = 300
+        """)
+        self.anchor.commit()
+
+        ok, message = self._save({"100": "2.50", "101": "3.00", "102": ""})
+
+        self.assertFalse(ok)
+        self.assertIn("verified enrollment", message.lower())
+        self.assertEqual(self._grade_rows(), [])
+
+    def test_batch_release_rolls_back_grade_release_if_request_status_update_is_ignored(self):
+        self._insert_grade(100, "2.50")
+        self._insert_grade(101, "3.00")
+        self.anchor.execute("""
+            UPDATE enrollment_requests SET status = 'Grades Encoded'
+            WHERE request_id = 300
+        """)
+        self.anchor.execute("""
+            CREATE TRIGGER ignore_batch_grade_release_request_status
+            BEFORE UPDATE OF status ON enrollment_requests
+            WHEN NEW.status = 'Grades Released'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+        """)
+        self.anchor.commit()
+
+        ok, message = self._release()
+
+        self.assertFalse(ok)
+        self.assertIn("request changed", message.lower())
+        self.assertEqual(
+            [row[2] for row in self._grade_rows()],
+            [0, 0],
+        )
+        self.assertEqual(
+            self.anchor.execute(
+                "SELECT status FROM enrollment_requests WHERE request_id = 300"
+            ).fetchone()[0],
+            "Grades Encoded",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
