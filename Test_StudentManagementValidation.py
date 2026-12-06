@@ -313,5 +313,21 @@ class StudentEditValidationTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_student_update_returns_generic_database_error(self):
+        self.connection.execute("""
+            CREATE TRIGGER fail_student_update
+            BEFORE UPDATE ON students
+            BEGIN
+                SELECT no_such_test_function();
+            END
+        """)
+        self.connection.commit()
+        ok, message = update_student(
+            99, 1, "Student One", "one@mpc.edu.ph", "BSCpE", "1st Year"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
