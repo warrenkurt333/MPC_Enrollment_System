@@ -364,7 +364,15 @@ class StudentEnrollmentCorrectionReadTests(unittest.TestCase):
         self.anchor.execute("ALTER TABLE enrollment_requests ADD COLUMN verified_at TEXT")
         self.anchor.commit()
         self._insert_request(status="Pending Verification")
-        result = workflow.get_student_enrollment_request_status(100)
+        with patch(
+            "BE_EnrollmentRequests._get_student_and_period",
+            return_value=(
+                (10, "BSCpE", "2nd Year"),
+                (20, "2026-2027", "First Semester"),
+                None,
+            ),
+        ):
+            result = workflow.get_student_enrollment_request_status(100)
         self.assertIsNotNone(result)
         self.assertEqual(result[0], 80)
         self.assertEqual(result[2], "Pending Verification")
