@@ -2654,6 +2654,7 @@ LogoutButton.pack(fill="x", padx=5, pady=(0, 2))
 if IS_ADMIN:
     visible_navigation = [
         DashboardButton,
+        PasswordResetInboxButton,
         StudentsButton,
         StudentLifecycleButton,
         RegistrarAccountsButton,
