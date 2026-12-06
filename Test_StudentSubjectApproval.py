@@ -313,5 +313,72 @@ class StudentSubjectApprovalTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_unknown_program_chair_cannot_send_enrollment(self):
+        ok, message = send_enrollment_for_student_approval(999, 301)
+        self.assertFalse(ok)
+        self.assertIn("Program Chair account not found", message)
+
+    def test_submit_rejects_unknown_student_account(self):
+        ok, message = submit_student_subject_approval(
+            999, {1: "Accepted"}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student record not found.")
+
+    def test_student_approval_read_and_send_report_database_errors(self):
+        class BrokenCursor:
+            def execute(self, *_args, **_kwargs):
+                raise sqlite3.OperationalError("simulated read failure")
+
+        class BrokenConnection:
+            def cursor(self):
+                return BrokenCursor()
+            def rollback(self):
+                pass
+            def commit(self):
+                pass
+            def close(self):
+                pass
+
+        with patch("BE_StudentSubjectApproval.connect_db", return_value=BrokenConnection()):
+            loaded, message = get_student_subject_approval(8)
+            sent, send_message = send_enrollment_for_student_approval(7, 301)
+        self.assertFalse(loaded)
+        self.assertIn("Database error", message)
+        self.assertFalse(sent)
+        self.assertIn("Database error", send_message)
+
+    def test_submit_handles_database_error_and_concurrent_submission(self):
+        send_enrollment_for_student_approval(7, 301)
+        ok, data = get_student_subject_approval(8)
+        decisions = {row[0]: "Accepted" for row in data["items"]}
+
+        self.connection.execute("""
+            CREATE TRIGGER reject_subject_decision_update
+            BEFORE UPDATE ON enrollment_subject_approval_items
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated decision update error');
+            END
+        """)
+        self.connection.commit()
+        saved, message = submit_student_subject_approval(8, decisions)
+        self.assertFalse(saved)
+        self.assertIn("Database error", message)
+        self.connection.execute("DROP TRIGGER reject_subject_decision_update")
+        self.connection.execute("""
+            CREATE TRIGGER ignore_approval_submit
+            BEFORE UPDATE OF status ON enrollment_subject_approvals
+            WHEN NEW.status='Submitted'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+        """)
+        self.connection.commit()
+
+        saved, message = submit_student_subject_approval(8, decisions)
+        self.assertFalse(saved)
+        self.assertIn("already submitted", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
