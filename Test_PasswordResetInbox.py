@@ -303,5 +303,76 @@ class PasswordResetInboxTests(unittest.TestCase):
         self.assertIn("Unable to submit password reset request", message)
 
 
+    def test_request_insert_integrity_conflict_returns_safe_message(self):
+        connection = sqlite3.connect(self.path)
+        from BE_PasswordResetRequests import _ensure_reset_tables
+        _ensure_reset_tables(connection.cursor())
+        connection.execute("""
+            CREATE TRIGGER reject_reset_request
+            BEFORE INSERT ON password_reset_requests
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated integrity conflict');
+            END
+        """)
+        connection.commit()
+        connection.close()
+
+        ok, message = request_password_reset("student@mpc.edu.ph")
+        self.assertFalse(ok)
+        self.assertIn("database integrity conflict", message)
+
+    def test_button_state_for_account_without_cooldown_and_expired_cooldown(self):
+        self.assertEqual(
+            get_password_reset_button_state("student@mpc.edu.ph"),
+            (True, "Forgot Password?"),
+        )
+        connection = sqlite3.connect(self.path)
+        from BE_PasswordResetRequests import _ensure_reset_tables
+        _ensure_reset_tables(connection.cursor())
+        connection.execute("""
+            INSERT INTO password_reset_cooldowns(user_id, last_reset_at)
+            VALUES (2, datetime('now', '-20 days'))
+        """)
+        connection.commit()
+        connection.close()
+        self.assertEqual(
+            get_password_reset_button_state("student@mpc.edu.ph"),
+            (True, "Forgot Password?"),
+        )
+
+    def test_processing_rejects_target_update_and_request_completion_rowcount_races(self):
+        request_id = self._insert_request_for(2)
+        connection = sqlite3.connect(self.path)
+        connection.executescript("""
+            CREATE TRIGGER ignore_reset_target_update
+            BEFORE UPDATE OF password ON users
+            WHEN OLD.user_id = 2
+            BEGIN SELECT RAISE(IGNORE); END;
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = process_password_reset_request(
+            1, request_id, "TemporaryPass2026"
+        )
+        self.assertFalse(ok)
+        self.assertIn("target account is inactive or unavailable", message)
+
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TRIGGER ignore_reset_target_update")
+        connection.execute("""
+            CREATE TRIGGER ignore_reset_request_completion
+            BEFORE UPDATE OF status ON password_reset_requests
+            WHEN OLD.request_id = 1 AND NEW.status = 'Completed'
+            BEGIN SELECT RAISE(IGNORE); END;
+        """)
+        connection.commit()
+        connection.close()
+        ok, message = process_password_reset_request(
+            1, request_id, "TemporaryPass2026"
+        )
+        self.assertFalse(ok)
+        self.assertIn("already processed", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
