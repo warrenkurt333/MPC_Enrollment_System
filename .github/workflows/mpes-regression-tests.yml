@@ -30,6 +30,7 @@ jobs:
         run: |
           python -m pytest -q \
             --override-ini="python_files=Test_*.py test_*.py" \
+            --cov-config=.coveragerc \
             --cov \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
