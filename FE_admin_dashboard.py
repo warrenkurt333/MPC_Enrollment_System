@@ -59,7 +59,7 @@ from BE_UserManagement import (
     delete_staff_account,
     reset_user_password
 )
-from BE_RegistrarAssignments import REGISTRAR_SLOTS
+from BE_RegistrarAssignments import ADMIN_ASSIGNABLE_REGISTRAR_SLOTS
 from BE_AccountLifecycle import (
     get_student_lifecycle,
     set_account_status,
@@ -1742,7 +1742,7 @@ def show_staff_accounts_page(staff_role):
         registrar_slot_menu = None
         slot_options = {}
         if staff_role == "Registrar":
-            slot_options = {slot: slot for slot in REGISTRAR_SLOTS}
+            slot_options = {slot: slot for slot in ADMIN_ASSIGNABLE_REGISTRAR_SLOTS}
             add_staff_label("ASSIGNED SLOT")
             registrar_slot_menu = customtkinter.CTkOptionMenu(
                 form, values=["Select a slot"] + list(slot_options.keys()),
