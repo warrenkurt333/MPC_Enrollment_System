@@ -220,5 +220,98 @@ class StudentSubjectApprovalTests(unittest.TestCase):
         self.assertIn("already submitted", message.lower())
 
 
+    def test_approval_status_reports_not_sent_and_rejects_other_program(self):
+        ok, status = get_enrollment_approval_status(7, 301)
+        self.assertTrue(ok, status)
+        self.assertEqual(status["status"], "Not Sent")
+
+        ok, message = get_enrollment_approval_status(7, 302)
+        self.assertFalse(ok)
+        self.assertIn("assigned program", message.lower())
+
+    def test_send_rejects_wrong_status_existing_eaf_missing_section_and_no_subjects(self):
+        self.connection.execute(
+            "UPDATE enrollments SET status='Enrolled' WHERE enrollment_id=301"
+        )
+        self.connection.commit()
+        ok, message = send_enrollment_for_student_approval(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("For Assessment", message)
+
+        self.connection.execute(
+            "UPDATE enrollments SET status='For Assessment' WHERE enrollment_id=301"
+        )
+        self.connection.execute(
+            "INSERT INTO enrollment_assessments VALUES (1, 301)"
+        )
+        self.connection.commit()
+        ok, message = send_enrollment_for_student_approval(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("EAF assessment already exists", message)
+
+        self.connection.execute("DELETE FROM enrollment_assessments")
+        self.connection.execute("DELETE FROM student_section_assignments")
+        self.connection.commit()
+        ok, message = send_enrollment_for_student_approval(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("Assign the student to a section", message)
+
+        self.connection.execute(
+            "INSERT INTO student_section_assignments VALUES (1, 401, 101, 3)"
+        )
+        self.connection.execute("DELETE FROM student_subjects")
+        self.connection.commit()
+        ok, message = send_enrollment_for_student_approval(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("no eligible subjects", message)
+
+    def test_resending_pending_approval_refreshes_subject_snapshot(self):
+        first_ok, first = send_enrollment_for_student_approval(7, 301)
+        self.assertTrue(first_ok, first)
+        self.connection.execute(
+            "INSERT INTO student_subjects VALUES (503, 101, 1001, 3, 'For Assessment')"
+        )
+        self.connection.commit()
+
+        second_ok, second = send_enrollment_for_student_approval(7, 301)
+        self.assertTrue(second_ok, second)
+        self.assertEqual(second["approval_id"], first["approval_id"])
+        self.assertEqual(second["subject_count"], 3)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_subject_approval_items "
+                "WHERE approval_id=?",
+                (first["approval_id"],),
+            ).fetchone()[0],
+            3,
+        )
+
+    def test_student_approval_read_returns_none_for_unknown_student(self):
+        ok, message = get_student_subject_approval(999)
+        self.assertFalse(ok)
+        self.assertEqual(message, "Student record not found.")
+
+    def test_submit_rejects_empty_malformed_and_unsupported_decisions(self):
+        for decisions in (None, {}, {"bad": "Accepted"}, {1: "Maybe"}):
+            ok, message = submit_student_subject_approval(8, decisions)
+            self.assertFalse(ok)
+            self.assertTrue(
+                "Invalid subject approval decisions" in message
+                or "Choose Accept or Reject" in message
+            )
+
+    def test_submit_rejects_when_no_pending_approval_exists(self):
+        ok, message = submit_student_subject_approval(8, {1: "Accepted"})
+        self.assertFalse(ok)
+        self.assertIn("no pending subject approval", message.lower())
+
+    def test_approval_status_returns_database_error_for_missing_schema(self):
+        self.connection.execute("DROP TABLE program_chairs")
+        self.connection.commit()
+        ok, message = get_enrollment_approval_status(7, 301)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
