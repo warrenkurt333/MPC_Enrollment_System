@@ -353,5 +353,30 @@ class ProgramChairSectionYearValidationTests(unittest.TestCase):
         self.assertIn("Database error", message)
 
 
+    def test_section_read_and_assignment_operations_require_chair_assignment(self):
+        ok, message = get_program_sections(999)
+        self.assertFalse(ok)
+        self.assertIn("No program is assigned", message)
+
+        ok, message = get_section_students(999, 401)
+        self.assertFalse(ok)
+        self.assertIn("No program is assigned", message)
+
+        ok, message = get_section_eligible_students(999, 401)
+        self.assertFalse(ok)
+        self.assertIn("No program is assigned", message)
+
+        ok, message = assign_student_to_section(999, 401, 101)
+        self.assertFalse(ok)
+        self.assertIn("No program is assigned", message)
+
+    def test_eligible_student_query_reports_database_error(self):
+        self.connection.execute("DROP TABLE users")
+        self.connection.commit()
+        ok, message = get_section_eligible_students(7, 401)
+        self.assertFalse(ok)
+        self.assertIn("Database error", message)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
