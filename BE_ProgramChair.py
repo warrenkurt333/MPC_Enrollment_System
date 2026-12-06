@@ -560,7 +560,7 @@ def save_student_enrollment(
             WHERE request_id = ?
               AND student_record_id = ?
               AND academic_period_id = ?
-              AND LOWER(TRIM(status)) = 'program chair verified'
+              AND program_chair_verified_by IS NOT NULL
         """, (request[0], student_record_id, academic_period_id))
         if cursor.rowcount != 1:
             connection.rollback()
