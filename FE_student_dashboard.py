@@ -100,108 +100,98 @@ Sidebar.pack(
 )
 Sidebar.pack_propagate(False)
 
-# Sidebar Title
-SidebarTitle = customtkinter.CTkLabel(
-    master=Sidebar,
-    text="MPC\nSTUDENT PORTAL",
-    font=("Segoe UI", 20, "bold"),
-    text_color=COLORS["gold"],
-    justify="center"
+# Sidebar brand
+SidebarBrand = customtkinter.CTkFrame(
+    master=Sidebar, fg_color="transparent"
 )
+SidebarBrand.pack(fill="x", padx=20, pady=(28, 24))
 
-SidebarTitle.pack(
-    pady=(30, 40),
-    padx=20
+BrandMark = customtkinter.CTkFrame(
+    SidebarBrand, width=48, height=48,
+    corner_radius=14, fg_color=COLORS["gold"]
 )
+BrandMark.pack(side="left", padx=(0, 12))
+BrandMark.pack_propagate(False)
+customtkinter.CTkLabel(
+    BrandMark, text="M",
+    font=("Segoe UI", 26, "bold"),
+    text_color=COLORS["sidebar"]
+).pack(expand=True)
 
-# Navigation Buttons
+BrandText = customtkinter.CTkFrame( SidebarBrand, fg_color="transparent")
+BrandText.pack(side="left", fill="y")
+customtkinter.CTkLabel(
+    BrandText, text="MPC",
+    font=("Segoe UI", 22, "bold"),
+    text_color=COLORS["white"], anchor="w"
+).pack(anchor="w")
+customtkinter.CTkLabel(
+    BrandText, text="STUDENT PORTAL",
+    font=("Segoe UI", 10, "bold"),
+    text_color="#C9BBD6", anchor="w"
+).pack(anchor="w", pady=(1, 0))
+
+customtkinter.CTkFrame(
+    Sidebar, height=1, fg_color="#51425F"
+).pack(fill="x", padx=20, pady=(0, 20))
+
+customtkinter.CTkLabel(
+    Sidebar, text="STUDENT MENU",
+    font=("Segoe UI", 10, "bold"),
+    text_color="#BBAEC9", anchor="w"
+).pack(fill="x", padx=24, pady=(0, 8))
+
+# Navigation buttons
 sidebar_navigation = []
 DashboardButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="Dashboard",
-    active=True,
-    command=lambda: show_dashboard_page(),
-    height=40,
-    fg_color=COLORS["gold"],
-    hover_color=COLORS["gold_hover"],
-    text_color="#252525",
-    anchor="w"
+    master=Sidebar, nav_registry=sidebar_navigation,
+    text="⌂   Dashboard", active=True,
+    command=lambda: show_dashboard_page(), anchor="w"
 )
-
-DashboardButton.pack(
-    fill="x",
-    padx=15,
-    pady=8
-)
+DashboardButton.pack(fill="x", padx=13, pady=4)
 
 ProfileButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="My Profile",
-    command=lambda: show_profile_page(),
-    height=40,
-    fg_color="transparent",
-    hover_color=COLORS["sidebar_hover"],
-    text_color="#FFFFFF",
-    anchor="w"
+    master=Sidebar, nav_registry=sidebar_navigation,
+    text="◉   My Profile",
+    command=lambda: show_profile_page(), anchor="w"
 )
-
-ProfileButton.pack(
-    fill="x",
-    padx=15,
-    pady=8
-)
+ProfileButton.pack(fill="x", padx=13, pady=4)
 
 EnrollmentButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="Enrollment",
-    command=lambda: show_enrollment_page(),
-    height=40,
-    fg_color="transparent",
-    hover_color=COLORS["sidebar_hover"],
-    text_color="#FFFFFF",
-    anchor="w"
+    master=Sidebar, nav_registry=sidebar_navigation,
+    text="▣   Enrollment",
+    command=lambda: show_enrollment_page(), anchor="w"
 )
-
-EnrollmentButton.pack(
-    fill="x",
-    padx=15,
-    pady=8
-)
+EnrollmentButton.pack(fill="x", padx=13, pady=4)
 
 EAFButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="My EAF",
-    command=lambda: show_released_eaf_page(),
-    height=40,
-    fg_color="transparent",
-    hover_color=COLORS["sidebar_hover"],
-    text_color="#FFFFFF",
-    anchor="w"
+    master=Sidebar, nav_registry=sidebar_navigation,
+    text="▤   My EAF",
+    command=lambda: show_released_eaf_page(), anchor="w"
 )
-EAFButton.pack(fill="x", padx=15, pady=8)
+EAFButton.pack(fill="x", padx=13, pady=4)
 
-# Curriculum Button
 CurriculumButton = create_sidebar_button(
-    master=Sidebar,
-    nav_registry=sidebar_navigation,
-    text="My Curriculum",
-    command=lambda: show_curriculum_page(),
-    height=40,
-    fg_color="transparent",
-    hover_color=COLORS["sidebar_hover"],
-    text_color="#FFFFFF",
-    anchor="w"
+    master=Sidebar, nav_registry=sidebar_navigation,
+    text="▦   My Curriculum",
+    command=lambda: show_curriculum_page(), anchor="w"
 )
+CurriculumButton.pack(fill="x", padx=13, pady=4)
 
-CurriculumButton.pack(
-    fill="x",
-    padx=15,
-    pady=8
-)
+
+def set_active_student_nav(active_button):
+    """Keep one consistent active state, including pages opened by quick links."""
+    for nav_button in sidebar_navigation:
+        nav_button.configure(
+            fg_color="transparent",
+            hover_color=COLORS["sidebar_hover"],
+            text_color=COLORS["white"]
+        )
+    active_button.configure(
+        fg_color=COLORS["gold"],
+        hover_color=COLORS["gold_hover"],
+        text_color=COLORS["text"]
+    )
 
 
 def logout_user():
@@ -230,31 +220,70 @@ def logout_user():
 SidebarFooter = customtkinter.CTkFrame(
     master=Sidebar, fg_color="transparent"
 )
-SidebarFooter.pack(side="bottom", fill="x", padx=10, pady=12)
+SidebarFooter.pack(side="bottom", fill="x", padx=13, pady=16)
+
+customtkinter.CTkFrame(
+    SidebarFooter, height=1, fg_color="#51425F"
+).pack(fill="x", pady=(0, 14))
+
+StudentAccountCard = customtkinter.CTkFrame(
+    SidebarFooter, fg_color="#40304F", corner_radius=12
+)
+StudentAccountCard.pack(fill="x", pady=(0, 10))
+
+student_initials = "".join(
+    part[0].upper() for part in str(full_name).split()[:2] if part
+) or "S"
+StudentAvatar = customtkinter.CTkFrame(
+    StudentAccountCard, width=38, height=38,
+    corner_radius=12, fg_color="#5B4772"
+)
+StudentAvatar.pack(side="left", padx=(10, 9), pady=10)
+StudentAvatar.pack_propagate(False)
+customtkinter.CTkLabel(
+    StudentAvatar, text=student_initials,
+    font=("Segoe UI", 12, "bold"),
+    text_color=COLORS["white"]
+).pack(expand=True)
+
+StudentAccountText = customtkinter.CTkFrame(
+    StudentAccountCard, fg_color="transparent"
+)
+StudentAccountText.pack(side="left", fill="x", expand=True, pady=9, padx=(0, 8))
+customtkinter.CTkLabel(
+    StudentAccountText, text=full_name,
+    font=("Segoe UI", 11, "bold"),
+    text_color=COLORS["white"], anchor="w"
+).pack(fill="x", anchor="w")
+customtkinter.CTkLabel(
+    StudentAccountText, text=str(student_id),
+    font=("Segoe UI", 10),
+    text_color="#C9BBD6", anchor="w"
+).pack(fill="x", anchor="w", pady=(2, 0))
 
 ChangePasswordButton = create_styled_button(
     master=SidebarFooter,
-    text="Change Password",
-    height=40,
+    text="⚙   Change Password",
+    height=38,
     fg_color="transparent",
     hover_color=COLORS["sidebar_hover"],
     text_color="#FFFFFF",
     anchor="w",
     command=lambda: open_change_password_window(studentDashboard, user_id)
 )
-ChangePasswordButton.pack(fill="x", padx=5, pady=(0, 6))
+ChangePasswordButton.pack(fill="x", pady=2)
 
 LogoutButton = create_styled_button(
     master=SidebarFooter,
-    text="Logout",
-    height=40,
+    text="↪   Sign Out",
+    height=38,
     fg_color="transparent",
     hover_color=COLORS["sidebar_hover"],
     text_color=COLORS["white"],
     anchor="w",
     command=logout_user
 )
-LogoutButton.pack(fill="x", padx=5, pady=(0, 2))
+LogoutButton.pack(fill="x", pady=2)
 
 
 # Main Content
@@ -270,68 +299,239 @@ MainContent.pack(
     side="right",
     fill="both",
     expand=True,
-    padx=16,
-    pady=(12, 14)
+    padx=22,
+    pady=(16, 18)
 )
 
-# Welcome Text
+# Dashboard introduction
+DashboardEyebrow = customtkinter.CTkLabel(
+    master=MainContent,
+    text="MPC STUDENT PORTAL   /   ACADEMIC OVERVIEW",
+    font=("Segoe UI", 10, "bold"),
+    text_color=COLORS["purple_mid"]
+)
+DashboardEyebrow.pack(anchor="w", pady=(4, 6))
+
 WelcomeLabel = customtkinter.CTkLabel(
     master=MainContent,
-    text=f"Welcome, {full_name}!",
-    font=("Segoe UI", 26, "bold"),
+    text=f"Welcome back, {str(full_name).split()[0]}!",
+    font=("Segoe UI", 28, "bold"),
     text_color=COLORS["purple"]
 )
+WelcomeLabel.pack(anchor="w", pady=(0, 4))
 
-WelcomeLabel.pack(
-    anchor="w",
-    pady=(10, 5)
-)
-
-# Subtitle
 SubtitleLabel = customtkinter.CTkLabel(
     master=MainContent,
-    text="Manage your student information and enrollment here.",
-    font=("Segoe UI", 14),
+    text="Everything you need for your student journey, all in one place.",
+    font=("Segoe UI", 13),
     text_color=COLORS["muted"]
 )
+SubtitleLabel.pack(anchor="w", pady=(0, 16))
 
-SubtitleLabel.pack(
-    anchor="w",
-    pady=(0, 25)
-)
-
-
-# Information Cards Frame
-CardsFrame = customtkinter.CTkFrame(
+# Student welcome banner
+DashboardHero = customtkinter.CTkFrame(
     master=MainContent,
-    fg_color="transparent"
+    fg_color=COLORS["purple"],
+    corner_radius=18,
+    height=142
+)
+DashboardHero.pack(fill="x", pady=(0, 17))
+DashboardHero.pack_propagate(False)
+
+HeroCopy = customtkinter.CTkFrame(
+    DashboardHero, fg_color="transparent"
+)
+HeroCopy.pack(side="left", fill="both", expand=True, padx=23, pady=19)
+
+customtkinter.CTkLabel(
+    HeroCopy,
+    text="YOUR ACADEMIC JOURNEY STARTS HERE",
+    font=("Segoe UI", 10, "bold"),
+    text_color="#D9CBE7"
+).pack(anchor="w")
+customtkinter.CTkLabel(
+    HeroCopy,
+    text="Stay on track. Move forward.",
+    font=("Segoe UI", 21, "bold"),
+    text_color=COLORS["white"]
+).pack(anchor="w", pady=(7, 3))
+customtkinter.CTkLabel(
+    HeroCopy,
+    text="Access enrollment, academic records, and important student services.",
+    font=("Segoe UI", 12),
+    text_color="#E5DDEC",
+    wraplength=520,
+    justify="left"
+).pack(anchor="w")
+
+HeroAction = customtkinter.CTkFrame(
+    DashboardHero, fg_color="transparent"
+)
+HeroAction.pack(side="right", padx=22, pady=22)
+create_styled_button(
+    HeroAction,
+    text="OPEN ENROLLMENT  ›",
+    height=42,
+    corner_radius=10,
+    fg_color=COLORS["gold"],
+    hover_color=COLORS["gold_hover"],
+    text_color=COLORS["text"],
+    command=lambda: show_enrollment_page()
+).pack()
+customtkinter.CTkLabel(
+    HeroAction,
+    text="Student services",
+    font=("Segoe UI", 10),
+    text_color="#D9CBE7"
+).pack(pady=(7, 0))
+
+# Student overview cards
+CardsFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
+CardsFrame.pack(fill="x", pady=(0, 17))
+CardsFrame.grid_columnconfigure((0, 1, 2), weight=1, uniform="student_summary")
+
+def create_student_summary_card(parent, column, label, value, helper, accent):
+    card = customtkinter.CTkFrame(
+        parent,
+        fg_color=COLORS["surface"],
+        corner_radius=14,
+        border_width=1,
+        border_color=COLORS["border"]
+    )
+    card.grid(
+        row=0,
+        column=column,
+        sticky="nsew",
+        padx=(0 if column == 0 else 6, 6 if column < 2 else 0),
+        pady=2
+    )
+    customtkinter.CTkFrame(
+        card, width=4, height=42,
+        fg_color=accent, corner_radius=2
+    ).pack(anchor="w", padx=15, pady=(15, 7))
+    customtkinter.CTkLabel(
+        card, text=label.upper(),
+        font=("Segoe UI", 10, "bold"),
+        text_color=COLORS["muted"]
+    ).pack(anchor="w", padx=16)
+    customtkinter.CTkLabel(
+        card,
+        text=str(value or "Not available"),
+        font=("Segoe UI", 17, "bold"),
+        text_color=COLORS["purple"],
+        anchor="w",
+        wraplength=250
+    ).pack(anchor="w", padx=16, pady=(5, 1))
+    customtkinter.CTkLabel(
+        card, text=helper,
+        font=("Segoe UI", 10),
+        text_color=COLORS["muted"]
+    ).pack(anchor="w", padx=16, pady=(0, 14))
+
+create_student_summary_card(
+    CardsFrame, 0, "Student ID", student_id,
+    "Your official student number", COLORS["gold"]
+)
+create_student_summary_card(
+    CardsFrame, 1, "Academic Program", program,
+    "Your registered degree program", COLORS["purple_mid"]
+)
+create_student_summary_card(
+    CardsFrame, 2, "Year Level", year_level,
+    "Your current classification", COLORS["success"]
 )
 
-CardsFrame.pack(
-    fill="x",
-    pady=10
+# Frequently used student destinations
+QuickActionsFrame = customtkinter.CTkFrame(
+    master=MainContent, fg_color="transparent"
+)
+QuickActionsFrame.pack(fill="x", pady=(0, 17))
+QuickActionsFrame.grid_columnconfigure((0, 1, 2), weight=1, uniform="student_action")
+
+def create_student_quick_action(parent, column, title, description, button_text, callback):
+    action_card = customtkinter.CTkFrame(
+        parent,
+        fg_color=COLORS["surface"],
+        corner_radius=13,
+        border_width=1,
+        border_color=COLORS["border"]
+    )
+    action_card.grid(
+        row=0,
+        column=column,
+        sticky="nsew",
+        padx=(0 if column == 0 else 6, 6 if column < 2 else 0),
+        pady=2
+    )
+    customtkinter.CTkLabel(
+        action_card, text=title,
+        font=("Segoe UI", 14, "bold"),
+        text_color=COLORS["purple"]
+    ).pack(anchor="w", padx=15, pady=(14, 3))
+    customtkinter.CTkLabel(
+        action_card, text=description,
+        font=("Segoe UI", 11),
+        text_color=COLORS["muted"],
+        anchor="w",
+        justify="left",
+        wraplength=245
+    ).pack(anchor="w", padx=15, pady=(0, 10))
+    create_styled_button(
+        action_card,
+        text=button_text,
+        height=34,
+        width=145,
+        corner_radius=8,
+        fg_color=COLORS["purple_soft"],
+        hover_color="#E1D8EA",
+        text_color=COLORS["purple"],
+        command=callback
+    ).pack(anchor="w", padx=15, pady=(0, 14))
+
+create_student_quick_action(
+    QuickActionsFrame, 0, "Enrollment",
+    "Submit and follow up on your enrollment request.",
+    "VIEW ENROLLMENT  ›", show_enrollment_page
+)
+create_student_quick_action(
+    QuickActionsFrame, 1, "My Curriculum",
+    "Review your program subjects and academic progress.",
+    "VIEW CURRICULUM  ›", show_curriculum_page
+)
+create_student_quick_action(
+    QuickActionsFrame, 2, "My EAF",
+    "Access released registration forms and PDF copies.",
+    "VIEW EAF  ›", show_released_eaf_page
 )
 
-# Enrollment instructions on the Student Main Dashboard
+# Enrollment guide
 InstructionsCard = customtkinter.CTkFrame(
-    master=MainContent, fg_color="#FFFFFF",
-    corner_radius=14, border_width=1, border_color="#E4DFE9"
+    master=MainContent,
+    fg_color=COLORS["surface"],
+    corner_radius=15,
+    border_width=1,
+    border_color=COLORS["border"]
 )
-InstructionsCard.pack(fill="both", expand=True, pady=(14, 8))
+InstructionsCard.pack(fill="both", expand=True, pady=(0, 8))
+
 customtkinter.CTkLabel(
     InstructionsCard, text="ENROLLMENT GUIDE",
-    font=("Segoe UI", 20, "bold"), text_color=COLORS["purple"]
-).pack(anchor="w", padx=22, pady=(18, 2))
+    font=("Segoe UI", 18, "bold"),
+    text_color=COLORS["purple"]
+).pack(anchor="w", padx=20, pady=(18, 2))
 customtkinter.CTkLabel(
     InstructionsCard,
-    text="Follow these steps to complete your enrollment.",
-    font=("Segoe UI", 13), text_color=COLORS["muted"]
-).pack(anchor="w", padx=22, pady=(0, 12))
+    text="A simple walkthrough of the steps from profile setup to your released EAF.",
+    font=("Segoe UI", 11),
+    text_color=COLORS["muted"]
+).pack(anchor="w", padx=20, pady=(0, 10))
 
 instruction_grid = customtkinter.CTkFrame(
     InstructionsCard, fg_color="transparent"
 )
-instruction_grid.pack(fill="both", expand=True, padx=12, pady=(0, 14))
+instruction_grid.pack(fill="both", expand=True, padx=12, pady=(0, 13))
 instruction_grid.grid_columnconfigure((0, 1), weight=1, uniform="instruction")
 instruction_steps = [
     ("01", "Complete your profile",
@@ -355,102 +555,49 @@ for step_index, (number, heading, description) in enumerate(instruction_steps):
     if step_index == 6:
         row, column = 3, 0
     step_card = customtkinter.CTkFrame(
-        instruction_grid, fg_color=COLORS["surface_alt"],
-        corner_radius=10, border_width=1, border_color="#ECE7F0"
+        instruction_grid,
+        fg_color=COLORS["surface_alt"],
+        corner_radius=10,
+        border_width=1,
+        border_color=COLORS["border"]
     )
     step_card.grid(
-        row=row, column=column,
+        row=row,
+        column=column,
         columnspan=2 if step_index == 6 else 1,
-        sticky="nsew", padx=7, pady=6
+        sticky="nsew",
+        padx=6,
+        pady=5
     )
     step_header = customtkinter.CTkFrame(
         step_card, fg_color="transparent"
     )
-    step_header.pack(fill="x", padx=13, pady=(11, 3))
+    step_header.pack(fill="x", padx=12, pady=(10, 3))
     customtkinter.CTkLabel(
-        step_header, text=number, width=38, height=30,
-        corner_radius=8, fg_color=COLORS["gold"],
-        text_color="#30263A", font=("Segoe UI", 12, "bold")
+        step_header,
+        text=number,
+        width=36,
+        height=28,
+        corner_radius=8,
+        fg_color=COLORS["gold_soft"],
+        text_color=COLORS["purple"],
+        font=("Segoe UI", 11, "bold")
     ).pack(side="left", padx=(0, 9))
     customtkinter.CTkLabel(
-        step_header, text=heading,
-        font=("Segoe UI", 14, "bold"), text_color=COLORS["purple"]
+        step_header,
+        text=heading,
+        font=("Segoe UI", 13, "bold"),
+        text_color=COLORS["purple"]
     ).pack(side="left", anchor="w")
     customtkinter.CTkLabel(
-        step_card, text=description,
-        font=("Segoe UI", 12), text_color="#5E5368",
-        justify="left", anchor="w", wraplength=470
-    ).pack(fill="x", padx=15, pady=(2, 12))
-
-# Student ID Card
-StudentIDCard = customtkinter.CTkFrame(
-    master=CardsFrame,
-    fg_color="#FFFFFF",
-    corner_radius=14,
-    border_width=1,
-    border_color=COLORS["border"]
-)
-
-StudentIDCard.pack(
-    side="left",
-    fill="both",
-    expand=True,
-    padx=(0, 10)
-)
-
-StudentIDLabel = customtkinter.CTkLabel(
-    master=StudentIDCard,
-    text="STUDENT ID",
-    font=("Segoe UI", 13, "bold"),
-    text_color=COLORS["muted"]
-)
-
-StudentIDLabel.pack(pady=(20, 5))
-
-StudentIDValue = customtkinter.CTkLabel(
-    master=StudentIDCard,
-    text=student_id,
-    font=("Segoe UI", 22, "bold"),
-    text_color=COLORS["purple"]
-)
-
-StudentIDValue.pack(pady=(0, 20))
-
-
-# Program Card
-ProgramCard = customtkinter.CTkFrame(
-    master=CardsFrame,
-    fg_color="#FFFFFF",
-    corner_radius=12,
-    border_width=1,
-    border_color=COLORS["gold"]
-)
-
-ProgramCard.pack(
-    side="left",
-    fill="both",
-    expand=True,
-    padx=(10, 0)
-)
-
-ProgramLabel = customtkinter.CTkLabel(
-    master=ProgramCard,
-    text="PROGRAM",
-    font=("Segoe UI", 13, "bold"),
-    text_color=COLORS["muted"]
-)
-
-ProgramLabel.pack(pady=(20, 5))
-
-ProgramValue = customtkinter.CTkLabel(
-    master=ProgramCard,
-    text=program,
-    font=("Segoe UI", 22, "bold"),
-    text_color=COLORS["purple"]
-)
-
-ProgramValue.pack(pady=(0, 20))
-
+        step_card,
+        text=description,
+        font=("Segoe UI", 11),
+        text_color="#5E5368",
+        justify="left",
+        anchor="w",
+        wraplength=470
+    ).pack(fill="x", padx=14, pady=(2, 11))
 
 
 # Profile Page
@@ -1278,17 +1425,22 @@ EAFFrame = customtkinter.CTkFrame(
 
 
 def _hide_student_pages():
-    for frame in (ProfileFrame, CurriculumFrame, EnrollmentFrame, EnrollmentStatusFrame, EAFFrame):
+    for frame in (
+        ProfileFrame, CurriculumFrame, EnrollmentFrame,
+        EnrollmentStatusFrame, EAFFrame
+    ):
         frame.pack_forget()
-    WelcomeLabel.pack_forget()
-    SubtitleLabel.pack_forget()
-    CardsFrame.pack_forget()
-    InstructionsCard.pack_forget()
+    for frame in (
+        DashboardEyebrow, WelcomeLabel, SubtitleLabel, DashboardHero,
+        CardsFrame, QuickActionsFrame, InstructionsCard
+    ):
+        frame.pack_forget()
 
 
 
 def show_enrollment_page():
     _hide_student_pages()
+    set_active_student_nav(EnrollmentButton)
     for widget in EnrollmentFrame.winfo_children():
         widget.destroy()
     EnrollmentFrame.pack(
@@ -1702,6 +1854,7 @@ def show_enrollment_page():
 
 def show_enrollment_status_page():
     _hide_student_pages()
+    set_active_student_nav(EnrollmentButton)
     for widget in EnrollmentStatusFrame.winfo_children():
         widget.destroy()
     EnrollmentStatusFrame.pack(fill="both", expand=True)
@@ -1992,6 +2145,7 @@ def show_enrollment_status_page():
 
 def show_released_eaf_page():
     _hide_student_pages()
+    set_active_student_nav(EAFButton)
     for widget in EAFFrame.winfo_children():
         widget.destroy()
     EAFFrame.pack(fill="both", expand=True)
@@ -2135,14 +2289,16 @@ def show_released_eaf_page():
 
 # Show Dashboard Page
 def show_dashboard_page():
-    EAFButton.configure(fg_color="transparent", text_color="#FFFFFF")
-
     _hide_student_pages()
+    set_active_student_nav(DashboardButton)
 
-    WelcomeLabel.pack(anchor="w", pady=(10, 5))
-    SubtitleLabel.pack(anchor="w", pady=(0, 25))
-    CardsFrame.pack(fill="x", pady=10)
-    InstructionsCard.pack(fill="x", pady=(14, 8))
+    DashboardEyebrow.pack(anchor="w", pady=(4, 6))
+    WelcomeLabel.pack(anchor="w", pady=(0, 4))
+    SubtitleLabel.pack(anchor="w", pady=(0, 16))
+    DashboardHero.pack(fill="x", pady=(0, 17))
+    CardsFrame.pack(fill="x", pady=(0, 17))
+    QuickActionsFrame.pack(fill="x", pady=(0, 17))
+    InstructionsCard.pack(fill="both", expand=True, pady=(0, 8))
 
     DashboardButton.configure(
         fg_color=COLORS["gold"],
@@ -2161,6 +2317,7 @@ def show_dashboard_page():
     
 # Show Curriculum Page
 def show_curriculum_page():
+    set_active_student_nav(CurriculumButton)
     EAFButton.configure(fg_color="transparent", text_color="#FFFFFF")
 
     WelcomeLabel.pack_forget()
@@ -2197,6 +2354,7 @@ def show_curriculum_page():
 
 # Show Profile Page
 def show_profile_page():
+    set_active_student_nav(ProfileButton)
     EAFButton.configure(fg_color="transparent", text_color="#FFFFFF")
 
     WelcomeLabel.pack_forget()
