@@ -493,17 +493,17 @@ def create_student_quick_action(parent, column, title, description, button_text,
 create_student_quick_action(
     QuickActionsFrame, 0, "Enrollment",
     "Submit and follow up on your enrollment request.",
-    "VIEW ENROLLMENT  ›", show_enrollment_page
+    "VIEW ENROLLMENT  ›", lambda: show_enrollment_page()
 )
 create_student_quick_action(
     QuickActionsFrame, 1, "My Curriculum",
     "Review your program subjects and academic progress.",
-    "VIEW CURRICULUM  ›", show_curriculum_page
+    "VIEW CURRICULUM  ›", lambda: show_curriculum_page()
 )
 create_student_quick_action(
     QuickActionsFrame, 2, "My EAF",
     "Access released registration forms and PDF copies.",
-    "VIEW EAF  ›", show_released_eaf_page
+    "VIEW EAF  ›", lambda: show_released_eaf_page()
 )
 
 # Enrollment guide
