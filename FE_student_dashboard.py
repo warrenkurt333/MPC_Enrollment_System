@@ -2317,71 +2317,19 @@ def show_dashboard_page():
     
 # Show Curriculum Page
 def show_curriculum_page():
+    _hide_student_pages()
     set_active_student_nav(CurriculumButton)
-    EAFButton.configure(fg_color="transparent", text_color="#FFFFFF")
 
-    WelcomeLabel.pack_forget()
-    SubtitleLabel.pack_forget()
-    CardsFrame.pack_forget()
-    InstructionsCard.pack_forget()
-    ProfileFrame.pack_forget()
-    EnrollmentFrame.pack_forget()
-    EnrollmentStatusFrame.pack_forget()
-    EAFFrame.pack_forget()
-
-    CurriculumFrame.pack(
-        fill="both",
-        expand=True
-    )
-
+    CurriculumFrame.pack(fill="both", expand=True)
     load_curriculum_subjects()
-
-    DashboardButton.configure(
-        fg_color="transparent",
-        text_color="#FFFFFF"
-    )
-
-    ProfileButton.configure(
-        fg_color="transparent",
-        text_color="#FFFFFF"
-    )
-
-    CurriculumButton.configure(
-        fg_color=COLORS["gold"],
-        text_color="#252525"
-    )
 
 
 # Show Profile Page
 def show_profile_page():
+    _hide_student_pages()
     set_active_student_nav(ProfileButton)
-    EAFButton.configure(fg_color="transparent", text_color="#FFFFFF")
-
-    WelcomeLabel.pack_forget()
-    SubtitleLabel.pack_forget()
-    CardsFrame.pack_forget()
-    InstructionsCard.pack_forget()
-    CurriculumFrame.pack_forget()
-    EnrollmentFrame.pack_forget()
-    EnrollmentStatusFrame.pack_forget()
-    EAFFrame.pack_forget()
 
     ProfileFrame.pack(fill="both", expand=True)
-
-    DashboardButton.configure(
-        fg_color="transparent",
-        text_color="#FFFFFF"
-    )
-
-    ProfileButton.configure(
-        fg_color=COLORS["gold"],
-        text_color="#252525"
-    )
-    
-    CurriculumButton.configure(
-    fg_color="transparent",
-    text_color="#FFFFFF"
-    )
 
 
 # Sidebar navigation callbacks are bound with their active-state handlers.
